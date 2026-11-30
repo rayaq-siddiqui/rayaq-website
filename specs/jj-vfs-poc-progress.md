@@ -3,13 +3,14 @@
 Running log for the daily jj-vfs-poc architecture Routine. Read this first, update it last.
 The contract is `specs/jj-vfs-poc.md` (spec v1); this file records where the build actually stands.
 
-**Last updated:** 2026-11-23 (tenth run, weekly maintenance). Upstream unchanged
-since the pin; only the analyzed date moved. Every §5 page is live; the Routine is maintenance only.
+**Last updated:** 2026-11-30 (eleventh run, weekly maintenance). Upstream added license
+headers to every `.rs` file; links were remapped and the pin moved to `39c759d`. Every §5 page
+is live; the Routine is maintenance only.
 
 ## Upstream pin
 
-`jj-vcs/jj-vfs-poc@37b8f8625556778f5ce41cbb2d5220bcea245675` (committed 2026-09-03, crate
-`jjfsd` 0.1.0, `jj-lib` 0.43.0), analyzed 2026-11-23. Held in `jj_vfs_docs.UPSTREAM`.
+`jj-vcs/jj-vfs-poc@39c759dfb822a3e6e097bcdc36e90c7b7e257d74` (committed 2026-11-27, crate
+`jjfsd` 0.1.0, `jj-lib` 0.43.0), analyzed 2026-11-30. Held in `jj_vfs_docs.UPSTREAM`.
 jj-lib links point at the `v0.43.0` tag of `jj-vcs/jj`.
 
 ## §10 acceptance criteria
@@ -25,44 +26,24 @@ jj-lib links point at the `v0.43.0` tag of `jj-vcs/jj`.
 - [x] Homepage card links to `/jj-vfs-poc`.
 - [x] Mobile at 390px: no horizontal page scroll on `/jj-vfs-poc` and every ready page (checked
       in headless Chromium this run).
-- [x] The Routine has run in maintenance mode (second, third, fifth to tenth runs: no relevant upstream
-      change).
+- [x] The Routine has run in maintenance mode (second, third, fifth to tenth runs: no upstream
+      change; eleventh run: header-only change, links remapped).
 
-## Tenth run (2026-11-23)
+## Eleventh run (2026-11-30)
 
-- Upstream `HEAD` is still `37b8f86` (2026-09-03): no new commits, so no source set, `FUSE_OPS` or
-  jj-lib version changed. `analyzed_on` bumped to 2026-11-23 in `be2f2e2`.
-- Suite green (1087 tests); `/health`, `/`, `/jj`, `/jj-vfs-poc` and all 7 pages returned 200.
+- Upstream moved `37b8f86..39c759d` (2026-11-27): Apache 2.0 headers (13 lines + a blank line)
+  at the top of every `.rs` file, a `license-headers.yml` PR check, `AGENTS.md` files, and
+  `src/core_vfs/README.md`. No code changed, so `FUSE_OPS`, jj-lib (0.43.0) and the source sets
+  hold. Every `.rs` link (180 distinct anchors, each re-checked against the old line) and its
+  `L<n>` label moved by +14; `mounting` now says main.rs is 95 lines; `testing` gains a
+  license-header section. Pin bumped in the same commit, `adc9878`.
+- Suite green (1092 tests); `/health`, `/`, `/jj`, `/jj-vfs-poc` and all 7 pages returned 200;
+  no overflow at 390px on the changed pages.
 
-## Ninth run (2026-11-16)
+## Fifth to tenth runs (2026-10-12 to 2026-11-23)
 
-- Upstream `HEAD` is still `37b8f86` (2026-09-03): no new commits, so no source set, `FUSE_OPS` or
-  jj-lib version changed. `analyzed_on` bumped to 2026-11-16 in `a604ec1`.
-- Suite green (1079 tests); `/health`, `/`, `/jj`, `/jj-vfs-poc` and all 7 pages returned 200.
-
-## Eighth run (2026-11-02)
-
-- Upstream `HEAD` is still `37b8f86` (2026-09-03): no new commits, so no source set, `FUSE_OPS` or
-  jj-lib version changed. `analyzed_on` bumped to 2026-11-02 in `60e91a0`.
-- Suite green (1073 tests); `/health`, `/`, `/jj`, `/jj-vfs-poc` and all 7 pages returned 200.
-
-## Seventh run (2026-10-26)
-
-- Upstream `HEAD` is still `37b8f86` (2026-09-03): no new commits, so no source set, `FUSE_OPS` or
-  jj-lib version changed. `analyzed_on` bumped to 2026-10-26 in `658bc4f`.
-- Suite green (1067 tests); `/health`, `/`, `/jj`, `/jj-vfs-poc` and all 7 pages returned 200.
-
-## Sixth run (2026-10-19)
-
-- Upstream `HEAD` is still `37b8f86` (2026-09-03): no new commits, so no source set, `FUSE_OPS` or
-  jj-lib version changed. `analyzed_on` bumped to 2026-10-19 in the commit before this record.
-- Suite green (1035 tests); `/health`, `/`, `/jj`, `/jj-vfs-poc` and all 7 pages returned 200.
-
-## Fifth run (2026-10-12)
-
-- Upstream `HEAD` is still `37b8f86` (2026-09-03): no new commits, so no source set, `FUSE_OPS` or
-  jj-lib version changed. `analyzed_on` bumped to 2026-10-12 in the commit before this record.
-- Suite green; `/health`, `/`, `/jj`, `/jj-vfs-poc` and all 7 pages returned 200.
+- Upstream `HEAD` stayed at `37b8f86`; each run only bumped `analyzed_on` (last in `be2f2e2`)
+  and confirmed the suite and all routes green.
 
 ## Fourth run (2026-10-05)
 
@@ -164,3 +145,7 @@ The queue is empty. Later runs diff upstream against the pin and update affected
   wasn't checked. It passes locally here.
 - **CI only on PRs and merge groups.** `ci.yml` has no `push` trigger, so direct pushes to the
   default branch are never checked. `testing` states it.
+- **`src/core_vfs/` is design only.** Its README (added in `ce0dcae`) describes a planned
+  backend-trait layer (directory, file and symlink backends, an inode store, hydration, a FUSE
+  adapter, write support). No code exists under it at the pin, so no page covers it. Build one
+  per §5 "New code upstream" once it lands as a module.
