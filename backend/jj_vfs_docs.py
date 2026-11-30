@@ -2,11 +2,11 @@ import re
 
 UPSTREAM = {
     "repo": "https://github.com/jj-vcs/jj-vfs-poc",
-    "commit": "37b8f8625556778f5ce41cbb2d5220bcea245675",
-    "commit_date": "2026-09-03",
+    "commit": "39c759dfb822a3e6e097bcdc36e90c7b7e257d74",
+    "commit_date": "2026-11-27",
     "version": "0.1.0",
     "jj_lib_version": "0.43.0",
-    "analyzed_on": "2026-11-23",
+    "analyzed_on": "2026-11-30",
 }
 
 JJ_REPO = "https://github.com/jj-vcs/jj"
