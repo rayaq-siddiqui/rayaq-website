@@ -3,8 +3,9 @@
 Running log for the daily jj-commit-cloud-poc architecture Routine. Read this first, update it last.
 The contract is `specs/jj-commit-cloud-poc.md` (spec v1); this file records where the build actually stands.
 
-**Last updated:** 2026-11-25 (twelfth run). Upstream moved; pin followed to `0428ba5` and eight
-pages updated. The build is complete.
+**Last updated:** 2026-12-02 (thirteenth run). Upstream moved 70 commits to `f8a96f9` and
+rewrote or moved every file the eight pages describe. The pin is **held** at `0428ba5`: the
+pages stay correct for that commit, and a rebuild is queued below. See the first owner question.
 
 ## Upstream pin
 
@@ -28,6 +29,33 @@ at the `v0.43.0` tag of `jj-vcs/jj`.
 - [x] The daily Routine has run in maintenance mode (runs two to eleven: no upstream
       change; run twelve followed upstream to `0428ba5`).
 
+## Thirteenth run (2026-12-02): upstream outgrew the pages, pin held
+
+Upstream `HEAD` is `f8a96f9000102a7ffb8065767ecc46e6d849f321` (2026-12-02), 70 commits past the pin:
+258 files, about 215k lines added. `jj-lib`/`jj-cli` went 0.43.0 → 0.47.1 (`e1f04c7`). Highlights,
+from the commit subjects and file list (not yet read in depth):
+
+- New crates `daemon` (binary `jj-cc-daemon`: L1/L2 cache, upstream pool, UDS proxies) and
+  `xtask` (local, GKE and k8s deploy, bench, smoke); `deploy/`, `Dockerfile`, `compose.yaml`.
+- Protos: a third file, `workspace.proto` (`WorkspaceService`, 5 RPCs); `BackendService` now has
+  15 RPCs (projects, `DeleteRepository`, prefix resolution, streaming files, symlinks) and
+  `OpStoreService` 9 (`GetOpHeads`, `ReconcileOpHeads`, `PublishOperation`, …); 72 messages.
+- Server: `Store` split into `MetadataStore` and `BlobStore`. Metadata engines: memory, SQLite
+  (WAL), PostgreSQL, Spanner. Blob engines: local, GCS, S3 (SigV4), replicated. Also `auth/`
+  (bearer, OIDC, TokenReview, ServiceAccount allowlist), `reconcile_op_heads/` (with a kill
+  switch), `jj_lib_adapters/`, `workspace/`, `resilience/`, `metrics.rs`, `--migrate-only`.
+- Client: `cc_backend/` and `cc_op_store/` became directories, plus `cc_index_store`,
+  `cc_working_copy`, `daemon_client` and `git_bridge` (import and export). The CLI adds
+  `clone`, `workspace`, `daemon`, `import-git` and `export-git`.
+- `hash_utils.rs` became `hash_utils/` (740 lines); `compute_git_commit_hash` now follows
+  `GitBackend` (`0d3939c`). The `object-ids` worked example and collisions need redoing.
+
+Every §5 source set changed, so all eight pages are stale against `HEAD`, and every line link
+would move. Rebuilding them to the spec's bar (for example, every field of 72 messages) plus the
+new code is many runs of work. §9.3 forbids bumping the pin while a page is half-built, and
+moving it without re-checking every page would make the live pages wrong. So this run changed
+no page and kept `UPSTREAM`. Suite green (1092 tests). Only this file changed.
+
 ## Twelfth run (2026-11-25)
 
 Upstream moved `4b1c77b` → `0428ba5` (five commits): `gix` 0.68.0 → 0.85.0, `compute_hash` now
@@ -39,57 +67,37 @@ plus `rust-toolchain.toml`, `.cargo/config.toml`, AGENTS.md and three `docs/` de
 protobufs and testing (plus line-only fixes on server, storage, client-backend, client-op-store).
 Suite green (1087 tests); all 12 routes 200.
 
-## Fifth to eleventh runs (2026-10-07 to 2026-11-18)
+## First to eleventh runs (2026-10-03 to 2026-11-18)
 
-Weekly maintenance: upstream `HEAD` still at `4b1c77b` (jj-lib 0.43.0) each run, so the pin and
-every page stayed. Suite green (1079 tests on the eleventh run). Only this file changed.
-
-## Fourth run (2026-10-06)
-
-| Commit | What |
-|---|---|
-| `0961f99` | `client-op-store` page: op store and op heads store, loading, operation and view conversions, the root, the server's head update rule, concurrency; SVG |
-| `018cc4e` | `server` page: startup and arguments, registration, both services handler by handler, status codes; SVG |
-| `2aadf6b` | `storage` page: the `Store` trait, `MemoryStore` layout (SVG), locking, the op-heads rule table, SQLite declared but unimplemented |
-| `55fb695` | `cli` page: `CliRunner` additions, `jj cc init` step by step through jj-lib, sequence SVG, stock commands on commit-cloud stores |
-| `522c4ba` | `testing` page: `testutils` harness and build script, setup SVG, all nine tests, the two that pass for other reasons, cargo results |
-| `48ed847` | Fix: the index wrongly said the binary can't open ordinary repositories |
-
-Maintenance: upstream `HEAD` still at `4b1c77b`, so the pin stayed.
-
-This run installed `protoc` and ran `cargo test --workspace` at the pin (Rust 1.97.0): all nine
-tests pass, including the `should_panic` one. The invalid-server test's failure was reproduced by
-hand: it fails on the missing destination path, not on the server.
-
-## Third run (2026-10-04)
-
-| Commit | What |
-|---|---|
-| `0ae8f60` | `client-backend` page; one call-path SVG |
-
-## Second run (2026-10-03)
-
-| Commit | What |
-|---|---|
-| `d67c1dd` | `object-ids` page (§8); three SVGs |
-
-The worked example's IDs come from a scratch crate making the same `gix` 0.68.0 calls as
-`hash_utils.rs`, checked with `git hash-object`. The operation and view collisions were found with
-a byte-for-byte Python reimplementation of `hash_operation` and `hash_view`. Redo both if the pin
-moves and `hash_utils.rs` changes.
-
-## First run (2026-10-03)
-
-| Commit | What |
-|---|---|
-| `a0dd969` | Scaffold: registry, routes, layout, CSS, §7.5 tests, homepage card, `CLAUDE.md` |
-| `c6a34cf` | `protobufs` page (field tables generated by a scratch parser; regenerate the same way) |
-| `7204579` | §6 diagram, component tour, crate map, status and limitations on the index |
+Runs one to four built everything: scaffold `a0dd969`, `protobufs` `c6a34cf` (field tables from a
+scratch parser), index diagram `7204579`, `object-ids` `d67c1dd` (IDs from a scratch crate making
+`hash_utils.rs`'s `gix` calls, checked with `git hash-object`; collisions from a Python
+reimplementation of `hash_operation`/`hash_view`), `client-backend` `0ae8f60`, `client-op-store`
+`0961f99`, `server` `018cc4e`, `storage` `2aadf6b`, `cli` `55fb695`, `testing` `522c4ba`, fix
+`48ed847`. The fourth run ran `cargo test --workspace` at `4b1c77b` with `protoc` (Rust 1.97.0).
+Runs five to eleven found no upstream change.
 
 ## Queue
 
-Empty. All of: scaffold, `protobufs`, §6 diagram, `object-ids`, `client-backend`,
-`client-op-store`, `server`, `storage`, `cli`, `testing`.
+**Rebuild against a fixed target** (proposed `f8a96f9`; pick a newer one if upstream keeps
+moving). Rewrite the eight pages in scratch against the target, then switch the pin to it and
+publish them together in one run's commits, so no page is ever live against the wrong commit.
+Order: `protobufs`, index (diagram and crate map with `daemon`, `xtask`), `object-ids`,
+`client-backend`, `client-op-store`, `server`, `storage`, `cli`, `testing`.
+
+**Proposed additions** (§5 "New code upstream"; deliberate until the owner folds them into §5):
+
+| Slug | Title | Source set |
+|---|---|---|
+| `daemon` | The caching daemon | `daemon/*`, `lib/src/daemon_client/*`, `cli/src/commands/daemon.rs` |
+| `workspaces` | Workspaces and the cloud working copy | `common/proto/workspace.proto`, `server/src/workspace/*`, `lib/src/cc_working_copy/*`, `cli/src/commands/{workspace,clone}.rs` |
+| `op-head-reconciliation` | Reconciling op heads | `server/src/reconcile_op_heads/*`, `server/src/jj_lib_adapters/*` |
+| `index-store` | The client index store | `lib/src/cc_index_store/*`, `server/src/jj_lib_adapters/index.rs` |
+| `git-bridge` | Importing and exporting Git | `lib/src/git_bridge/*`, `cli/src/commands/{import,export}_git.rs` |
+| `auth` | Authentication and authorization | `server/src/auth/*` |
+| `operations` | Resilience, metrics and deployment | `server/src/{resilience,metrics}*`, `xtask/*`, `deploy/*`, `Dockerfile`, `compose.yaml` |
+
+`storage` may need to split into metadata stores and blob stores once read in depth.
 
 Maintenance per §9: each run, compare upstream `HEAD` with the pin. If it moved, diff the
 `sources` of each registry entry, update the affected pages, then bump `UPSTREAM`. If
@@ -107,6 +115,16 @@ Maintenance per §9: each run, compare upstream `HEAD` with the pin. If it moved
   through `jj_ready_slugs` until they are marked ready.
 
 ## Open gaps / questions for the owner
+
+- **Rebuild scope and cadence.** The project grew from a small PoC into a multi-backend system
+  in a week. At one weekly run this rebuild would take months, during which the live pages
+  describe `0428ba5` (they say so, and every link is pinned). Options: run this Routine daily
+  until the rebuild lands; approve, trim or reject the additions above; or revise the spec
+  (v1 lists eight pages). Nothing is rebuilt until the owner decides; until then each weekly
+  run re-checks upstream and refreshes this section.
+- **The gaps below describe the pin.** Many look addressed upstream (authentication, SQLite,
+  `DeleteWorkspace`, shared repositories via projects), but that is unverified until the
+  rebuild re-reads the code.
 
 Each is stated on the relevant page from the code.
 
