@@ -3,13 +3,13 @@
 Running log for the daily jj architecture Routine. Read this first, update it last.
 The contract is `specs/jj.md` (spec v2); this file records where the build actually stands.
 
-**Last updated:** 2026-12-01 (hundredth run): followed upstream `52ecf89..8054d1e` (0.47.1). **The
+**Last updated:** 2026-12-02 (101st run): followed upstream `8054d1e..84d2c25` (0.47.1). **The
 build is complete: every §8A.1 command and every §5 topic has a page.** Later runs are maintenance only.
 
 ## Upstream pin
 
-`jj-vcs/jj@8054d1e4209df46f2ce038c0023db0998049f4fa` (committed 2026-12-01, version
-0.47.1), analyzed 2026-12-01. Held in `jj_docs.UPSTREAM`. Previous pin: `52ecf89`.
+`jj-vcs/jj@84d2c253eb1fd5a3c85be97b4c5ff78746320135` (committed 2026-12-02, version
+0.47.1), analyzed 2026-12-02. Held in `jj_docs.UPSTREAM`. Previous pin: `8054d1e`.
 
 ## §10 acceptance criteria
 
@@ -33,8 +33,10 @@ build is complete: every §8A.1 command and every §5 topic has a page.** Later 
 - [x] The daily Routine has run in maintenance mode (second and third runs: no change; fourth
       run: pin bumped; fiftieth to hundredth runs: pin bumped).
 
-## Sixty-fourth to hundredth runs (2026-10-20 to 2026-12-01)
+## Sixty-fourth to 101st runs (2026-10-20 to 2026-12-02)
 
+- `0e0e986` `8054d1e..84d2c25`: git init validates an existing repo's `HEAD` before creating `.jj/`
+  (reftable stub), added as a git-init error row; init.rs and test_git_init.rs links shifted.
 - `3ffc813` `52ecf89..8054d1e`: graph crossings give the vertical line priority (renderdag 0.4.0), noted
   on log with 5 links shifted; templater `Any`/`AnyList` removal relinks workspace-list's `FsPath.relative()`.
 - `d239c6f`..`fc6f4da` `ea9f774..c92c619`: `--when.commit-backends` config condition (read from
