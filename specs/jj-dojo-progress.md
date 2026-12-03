@@ -3,13 +3,13 @@
 Running log for the weekly jj-dojo maintenance Routine. Read this first, update it last.
 The contract is `specs/jj-dojo.md` (spec v1); this file records where the build actually stands.
 
-**Last updated:** 2026-11-26 (thirteenth run, weekly maintenance). **The build is complete:** all nine §5 pages are
+**Last updated:** 2026-12-03 (fourteenth run, weekly maintenance). **The build is complete:** all nine §5 pages are
 ready and every §10 criterion is met. From here the Routine runs weekly in maintenance mode only.
 
 ## Upstream pin
 
-`jj-vcs/jj-dojo@8fb0fd5eaa495f16e1624b73eb5cfaeb7b48d522` (committed 2026-11-23, 5 commits after `e4a1514`), analyzed
-2026-11-26. `package.json` version still 0.0.1. Held in `jj_dojo_docs.UPSTREAM`.
+`jj-vcs/jj-dojo@935b5a99d223b37e9f67f3a1a0804ed592887e50` (committed 2026-12-01, 4 commits after `8fb0fd5`), analyzed
+2026-12-03. `package.json` version still 0.0.1. Held in `jj_dojo_docs.UPSTREAM`.
 
 ## §10 acceptance criteria
 
@@ -25,7 +25,17 @@ ready and every §10 criterion is met. From here the Routine runs weekly in main
 - [x] Mobile at 390px: no horizontal page scroll on `/jj-dojo` and every ready page (checked in
       headless Chromium this run).
 - [x] The Routine has run in maintenance mode (second to fourth runs: no upstream change;
-      fifth and eighth to thirteenth runs: pin bumped; sixth and seventh runs: no upstream change). It now runs weekly.
+      fifth and eighth to fourteenth runs: pin bumped; sixth and seventh runs: no upstream change). It now runs weekly.
+
+## Fourteenth run (2026-12-03): maintenance
+
+| Commit | What |
+|---|---|
+| `301d11e` | Pin bump `8fb0fd5` → `935b5a9`. `ui.ts` registers four providers: the empty one (`jj-empty-file-system`, now registered) and the new `WorkingCopyParentFileSystemProvider` (`jj-working-copy-parent`, twelve tests). `Api` gains `getRepoState` (→ `getWorkspaceState`) and `onStateChanged`. `activation` (diagram, table, error), `roadmap`, index, `build-and-test`; line remaps in `utils`, `merge-conflicts`, `graph-protocol` |
+| `record progress` | This log |
+
+Moved from planned to implemented: `EmptyFileSystemProvider` (registered), `WorkingCopyParentFileSystemProvider`,
+`Api.getRepoState`/`onStateChanged`. `PROTOCOL_TYPES` unchanged (`api/` untouched). Suite green (1092 tests); smoke test passes.
 
 ## Thirteenth run (2026-11-26): maintenance
 
@@ -39,18 +49,8 @@ Suite green (1087 tests); smoke test passes.
 
 ## Twelfth run (2026-11-19): maintenance
 
-| Commit | What |
-|---|---|
-| `7a39d12` | Pin bump `574832c` → `e4a1514`, every line range remapped on nine pages. `roadmap`: the second provider (`FileIdFileSystemProvider`, `jj-file-id`), `RepoState.conflictedFiles`/`currentWorkspace`, 36 client tests, the watcher's gitignore/VCS filtering (`WorkspaceIgnoreManager`, two-pass batches); `SelectedCommitManager` added to the unwired list |
-| `067306a` | `activation` and `graph-protocol`: the `jj-file-id` registration and `SelectedCommitManager` (tested, unwired) |
-| `c366a68` | `utils`, `graph-webview`, `graph-layout`: topology helper changes, search matching full change-ID prefixes, the real-jj layout and focus-mode tests |
-| `74dd7d4` | `build-and-test` (watcher BUILD deps, `FakeTextEdit`, nine `//src/testing` users, wider `newRepo` use), `merge-conflicts` (activation tests against conflicts the pinned jj writes), index (two providers) |
-| `b4e7a38`, `record progress` | Index: client test count 31 → 36; `build-and-test`: twelve `:tests` packages (adds `//src/state`, `//src/ui/commands`), plus this log |
-
-Moved from planned to implemented: the `jj-file-id` provider (registered on activation). Still
-unwired: the watcher, the estimator, `SelectedCommitManager`; the graph still gets the fake
-state. `PROTOCOL_TYPES` unchanged (`CommitNode.changeId` is optional and no host code fills it
-yet). Suite green (1079 tests); smoke test and pinned-link check (816 links) pass.
+`7a39d12`…`b4e7a38` (`574832c` → `e4a1514`): the `jj-file-id` provider (moved to implemented),
+`SelectedCommitManager` (tested, unwired), the watcher's gitignore filtering, search on full change IDs.
 
 ## Eleventh run (2026-11-12): maintenance
 
@@ -104,7 +104,7 @@ undescribed field; the `graph-layout` worked-example SVGs come from compiling th
     see below)~~
 
 Proposed (owner's call, not built): a `file-system-providers` page (`src/ui/file_system_providers/`,
-both providers wired); a `state` page for `OptimisticStateEstimator` (`src/state/`, not yet wired); the
+four providers wired); a `state` page for `OptimisticStateEstimator` (`src/state/`, not yet wired); the
 gitignore matcher; `src/ui/config/` (focus-mode and write-back config caches); `src/ui/commands/`
 (command types and hooks). Until then they are on `roadmap` or logged below.
 
@@ -164,8 +164,11 @@ into activation, propose a page for it here first.
 - **"Minimap" is the overview ruler.** Upstream's decorator test says minimap; the code sets
   only `overviewRulerColor`/`overviewRulerLane`. The page uses the accurate term and notes it.
 - **The graph has no real data yet.** `createFakeWebviewState` sends one hard-coded commit.
-  `SubprocessClient` is wired in, but only the `jj-commits` and `jj-file-id` reads use it.
+  `SubprocessClient` is wired in, but only the file system providers use it.
   `CommitNode.changeId` (for search prefix matching) is never set by host code yet.
+- **Working-copy-parent provider never refreshes.** It subscribes to `Api.onStateChanged`, but
+  `ApiImpl` never fires it (upstream TODO), so it reads the repo state once at startup. No command
+  opens its URIs (or any provider's) yet. On `roadmap#fs-providers`.
 - **Two commit types.** `src/api` defines its own `Commit`, separate from the webview's
   `api/types.ts` one; nothing converts between them yet. On `roadmap#gaps`.
 - **10 MiB output cap.** Since `0d6f5e5` the subprocess helper caps output at 10 MiB; larger logs or
