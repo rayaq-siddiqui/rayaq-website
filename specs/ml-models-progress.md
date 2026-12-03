@@ -4,11 +4,11 @@ This is the running log for the daily ml-models Routine. Read it first and updat
 The contract is `specs/ml-models.md` (spec v2, read-only without the owner's say-so). This file
 records where the build actually stands.
 
-**Last updated:** 2026-11-26 (sixth weekly audit). Spec v2 widens the section from model
-architectures to all of machine learning: 12 areas, 99 pages, a seven-step learning path and a
-fixed page format. Every queue item is ready (1-99; audits added `matrix-decompositions`,
-`iterative-solvers`, `numerical-stability`, `speculative-decoding`, `model-comparison` and
-`linear-attention`).
+**Last updated:** 2026-12-03 (seventh weekly audit). Spec v2 widens the section from model
+architectures to all of machine learning: 12 areas, 100 pages, a seven-step learning path and a
+fixed page format. Every queue item is ready (1-100; audits added `matrix-decompositions`,
+`iterative-solvers`, `numerical-stability`, `speculative-decoding`, `model-comparison`,
+`linear-attention` and `contrastive-learning`).
 Nothing is queued, so the next run is the next weekly audit (spec §8.1).
 
 ## Pins
@@ -211,8 +211,8 @@ Open gaps from these runs:
   remark was confirmed only through secondary quotes.
 - The end lines of the HistGradientBoosting regressor `__init__`, `_incremental_fit_estimator`
   and `Lasso` were inferred.
-- Topic named in plain text with no page: `contrastive-learning` (run 37 pages); a candidate
-  for a §5 row in an audit. `speculative-decoding` got its page in the 2026-11-12 audit.
+- Topic named in plain text with no page: `contrastive-learning` (run 37 pages); it got its
+  page in the 2026-12-03 audit. `speculative-decoding` got its page in the 2026-11-12 audit.
 - No pin implements a UNet, LoRA/PEFT, NF4, an ANN index or logQ correction; the two-tower
   serving numbers are an invented, labelled configuration.
 - PSI's 0.1/0.25 thresholds are an industry convention; Whisper, EnCodec, Flamingo and LLaVA
@@ -225,6 +225,7 @@ Open gaps from these runs:
 
 | Date | Checked | Found | Added |
 |---|---|---|---|
+| 2026-12-03 | Pins (`git ls-remote --tags`); the Hugging Face models API (by likes, created since the last audit), model cards, `config.json` files and the Hugging Face papers API; the specialized area against topics pages name but do not cover | No pin moved: PyTorch v2.15.0 (v2.16.0-rc2 is the newest tag), scikit-learn 1.9.1 (1.10.0rc1 is the newest) and XGBoost v3.4.2 are still the latest stable. Xing4.1-Preview qualified (open weights and a technical report, arXiv 2611.22115): 285B total, about 17B active, 256 routed experts with 8 chosen plus one shared, MLA with DeepSeek Sparse Attention, a 1M-token YaRN context, one MTP layer, pretrained on 8,192 Ascend 910C cards. Ergo has no technical report. InfoNCE, MoCo and collapse were named on `loss-functions`, `multimodal-models` and `two-tower-models` with no page of their own (logged as a gap since spec v2) | `bd7fcaa` contrastive-learning helpers and tests; `e15bebb` the `contrastive-learning` page (§5 row, registry, queue 100) plus the Xing4.1-Preview `UPCOMING_MODELS` entry |
 | 2026-11-26 | Pins (`git ls-remote --tags`); Hugging Face model cards and the Hugging Face papers API for recent open-weight releases; the architectures area against hybrid linear-attention models | No pin moved: PyTorch v2.15.0, scikit-learn 1.9.1 and XGBoost v3.4.2 are still the latest stable. GigaChat 4 (open weights and a technical report: 48 Gated DeltaNet and 16 MLA layers, DSA in the MLA layers, a 1M-token context) and Ternary Bonsai 2 27B (open weights and a whitepaper: ternary weights at about 1.71 bits per weight with a Walsh-Hadamard rotation) qualified. ERNIE 5.5 Flash Preview and Kimi K3.1 Pro have no report of their own; Raon-1 mini's report could not be confirmed; Kolibri-1.1's site was unreachable. No page covered linear attention, the delta rule or hybrid GDN stacks, though `state-space-models` and several models already relied on them | `09d8468` linear-attention helpers and tests; `5d52625` the `linear-attention` page (§5 row, registry, queue 99) plus the GigaChat 4 and Ternary Bonsai 2 27B `UPCOMING_MODELS` entries |
 | 2026-11-19 | Pins (`git ls-remote --tags`); Hugging Face model cards for recent open-weight releases; the data-evaluation area for comparing models | No pin moved: PyTorch v2.15.0, scikit-learn 1.9.1 and XGBoost v3.4.2 are still the latest stable. No open-weight release qualified: Kimi K3.1 Pro, Inkling 2 Small, Ripple-65B Preview and Hy4 flash (open weights since 2026-11-17) have no paper or technical report. Data evaluation had no page on whether one model really beats another (paired tests, McNemar, bootstrap intervals, corrected CV tests, multiple comparisons) | `b00e98f` model comparison helpers and tests; `e1f82d3` the `model-comparison` page (§5 row, registry, queue 98) |
 | 2026-11-12 | Pins (`git ls-remote --tags`); Hugging Face model cards and reports for recent open-weight releases; the inference area against topics pages name but do not cover | No pin moved: PyTorch v2.15.0, scikit-learn 1.9.1 and XGBoost v3.4.2 are still the latest stable. Mistral Large 4 qualified (open weights and a technical report): a 16× smaller KV cache that cost little perplexity but lost ground on SWE-bench Verified, then mid-pretraining surgery to DeepSeek Sparse Attention, and a DSpark speculator with block verification. Kimi K3.1 Pro has no report, Hy4 has no open weights, GLM-5.2 is not new. Speculative decoding was named on several pages with no page of its own | `eade8dc` an "agentic penalty" section on `kv-cache` plus the Mistral Large 4 `UPCOMING_MODELS` entry; `4d78fca` exact speculative-decoding helpers and tests; `9f30a4e` the `speculative-decoding` page (§5 row, registry, queue 97) |
@@ -232,21 +233,32 @@ Open gaps from these runs:
 | 2026-10-22 | Pins (`git ls-remote --tags`); Hugging Face model cards and reports for recent open-weight releases; the foundations area for numerical linear algebra beyond factorizations | No pin moved (PyTorch v2.15.0 is still rc7). DeepSeek-V4.1-Flash has weights and a report (cross-layer KV sharing, FP4 KV cache); Muse Spark Open, Reflection Beam and Mistral Large 4 have no report or open weights yet, so they were skipped. Foundations had no iterative solvers (CG, Krylov, preconditioning) | `15c05d9` a cross-layer sharing and FP4 section on `kv-cache` plus its `UPCOMING_MODELS` entry; `ab96a0f` the `iterative-solvers` page (§5 row, registry, queue 95) |
 | 2026-10-15 | Pins (`git ls-remote --tags`); the Kimi K2, DeepSeek-V3.2-Exp and MiMo-V2-Flash reports; `torch/optim/_muon.py`; the foundations area against `torch.linalg` | No pin moved (PyTorch v2.15.0 is still rc only). Muon and QK-Clip had no coverage; foundations stopped at eigen/SVD with no LU, QR, Cholesky, least squares or matrix norms | `063d6ab` three `UPCOMING_MODELS` entries; `045a59f` a Muon/QK-Clip section on `optimizers`; `736023a` the `matrix-decompositions` page (§5 row, registry, queue 94) |
 
-Notes from the 2026-11-26 audit:
+Notes from the 2026-12-03 audit:
 
-- The GigaChat 4 report is read from `salute-developers/gigachat4` at `81b0dd84`, and the
-  page links it there. The Ternary Bonsai 2 27B whitepaper is read from
-  `PrismML-Eng/Bonsai-demo` on `main` (a 2.5 whitepaper with the same format plus an MTP head
-  appeared 2026-11-24), so its entry has no link. `linear-attention` links PyTorch v2.15.0
-  ranges (`elu`, `normalize`, `sigmoid`, `logsigmoid`, `einsum`, `cumsum`,
-  `scaled_dot_product_attention`); the ranges live in its template.
-- Candidates: ternary weights, Hadamard rotation and NVFP4/MXFP4 on `quantization` (Bonsai 2,
-  Kimi K3.1 Pro, Inkling 2 Small); GDN replay for MTP speculative decoding on
-  `speculative-decoding` (GigaChat 4); MemT-1.0 was not examined in depth.
-- Gaps: arxiv.org and sebastianraschka.com are unreachable, so paper metadata came from the
-  Hugging Face papers API and Widrow–Hoff is cited from memory without a link. The page's
-  PyTorch loop was not run (the wheel download is blocked). There is still no tool to change
-  the trigger's schedule, so it fires every 5 hours.
+- Xing4.1-Preview's architecture comes from its `config.json` on Hugging Face (45 layers, the
+  first 3 dense; hidden size 4096; YaRN factor 32 on a 32,768-token base). The active count is
+  computed from that config, not taken from the card; the pretraining scale is from the
+  report's abstract. The card's reasons for choosing DSA over linear-attention hybrids are
+  not repeated, because the report itself could not be read.
+- `contrastive-learning` links PyTorch v2.15.0 ranges (`normalize`, `cosine_similarity`,
+  `cross_entropy`, `triplet_margin_loss`, `cosine_embedding_loss`, `CrossEntropyLoss`,
+  `TripletMarginLoss`); the ranges live in its template. Its worked values come from stdlib
+  helpers, and the InfoNCE gradient is checked against finite differences.
+- Candidates: supervised contrastive loss and DINO-style self-distillation (on this page or a
+  new one); masked image modelling next to `autoencoders`.
+- Gaps: arxiv.org is unreachable, so paper titles and authors came from the Hugging Face
+  papers API, and venues are given from memory. The page's PyTorch snippet was not run (the
+  wheel download is blocked). There is still no tool to change the trigger's schedule, so it
+  fires every 5 hours and each run under 7 days after the last audit should stop at step 0.
+
+Notes from the 2026-11-26 audit (condensed):
+
+- The GigaChat 4 report is read from `salute-developers/gigachat4` at `81b0dd84`; the Ternary
+  Bonsai 2 27B whitepaper from `PrismML-Eng/Bonsai-demo` on `main`, so its entry has no link.
+  `linear-attention` ranges live in its template.
+- Candidates: ternary weights, Hadamard rotation and NVFP4/MXFP4 on `quantization`; GDN
+  replay for MTP speculative decoding on `speculative-decoding`.
+- Gaps: Widrow–Hoff is cited from memory without a link; the page's PyTorch loop was not run.
 
 Notes from the 2026-11-19 audit (condensed):
 
