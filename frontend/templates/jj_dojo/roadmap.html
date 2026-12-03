@@ -25,6 +25,9 @@
 {% set fidfs = "src/ui/file_system_providers/file_id_file_system_provider.ts" %}
 {% set fidfstest = "src/ui/file_system_providers/file_id_file_system_provider_test.ts" %}
 {% set emptyfs = "src/ui/file_system_providers/empty_file_system_provider.ts" %}
+{% set emptyfstest = "src/ui/file_system_providers/empty_file_system_provider_test.ts" %}
+{% set wcpfs = "src/ui/file_system_providers/working_copy_parent_file_system_provider.ts" %}
+{% set wcpfstest = "src/ui/file_system_providers/working_copy_parent_file_system_provider_test.ts" %}
 {% set estimator = "src/state/optimistic_state_estimator.ts" %}
 {% macro page(slug) -%}{{ url_for('jj_dojo', slug=slug) }}{%- endmacro %}
 {% macro box(x, y, w, title, sub, link, planned=False) -%}
@@ -47,10 +50,10 @@
   In short: <a href="{{ src(intro) }}"><code>docs/intro.md</code></a> splits the extension into a UI layer, an
   API layer and a client layer. Most of the UI layer can be shared with the internal build. The API and
   client layers need external implementations, built on the <code>jj</code> CLI where Google uses gRPC-web
-  servers. At this pin, the commit graph, the conflict highlighter and two file system providers
+  servers. At this pin, the commit graph, the conflict highlighter and four file system providers
   have landed. <code>activate</code> now builds a <code>SubprocessClient</code> and wraps it in an
-  <code>ApiImpl</code>, whose two methods read files for the <code>jj-commits</code> and
-  <code>jj-file-id</code> providers; the graph
+  <code>ApiImpl</code>, whose methods read files and the repo state for the <code>jj-commits</code>,
+  <code>jj-file-id</code> and <code>jj-working-copy-parent</code> providers; the graph
   still gets fake data. Other lower-layer pieces are in the tree but nothing calls them yet: a
   <code>@parcel/watcher</code>-based <code>FileSystemWatcher</code>, an <code>OptimisticStateEstimator</code>
   that takes the place of the plan's PendingSnapshotsManager, and bare interfaces for an op-head
@@ -76,7 +79,7 @@
     <desc id="dojo-roadmap-desc">
       Three rows. The UI layer has seven components. The commit graph, the conflict highlighter,
       package.json and the commands are in the tree, though the only commands so far are the two
-      merge-conflict ones. The file system providers have landed as jj-commits and jj-file-id providers. The split
+      merge-conflict ones. The file system providers have landed as jj-commits, jj-empty-file-system, jj-file-id and jj-working-copy-parent providers. The split
       editor and the commit dialog are planned. The API layer has seven components. The FileSystemWatcher
       and the OptimisticStateEstimator, which stands in for PendingSnapshotsManager, are in the tree but not
       wired in. JJ PubSub has an interface only. ApiStateManager, WorkspaceStateManager, ActionsQueue and
@@ -90,7 +93,7 @@
     {{ box(328, 32, 100, "commands", "2 of them so far", page('activation') ~ '#package-json') }}
     {{ box(434, 32, 100, "split editor", "planned", src(intro, 17), True) }}
     {{ box(540, 32, 100, "commit dialog", "planned (M3)", src(intro, 18), True) }}
-    {{ box(646, 32, 104, "FS providers", "jj-commits, jj-file-id", '#fs-providers') }}
+    {{ box(646, 32, 104, "FS providers", "4 registered", '#fs-providers') }}
 
     <text x="10" y="128" font-size="13" font-weight="600">API layer: separate implementations</text>
     {{ box(10, 138, 100, "FileSystem", "Watcher (M2)", '#file-system-watcher', True) }}
@@ -123,7 +126,7 @@
       <tr><td>Commit graph</td><td>Shared.</td><td>Landed, and marked <em>Done</em> in M1. The <a href="{{ page('graph-protocol') }}">protocol</a>, <a href="{{ page('graph-layout') }}">layout</a> and <a href="{{ page('graph-webview') }}">webview</a> pages cover it. The host still feeds it fake data: the client is constructed, but only file reads go through it.</td></tr>
       <tr><td>Split editor</td><td>Shared.</td><td><span class="dojo-planned-badge">planned</span> Not in the tree.</td></tr>
       <tr><td>Commit dialog</td><td>"Very hard to externalize due to its strong internal ties."</td><td><span class="dojo-planned-badge">planned</span> M3 needs a commit dialog webview for <code>jj describe</code> and <code>jj commit</code>.</td></tr>
-      <tr><td>File system providers</td><td>Shared.</td><td>Landed. <code>JjUiBase</code> registers two read-only providers: <code>CommitIdFileSystemProvider</code> for the <code>jj-commits</code> scheme and <code>FileIdFileSystemProvider</code> for <code>jj-file-id</code> (<a href="{{ src(ui, 34, 53) }}">source</a>), though nothing opens such a URI yet. See <a href="#fs-providers">below</a>.</td></tr>
+      <tr><td>File system providers</td><td>Shared.</td><td>Landed. <code>JjUiBase</code> registers four read-only providers: <code>CommitIdFileSystemProvider</code> for the <code>jj-commits</code> scheme, <code>EmptyFileSystemProvider</code> for <code>jj-empty-file-system</code>, <code>FileIdFileSystemProvider</code> for <code>jj-file-id</code> and <code>WorkingCopyParentFileSystemProvider</code> for <code>jj-working-copy-parent</code> (<a href="{{ src(ui, 36, 71) }}">source</a>), though nothing opens such a URI yet. See <a href="#fs-providers">below</a>.</td></tr>
       <tr><td>Conflict marker highlighter</td><td>Shared.</td><td>Landed. See <a href="{{ page('merge-conflicts') }}">merge-conflict support</a>.</td></tr>
       <tr><td><code>package.json</code></td><td>"Hard to share due to very different contents."</td><td>The public manifest is small. See <a href="{{ page('activation') }}#package-json">activation</a>.</td></tr>
     </tbody>
@@ -149,8 +152,10 @@
   <code>Api.readFileAtCommit</code>; a missing file becomes empty bytes, "most likely a new file"
   (<a href="{{ src(cidfs, 59, 105) }}">source</a>). Six tests cover the stat, each query parameter, the
   missing file and the missing <code>commitId</code> (<a href="{{ src(cidfstest, 26, 132) }}">source</a>).
-  A tested <a href="{{ src(emptyfs) }}"><code>EmptyFileSystemProvider</code></a> sits beside it, but nothing
-  registers it.
+  <a href="{{ src(emptyfs, 24, 37) }}"><code>EmptyFileSystemProvider</code></a> serves an empty file for every
+  path: <code>stat</code> returns zeros and <code>readFile</code> zero bytes. It is now registered as
+  <code>jj-empty-file-system</code>, and its test checks that registration on activation
+  (<a href="{{ src(emptyfstest, 96) }}">source</a>).
 </p>
 <p>
   <a href="{{ src(fidfs, 34, 55) }}"><code>FileIdFileSystemProvider</code></a> serves
@@ -161,6 +166,23 @@
   <code>Api.readFileById</code> (<a href="{{ src(fidfs, 51, 54) }}">source</a>,
   <a href="{{ src(fidfs, 69, 81) }}">source</a>). Its three tests cover the stat, a read, and the missing
   <code>fileId</code> (<a href="{{ src(fidfstest, 47, 111) }}">source</a>).
+</p>
+<p>
+  <a href="{{ src(wcpfs, 52, 169) }}"><code>WorkingCopyParentFileSystemProvider</code></a> serves
+  <code>jj-working-copy-parent://&lt;path&gt;</code>: a file's state at the working-copy commit's parents,
+  merged when there are several. Its comment says it refreshes when the working-copy commit changes and
+  leaves the live working copy to the file system Cider provides internally
+  (<a href="{{ src(wcpfs, 33, 51) }}">source</a>). The constructor subscribes to
+  <code>Api.onStateChanged</code> and loads the state once. Each load calls <code>getRepoState</code>, does
+  nothing while the commit list is empty, throws an internal error if no commit is marked
+  <code>active</code>, and, when the working-copy commit changed, records it and its <code>opHead</code>,
+  bumps a fake <code>mtime</code> on every file it has served and fires <code>Changed</code> events for them
+  (<a href="{{ src(wcpfs, 105, 149) }}">source</a>). <code>readFile</code> returns empty bytes before the
+  first load and otherwise calls <code>readFileAtCommit</code> with <code>showParent: true</code>
+  (<a href="{{ src(wcpfs, 83, 103) }}">source</a>). Twelve tests run it against a real repository
+  (<a href="{{ src(wcpfstest, 144, 368) }}">source</a>). In the shipped extension, though,
+  <code>ApiImpl</code> never fires <code>onStateChanged</code> (an upstream TODO), so the provider reads the
+  state once at startup and never refreshes.
 </p>
 
 <h3 id="api-layer">API layer</h3>
@@ -181,7 +203,7 @@
       <tr><td>FileSystemWatcher</td><td>Watches for file changes and feeds WorkspaceStateManager and PendingSnapshotsManager.</td><td><span class="dojo-planned-badge">in progress</span> The interface and a local implementation are in the tree and tested, but nothing constructs one. See <a href="#file-system-watcher">§5</a>.</td></tr>
       <tr><td>JJ PubSub</td><td>Watches for changes to jj's global op head (see <a href="{{ url_for('jj', slug='operations') }}">operations</a>).</td><td><span class="dojo-planned-badge">in progress</span> M2. Only an <code>OpHeadWatcher</code> interface with a <code>subscribe</code> method, and no implementation. See <a href="#interfaces">§4</a>.</td></tr>
       <tr><td>Forge Manager</td><td>Internally <code>ChangelistStateManager</code>, which tracks CL state with one CL per commit and a single remote. Externally it needs one implementation per forge. GitHub pull requests map to many commits, and several remotes may be needed.</td><td><span class="dojo-planned-badge">planned</span> M4.</td></tr>
-      <tr><td><code>Api</code> facade</td><td>Not named in the plan; the "API exposed to the UI layer".</td><td>Landed with two methods, <code>readFileAtCommit</code> and <code>readFileById</code>, one per file system provider. <code>ApiImpl</code> passes both straight to the client (<a href="{{ src(api, 260, 287) }}">source</a>, <a href="{{ src(apiimpl, 21, 36) }}">source</a>), and <code>activate</code> hands it to the UI (<a href="{{ src(ext, 36, 40) }}">source</a>).</td></tr>
+      <tr><td><code>Api</code> facade</td><td>Not named in the plan; the "API exposed to the UI layer".</td><td>Landed with four members: an <code>onStateChanged</code> event, <code>getRepoState</code>, <code>readFileAtCommit</code> and <code>readFileById</code>. <code>ApiImpl</code> passes the three methods straight to the client (<code>getRepoState</code> to <code>getWorkspaceState</code>); a TODO says its <code>onStateChanged</code> emitter is not used yet (<a href="{{ src(api, 261, 295) }}">source</a>, <a href="{{ src(apiimpl, 22, 46) }}">source</a>), and <code>activate</code> hands it to the UI (<a href="{{ src(ext, 36, 40) }}">source</a>).</td></tr>
       <tr><td>NetworkReconnectWatcher, Telemetry</td><td>Not in the plan.</td><td>Interfaces only, with no implementation and no callers. See <a href="#interfaces">§4</a>.</td></tr>
     </tbody>
   </table>
@@ -238,7 +260,7 @@
   which may be that unpublished operation, and <code>conflictedFiles</code>. Unlike a commit's
   <code>files</code>, which only lists what it changed, that holds every conflicted file in the working
   copy, including conflicts inherited from a parent or made by merging several parents
-  (<a href="{{ src(api, 153, 173) }}">source</a>). Its doc comment explains the
+  (<a href="{{ src(api, 154, 174) }}">source</a>). Its doc comment explains the
   optional <code>lastKnownUnpublishedOperation</code> argument. Because an unpublished snapshot is never
   remembered, jj keeps snapshotting the same files again, which caused "resource exhaustion issues
   internally inside Google". The internal extension passes the last unpublished operation to its server as
@@ -256,7 +278,7 @@
 
 <p>
   The types it returns live in the <code>//src/api</code> package. A
-  <a href="{{ src(api, 54, 144) }}"><code>Commit</code></a> carries:
+  <a href="{{ src(api, 55, 145) }}"><code>Commit</code></a> carries:
 </p>
 
 <ul>
@@ -267,7 +289,7 @@
     <code>RENAMED</code>, <code>COPIED</code>, <code>CONFLICTED</code> or <code>UNKNOWN</code>), its
     metadata as a <a href="{{ page('utils') }}#files"><code>Merge</code></a> of optional file IDs that may
     be conflicted, and, for a move or copy, the <code>source</code> path
-    (<a href="{{ src(api, 226, 258) }}">source</a>);</li>
+    (<a href="{{ src(api, 227, 259) }}">source</a>);</li>
   <li>whether it is the working copy (<code>active</code>) or a parent of it
     (<code>isWorkingCopyParentCommit</code>);</li>
   <li>its full description and a <code>descriptionTitle</code>, "usually" the first line;</li>
@@ -275,20 +297,20 @@
   <li>the display ID with how much of it to highlight, and the change offset when the change is
     divergent;</li>
   <li>its <code>bookmarks</code>, each with a name, an optional remote, <code>needsUpload</code> (jj's
-    <code>*</code>) and <code>isConflicted</code> (<a href="{{ src(api, 185, 197) }}">source</a>);</li>
+    <code>*</code>) and <code>isConflicted</code> (<a href="{{ src(api, 186, 198) }}">source</a>);</li>
   <li><code>ancestors</code> and <code>descendants</code>, read-only sets of commit IDs that include the
     commit itself;</li>
   <li><code>workingCopies</code>: the workspaces whose working copy it is, each with a jj workspace name,
     an optional root path, a display name, and <code>currentWorkspace</code>, true for the workspace the
-    client runs in (<a href="{{ src(api, 199, 224) }}">source</a>).</li>
+    client runs in (<a href="{{ src(api, 200, 225) }}">source</a>).</li>
 </ul>
 
 <p>
   <code>CommitId</code>, <code>ChangeId</code> and <code>OperationId</code> are small classes that wrap a
   hex string and implement <code>HashMapKey</code>, as does the new <code>FileId</code>, so they can be <a href="{{ page('utils') }}#hashmap">
-  <code>HashMap</code></a> keys (<a href="{{ src(api, 22, 52) }}">source</a>). A <code>MutableCommit</code>
+  <code>HashMap</code></a> keys (<a href="{{ src(api, 23, 53) }}">source</a>). A <code>MutableCommit</code>
   mapped type drops the <code>readonly</code>s and turns the read-only sets into <code>HashSet</code>s, so
-  the client can fill them in (<a href="{{ src(api, 146, 151) }}">source</a>). These are not the commit
+  the client can fill them in (<a href="{{ src(api, 147, 152) }}">source</a>). These are not the commit
   graph's own <a href="{{ page('graph-protocol') }}">protocol types</a>; nothing converts one into the other
   yet.
 </p>
@@ -595,14 +617,13 @@
     whole log in one call, so a very large repository would still make it reject, and a file over the cap
     can't be read at all.</li>
   <li><strong>Two commit types.</strong> The client returns <code>//src/api</code> commits, while the graph
-    takes its own protocol types, and the <code>Api</code> facade has no method that returns commits yet.
-    Something still has to convert one into the other before the graph can show real data.</li>
+    takes its own protocol types, and the <code>Api</code> facade's <code>getRepoState</code> returns the former; only the working-copy-parent
+    provider calls it. Something still has to convert one into the other before the graph can show real data.</li>
   <li><strong>Providers nothing opens.</strong> <code>activate</code> now reaches the client, but only
-    through the <code>jj-commits</code> and <code>jj-file-id</code> providers, and no command or view opens
-    either kind of URI yet. The watcher, the estimator, the graph's <code>SelectedCommitManager</code>, the command hooks under
+    through the <code>jj-commits</code>, <code>jj-file-id</code> and <code>jj-working-copy-parent</code>
+    providers, and no command or view opens any of their URIs yet. The watcher, the estimator, the graph's <code>SelectedCommitManager</code>, the command hooks under
     <code>src/ui/commands/</code>, the focus-mode setting cache in <code>src/ui/config/</code> (only
     <code>dispose</code> touches it) and the three interfaces are built and
-    mostly tested on every CI run without affecting the shipped extension, as is the unregistered
-    <code>EmptyFileSystemProvider</code>. They move from "in progress" to implemented once something
+    mostly tested on every CI run without affecting the shipped extension. They move from "in progress" to implemented once something
     uses them.</li>
 </ul>
