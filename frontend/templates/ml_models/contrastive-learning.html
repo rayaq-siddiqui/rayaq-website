@@ -1,0 +1,379 @@
+{% set ex = contrastive_example() %}
+{% set e = ex.example %}
+{% set nx = ex.nt_xent %}
+{% set row = ex.anchor %}
+{% set tau = e.temperature %}
+{% macro f(x, d=3) -%}{{ ("%." ~ d ~ "f")|format(0.0 if x|abs < 0.5 * 10 ** (-d) else x)|replace("-", "−") }}{%- endmacro %}
+{% macro vec(v, d=2) -%}({% for x in v %}{{ f(x, d) }}{% if not loop.last %}, {% endif %}{% endfor %}){%- endmacro %}
+{% macro big(x) -%}{{ "{:,}".format(x|int) }}{%- endmacro %}
+<header class="jj-header">
+  <h1>Contrastive learning</h1>
+  <p class="tagline">
+    Contrastive learning trains an encoder without labels. Make two views of each example, then train the encoder so that views of the same example land close together and views of different examples land far apart. The loss behind SimCLR, MoCo, CLIP and most embedding models is InfoNCE, which is a softmax over similarities. Its temperature decides how hard the encoder pushes on the nearest wrong answer.
+    This page works through the loss on {{ e.images|length }} images with two views each, checks its gradient by finite differences, sweeps the temperature, and measures collapse with Wang and Isola's alignment and uniformity. Every number is computed and every library link is pinned.
+  </p>
+</header>
+
+<h2 id="problem">Problem</h2>
+
+<p>
+  Labels are expensive, and most of the data a model could learn from has none. <a href="/ml-models/learning-paradigms">Self-supervised learning</a> makes a training signal out of the data itself. For text, that signal is predicting the next token. For images, audio and many other inputs there is nothing that natural to predict, and reconstructing every pixel spends capacity on detail that does not matter for later tasks.
+</p>
+<p>
+  What a later task usually needs is an <a href="/ml-models/embeddings">embedding</a> where similar things are near each other, so that <a href="/ml-models/similarity-search">similarity search</a>, clustering or a small classifier on top work well. Contrastive learning trains that geometry directly. Nobody says what an example is; the encoder only learns which examples belong together. The hard part is making "push apart" cheap enough to use thousands of negatives, and stopping the encoder from satisfying "pull together" by mapping everything to one point.
+</p>
+
+<h2 id="intuition">Intuition</h2>
+
+<p>
+  Take a photo of a cat, crop it twice and recolour each crop. A good encoder should give both crops nearly the same vector, because they show the same thing. It should also give that vector a different direction from a crop of a car. The pair of crops is a <strong>positive pair</strong>; every other image in the batch is a <strong>negative</strong>. The augmentations decide what the encoder learns to ignore: random crops teach it that position and scale don't matter, and colour jitter teaches it that hue doesn't matter.
+</p>
+<p>
+  The loss scores each view against all the others as a classification problem: "which of these {{ row.others|length }} vectors is my other view?" Being right confidently gives a low loss. The negatives that look most like the anchor take the largest share of the softmax, so they get most of the push. That is why the method works, and also why a negative that is secretly the same kind of thing (two different cat photos) gets pushed away anyway.
+</p>
+
+{% set cx = 160 %}{% set cy = 135 %}{% set r = 95 %}
+<div class="jj-diagram">
+  <svg viewBox="0 0 640 280" role="img" aria-labelledby="cl-views-title cl-views-desc">
+    <title id="cl-views-title">Eight views on the unit circle and the softmax for one anchor</title>
+    <desc id="cl-views-desc">Left: the worked example's eight unit embeddings, two views each of cat, dog, car and tree, drawn on a circle. Lines join each positive pair. Right: for the anchor "cat a" at temperature {{ tau }}, bars show the softmax probability given to each of the other seven views. The positive "cat b" gets {{ f(row.probs[0], 2) }}; the nearest negative "dog a" gets {{ f(row.probs[1], 2) }}; the far views get almost nothing.</desc>
+    <g font-size="12">
+      <circle cx="{{ cx }}" cy="{{ cy }}" r="{{ r }}" fill="none" class="d-line"></circle>
+      {% for i in range(0, ex.views|length, 2) %}
+      {% set a = ex.views[i] %}{% set b = ex.views[i + 1] %}
+      <line x1="{{ cx + r * a[0] }}" y1="{{ cy - r * a[1] }}" x2="{{ cx + r * b[0] }}" y2="{{ cy - r * b[1] }}" style="stroke:var(--jj-green)" stroke-width="3"></line>
+      {% endfor %}
+      {% for v in ex.views %}
+      <circle cx="{{ cx + r * v[0] }}" cy="{{ cy - r * v[1] }}" r="5" {% if loop.index0 == 0 %}style="fill:var(--jj-accent)"{% else %}class="d-box ml-tensor"{% endif %}></circle>
+      <text x="{{ cx + (r + 26) * v[0] }}" y="{{ cy - (r + 18) * v[1] + 4 }}" text-anchor="middle" font-size="11">{{ ex.labels[loop.index0] }}</text>
+      {% endfor %}
+      <text x="{{ cx }}" y="{{ cy + 4 }}" text-anchor="middle" class="d-muted">unit circle</text>
+      <text x="340" y="22" font-weight="bold">softmax for anchor "cat a", τ = {{ tau }}</text>
+      {% for j in row.others %}
+      {% set p = row.probs[loop.index0] %}
+      <text x="400" y="{{ 52 + loop.index0 * 28 }}" text-anchor="end">{{ ex.labels[j] }}</text>
+      <rect x="410" y="{{ 40 + loop.index0 * 28 }}" width="{{ 4 + 180 * p }}" height="16" rx="3" {% if j == row.positive %}style="fill:var(--jj-green)"{% elif loop.index0 == 1 %}style="fill:var(--jj-red)"{% else %}class="d-box ml-heat"{% endif %}></rect>
+      <text x="{{ 420 + 180 * p }}" y="{{ 52 + loop.index0 * 28 }}">{{ f(p, 3) }}</text>
+      {% endfor %}
+      <text x="340" y="268" style="fill:var(--jj-accent)">loss = −log {{ f(row.probs[0], 3) }} = {{ f(row.loss, 3) }}</text>
+    </g>
+  </svg>
+</div>
+<p class="ml-caption">Green: the positive. Red: the hardest negative, the one the gradient pushes on most. The angles are chosen so that "dog a" sits close to the cat pair.</p>
+
+<h2 id="mechanics">Mechanics</h2>
+
+<h3 id="pairs">Views, encoder and projection head</h3>
+<p>
+  SimCLR (Chen et al., 2020) sets up the standard pipeline. Each of <var>N</var> images in a batch is augmented twice, giving 2<var>N</var> views. An encoder <var>f</var>, such as a ResNet or a <a href="/ml-models/vision-transformer">ViT</a>, turns each view into a representation <var>h</var>. A small MLP, the projection head <var>g</var>, maps <var>h</var> to <var>z</var>, and the loss is computed on <var>z</var> after L2 normalisation. After training the head is thrown away and <var>h</var> is used downstream, because the head learns to discard information (such as colour) that the augmentations made irrelevant to the loss but that later tasks may need.
+</p>
+
+<h3 id="triplet">Triplet loss</h3>
+<p>
+  The older form compares one anchor <var>a</var>, one positive <var>p</var> and one negative <var>n</var> (FaceNet, Schroff et al., 2015):
+</p>
+<p class="ml-formula">L = max(‖<var>a</var> − <var>p</var>‖ − ‖<var>a</var> − <var>n</var>‖ + margin, 0)</p>
+<p>
+  The loss is zero once the negative is a margin further away than the positive. Most random triplets pass that test quickly and then contribute nothing, so triplet training depends on mining hard negatives. It also sees only one negative per anchor at a time. PyTorch has it as <a href="{{ src('torch/nn/functional.py', 6024, 6063) }}"><code>F.triplet_margin_loss</code></a>.
+</p>
+
+<h3 id="info-nce">InfoNCE and NT-Xent</h3>
+<p>
+  InfoNCE (van den Oord et al., 2018) scores the positive against many negatives at once. For anchor <var>i</var> with positive <var>i</var><sup>+</sup>, similarity <var>s</var><sub><var>ij</var></sub> = cos(<var>z</var><sub><var>i</var></sub>, <var>z</var><sub><var>j</var></sub>) and temperature τ:
+</p>
+<p class="ml-formula">ℓ<sub><var>i</var></sub> = −log [ exp(<var>s</var><sub><var>i</var>,<var>i</var><sup>+</sup></sub>/τ) / Σ<sub><var>j</var> ≠ <var>i</var></sub> exp(<var>s</var><sub><var>ij</var></sub>/τ) ]</p>
+<p>
+  This is <a href="/ml-models/loss-functions">cross-entropy</a> over a row of the similarity matrix with the diagonal removed, where the "class" is the positive's column. SimCLR calls this NT-Xent (normalised temperature-scaled cross-entropy) and averages it over all 2<var>N</var> anchors, so each pair is counted in both directions. With 2<var>N</var> views each anchor has 2<var>N</var> − 2 negatives, and those negatives cost nothing extra to get: they are the other views already in the batch.
+</p>
+
+<h3 id="gradient">The gradient and hard negatives</h3>
+<p>
+  Write <var>p</var><sub><var>j</var></sub> for the softmax probability of candidate <var>j</var>. Holding the candidates fixed, the gradient of ℓ with respect to the anchor (before normalisation, using dot products) is
+</p>
+<p class="ml-formula">∂ℓ/∂<var>z</var><sub><var>i</var></sub> = (1/τ) ( Σ<sub><var>j</var></sub> <var>p</var><sub><var>j</var></sub> <var>z</var><sub><var>j</var></sub> − <var>z</var><sub><var>i</var><sup>+</sup></sub> )</p>
+<p>
+  A gradient step therefore pulls the anchor toward its positive and pushes it away from a weighted average of the candidates, where each negative's weight is its softmax probability. Negatives that already look unlike the anchor get weight near zero. This is the same "prediction minus target" shape as <a href="/ml-models/logistic-regression">softmax regression</a>, applied to vectors instead of class scores.
+</p>
+
+<h3 id="temperature">Temperature</h3>
+<p>
+  Dividing by τ sharpens the softmax. A small τ concentrates almost all the negative weight on the single closest negative, and that negative may really be the same kind of thing, a <em>false negative</em>. A large τ spreads the weight evenly and gives the near negatives too little push. Because cosine similarities lie in [−1, 1], τ also sets the largest possible logit gap, 2/τ. SimCLR used τ between 0.1 and 0.5, and CLIP learns τ as a parameter (see <a href="/ml-models/multimodal-models">multimodal models</a>).
+</p>
+
+<h3 id="mi-bound">What the loss bounds</h3>
+<p>
+  van den Oord et al. show that with <var>K</var> candidates (one positive, <var>K</var> − 1 negatives), the mutual information between the two views is at least log <var>K</var> − ℓ. Two things follow. A model that guesses uniformly scores ℓ = log <var>K</var> and the bound says nothing. The bound can never exceed log <var>K</var>, so it takes a lot of negatives to certify much information: 65,536 negatives allow at most log 65,537 ≈ {{ f(ex.queue_bound, 2) }} nats. That is one argument for very large batches. In practice the bound is loose and more negatives help less than it suggests (see <a href="/ml-models/entropy-and-kl">entropy and KL</a> for mutual information).
+</p>
+
+<h3 id="moco">MoCo: a queue and a momentum encoder</h3>
+<p>
+  SimCLR gets its negatives from the batch, so it needs batches of thousands. MoCo (He et al., 2019) decouples the number of negatives from the batch size. It keeps a FIFO queue of past keys, 65,536 in the paper. Those keys come from a second <em>key encoder</em> whose weights follow the query encoder slowly:
+</p>
+<p class="ml-formula">θ<sub><var>k</var></sub> ← <var>m</var> θ<sub><var>k</var></sub> + (1 − <var>m</var>) θ<sub><var>q</var></sub>, &nbsp; <var>m</var> = 0.999</p>
+<p>
+  Only the query encoder gets gradients. Because the key encoder changes slowly, keys computed many steps ago are still comparable with today's. An update's influence halves after ln 0.5 / ln <var>m</var> steps, which is about {{ f(ex.half_lives[1].steps, 0) }} steps at <var>m</var> = 0.999. The paper reports that copying the weights outright (<var>m</var> = 0) made training fail, and that <var>m</var> = 0.9 was clearly worse than 0.999.
+</p>
+
+<div class="jj-diagram">
+  <svg viewBox="0 0 640 250" role="img" aria-labelledby="cl-moco-title cl-moco-desc">
+    <title id="cl-moco-title">MoCo's query encoder, momentum key encoder and queue</title>
+    <desc id="cl-moco-desc">Two augmented views of one image go to two encoders. The query encoder is trained by backpropagation. The key encoder is an exponential moving average of the query encoder with momentum 0.999 and receives no gradient. The new key is the positive; the queue of 65,536 older keys supplies the negatives. After the step the new keys are enqueued and the oldest are dropped.</desc>
+    <g font-size="12">
+      <rect x="20" y="40" width="90" height="34" rx="6" class="d-box ml-tensor"></rect>
+      <text x="65" y="61" text-anchor="middle">view 1 (x_q)</text>
+      <rect x="20" y="160" width="90" height="34" rx="6" class="d-box ml-tensor"></rect>
+      <text x="65" y="181" text-anchor="middle">view 2 (x_k)</text>
+      <rect x="160" y="36" width="130" height="42" rx="6" class="d-box ml-op"></rect>
+      <text x="225" y="54" text-anchor="middle">query encoder</text>
+      <text x="225" y="70" text-anchor="middle" class="d-muted">θ_q, backprop</text>
+      <rect x="160" y="156" width="130" height="42" rx="6" class="d-box ml-op"></rect>
+      <text x="225" y="174" text-anchor="middle">key encoder</text>
+      <text x="225" y="190" text-anchor="middle" class="d-muted">θ_k, no gradient</text>
+      <line x1="110" y1="57" x2="160" y2="57" class="d-line"></line>
+      <line x1="110" y1="177" x2="160" y2="177" class="d-line"></line>
+      <line x1="225" y1="78" x2="225" y2="156" class="d-line" stroke-dasharray="4 3"></line>
+      <text x="235" y="122" style="fill:var(--jj-accent)">θ_k ← 0.999 θ_k + 0.001 θ_q</text>
+      <rect x="340" y="40" width="50" height="34" rx="6" class="d-box ml-tensor"></rect>
+      <text x="365" y="61" text-anchor="middle">q</text>
+      <rect x="340" y="160" width="50" height="34" rx="6" class="d-box ml-tensor"></rect>
+      <text x="365" y="181" text-anchor="middle">k₊</text>
+      <line x1="290" y1="57" x2="340" y2="57" class="d-line"></line>
+      <line x1="290" y1="177" x2="340" y2="177" class="d-line"></line>
+      {% for t in range(6) %}
+      <rect x="{{ 425 + t * 27 }}" y="160" width="23" height="34" rx="3" class="d-box ml-heat"></rect>
+      {% endfor %}
+      <text x="505" y="214" text-anchor="middle" class="d-muted">queue: 65,536 older keys</text>
+      <text x="505" y="230" text-anchor="middle" class="d-muted">(the negatives)</text>
+      <line x1="390" y1="177" x2="425" y2="177" class="d-line"></line>
+      <text x="455" y="150" text-anchor="middle" class="d-muted">enqueue</text>
+      <rect x="425" y="36" width="160" height="42" rx="6" class="d-box ml-op"></rect>
+      <text x="505" y="54" text-anchor="middle">InfoNCE over</text>
+      <text x="505" y="70" text-anchor="middle">[q·k₊, q·queue] / τ</text>
+      <line x1="390" y1="57" x2="425" y2="57" class="d-line"></line>
+      <line x1="505" y1="160" x2="505" y2="78" class="d-line"></line>
+      <text x="220" y="242" text-anchor="middle" style="fill:var(--jj-green)">negatives no longer limited by the batch size</text>
+    </g>
+  </svg>
+</div>
+<p class="ml-caption">The dashed line is the momentum update, not a gradient. Only the top path is trained by backpropagation.</p>
+
+<h3 id="collapse">Collapse and the non-contrastive fixes</h3>
+<p>
+  If the encoder maps every input to the same vector, every positive pair matches perfectly. The negatives are what stop this: with all similarities equal the softmax is uniform and the loss is log(2<var>N</var> − 1), its chance value, so a collapsed encoder is penalised. Methods without negatives need another way out:
+</p>
+<ul>
+  <li><strong>BYOL</strong> (Grill et al., 2020) has an online network with an extra predictor MLP that regresses the output of a momentum target network. The paper shows empirically that this does not collapse.</li>
+  <li><strong>SimSiam</strong> (Chen and He, 2020) drops the momentum network and keeps the predictor and a <em>stop-gradient</em> on one branch. Removing the stop-gradient collapses training to a constant.</li>
+  <li><strong>Barlow Twins</strong> (Zbontar et al., 2021) pushes the cross-correlation matrix between the two views' embeddings toward the identity. The diagonal makes the views agree, and the off-diagonal terms decorrelate the dimensions, which rules out collapse to one direction.</li>
+</ul>
+
+<h3 id="alignment-uniformity">Alignment and uniformity</h3>
+<p>
+  Wang and Isola (2020) split what the contrastive loss asks for into two measurable properties of normalised embeddings:
+</p>
+<p class="ml-formula">alignment = E<sub>pos</sub> ‖<var>z</var> − <var>z</var><sup>+</sup>‖² &nbsp;&nbsp; uniformity = log E<sub><var>x</var>,<var>y</var></sub> exp(−2‖<var>z</var><sub><var>x</var></sub> − <var>z</var><sub><var>y</var></sub>‖²)</p>
+<p>
+  Lower is better for both. Alignment says positives sit together. Uniformity says the embeddings spread over the whole sphere, which keeps as much information as possible. They show that InfoNCE optimises both as the number of negatives grows, and that each metric tracks downstream accuracy. A collapsed encoder has perfect alignment and the worst possible uniformity, 0.
+</p>
+
+<h3 id="linear-probe">Evaluating with a linear probe</h3>
+<p>
+  The loss itself says little about how useful the representation is. The standard test freezes the encoder, fits a <a href="/ml-models/logistic-regression">logistic regression</a> on <var>h</var> using the labelled training set, and reports its test accuracy. The other common tests are <var>k</var>-nearest-neighbour accuracy and <a href="/ml-models/fine-tuning">fine-tuning</a> on a small labelled subset. A probe that only sees a linear map tests whether the classes are already separable in the embedding, not how much a deep head could recover.
+</p>
+
+<div class="jj-table-wrap">
+  <table>
+    <thead><tr><th>Component</th><th>Shape/Params</th><th>Meaning</th><th>Source</th></tr></thead>
+    <tbody>
+      <tr><td>L2 normalisation</td><td>(2<var>N</var>, <var>d</var>), <code>dim=1</code>, eps = 1e-12</td><td>Puts embeddings on the unit sphere so dot products are cosines</td><td><a href="{{ src('torch/nn/functional.py', 6143, 6178) }}">functional.py 6143-6178</a></td></tr>
+      <tr><td>Cosine similarity</td><td>pairs (<var>N</var>, <var>d</var>), eps = 1e-8</td><td>One similarity per row pair; a matmul of normalised rows gives the full matrix</td><td><a href="{{ src('torch/nn/functional.py', 5942, 5971) }}">functional.py 5942-5971</a></td></tr>
+      <tr><td>Logits <var>S</var>/τ</td><td>(2<var>N</var>, 2<var>N</var>), diagonal masked to −∞</td><td>Each row scores one anchor against every other view</td><td>Chen et al. §2.1</td></tr>
+      <tr><td>Cross-entropy</td><td>input (2<var>N</var>, 2<var>N</var>), target (2<var>N</var>,)</td><td>InfoNCE with the positive's index as the class</td><td><a href="{{ src('torch/nn/functional.py', 3478, 3569) }}">functional.py 3478-3569</a></td></tr>
+      <tr><td><code>nn.CrossEntropyLoss</code></td><td><code>reduction="mean"</code></td><td>Module form; averaging over 2<var>N</var> rows gives NT-Xent</td><td><a href="{{ src('torch/nn/modules/loss.py', 1200, 1407) }}">loss.py 1200-1407</a></td></tr>
+      <tr><td>Triplet margin loss</td><td>(<var>N</var>, <var>D</var>) × 3, margin = 1.0, p = 2</td><td>One negative per anchor, zero once the margin is met</td><td><a href="{{ src('torch/nn/functional.py', 6024, 6063) }}">functional.py 6024-6063</a>, <a href="{{ src('torch/nn/modules/loss.py', 1906, 2013) }}">loss.py 1906-2013</a></td></tr>
+      <tr><td>Cosine embedding loss</td><td>pairs (<var>N</var>, <var>D</var>), target ±1</td><td>Pairwise form: 1 − cos for positives, max(0, cos − margin) for negatives</td><td><a href="{{ src('torch/nn/functional.py', 4620, 4664) }}">functional.py 4620-4664</a></td></tr>
+      <tr><td>Momentum encoder</td><td>θ<sub><var>k</var></sub>, <var>m</var> = 0.999</td><td>Slow copy of the query encoder that keeps queued keys consistent</td><td>He et al. §3.2</td></tr>
+      <tr><td>Queue</td><td>(<var>K</var>, <var>d</var>), <var>K</var> = 65,536</td><td>Negatives from past batches</td><td>He et al. §3.2</td></tr>
+    </tbody>
+  </table>
+</div>
+
+<h2 id="worked-example">Worked example</h2>
+
+<h3 id="worked-loss">NT-Xent on eight views</h3>
+<p>
+  Four images (cat, dog, car, tree) give two 2-D unit embeddings each, at the angles {% for pair in e.angles %}{{ e.images[loop.index0] }} {{ pair[0] }}° and {{ pair[1] }}°{% if not loop.last %}; {% endif %}{% endfor %}. Rows are anchors, columns candidates; each positive is in bold. τ = {{ tau }}.
+</p>
+<div class="jj-table-wrap">
+  <table class="ml-numbers">
+    <thead><tr><th></th>{% for label in ex.labels %}<th>{{ label }}</th>{% endfor %}<th>ℓ<sub><var>i</var></sub></th></tr></thead>
+    <tbody>
+      {% for srow in nx.sims %}
+      {% set i = loop.index0 %}
+      <tr><th>{{ ex.labels[i] }}</th>{% for s in srow %}<td>{% if loop.index0 == i %}—{% elif loop.index0 == nx.rows[i].positive %}<strong>{{ f(s, 2) }}</strong>{% else %}{{ f(s, 2) }}{% endif %}</td>{% endfor %}<td>{{ f(nx.rows[i].loss, 3) }}</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+<div class="ml-worked">
+  <p>Anchor "cat a": the logits are the row divided by τ = {{ tau }}. After the softmax the positive "cat b" gets <var>p</var> = {{ f(row.probs[0], 4) }}, so ℓ<sub>0</sub> = −log {{ f(row.probs[0], 4) }} = {{ f(row.loss, 4) }}.</p>
+  <p>Averaged over all eight anchors: NT-Xent = {{ f(nx.loss, 4) }}. The chance value is log 7 = {{ f(ex.chance, 4) }}, so the bound gives at least {{ f(ex.chance, 4) }} − {{ f(nx.loss, 4) }} = {{ f(nx.bound, 4) }} nats of mutual information between views. With only seven candidates, it could never certify more than {{ f(ex.chance, 2) }}.</p>
+  <p>The worst anchor is "cat b" (ℓ = {{ f(nx.rows[1].loss, 3) }}). The negative "dog a" is exactly as similar to it as its own positive ({{ f(nx.sims[1][2], 3) }} both), so the softmax can't prefer the right answer. This is what a hard negative looks like.</p>
+</div>
+
+<h3 id="worked-gradient">The gradient, checked</h3>
+<div class="ml-worked">
+  <p>For anchor "cat a" with the other seven views held fixed, the formula (1/τ)(Σ <var>p</var><sub><var>j</var></sub><var>z</var><sub><var>j</var></sub> − <var>z</var><sub>+</sub>) gives {{ vec(ex.anchor_gradient.gradient, 6) }}.</p>
+  <p>Central finite differences with <var>h</var> = 10⁻⁶ give {{ vec(ex.numeric_gradient, 6) }}. They agree to better than 10⁻⁷.</p>
+  {% set v0 = ex.views[0] %}{% set g = ex.anchor_gradient.gradient %}
+  <p>A descent step moves along −∇ = {{ vec([-g[0], -g[1]], 3) }}. Its radial part, {{ f(-g[0] * v0[0] - g[1] * v0[1], 3) }}, only lengthens the vector, and normalisation removes it. The part along the circle, {{ f(g[0] * v0[1] - g[1] * v0[0], 3) }} toward larger angles, turns "cat a" toward "cat b" at 35°: the pull of the positive outweighs the push from "dog a".</p>
+</div>
+
+<h3 id="worked-temperature">Sweeping the temperature</h3>
+<p>Same anchor, same embeddings. "Hardest share" is the fraction of all negative weight that lands on "dog a".</p>
+<div class="jj-table-wrap">
+  <table class="ml-numbers">
+    <thead><tr><th>τ</th><th>max logit gap 2/τ</th><th><var>p</var>(positive)</th><th>loss</th><th>hardest share</th><th>‖∇‖</th></tr></thead>
+    <tbody>
+      {% for s in ex.sweep %}
+      <tr><td>{{ s.tau }}</td><td>{{ f(2 / s.tau, 0) }}</td><td>{{ f(s.positive, 4) }}</td><td>{{ f(s.loss, 4) }}</td><td>{{ f(100 * s.hardest_share, 1) }}%</td><td>{{ f(s.gradient_norm, 4) }}</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+<div class="jj-diagram">
+  <svg viewBox="0 0 640 210" role="img" aria-labelledby="cl-temp-title cl-temp-desc">
+    <title id="cl-temp-title">Share of negative weight on the hardest negative, by temperature</title>
+    <desc id="cl-temp-desc">Horizontal bars for temperatures {% for s in ex.sweep %}{{ s.tau }}{% if not loop.last %}, {% endif %}{% endfor %}. The share of the negatives' softmax weight on the nearest negative falls from {{ f(100 * ex.sweep[0].hardest_share, 1) }} percent at the lowest temperature to {{ f(100 * ex.sweep[-1].hardest_share, 1) }} percent at the highest. A uniform split over six negatives would be 16.7 percent.</desc>
+    <g font-size="12">
+      <text x="20" y="22" font-weight="bold">how much of the push lands on "dog a"</text>
+      {% for s in ex.sweep %}
+      <text x="80" y="{{ 56 + loop.index0 * 36 }}" text-anchor="end">τ = {{ s.tau }}</text>
+      <rect x="90" y="{{ 42 + loop.index0 * 36 }}" width="{{ 440 * s.hardest_share }}" height="20" rx="3" {% if loop.first %}style="fill:var(--jj-red)"{% else %}class="d-box ml-heat"{% endif %}></rect>
+      <text x="{{ 98 + 440 * s.hardest_share }}" y="{{ 56 + loop.index0 * 36 }}">{{ f(100 * s.hardest_share, 1) }}%</text>
+      {% endfor %}
+      <line x1="{{ 90 + 440 / 6 }}" y1="36" x2="{{ 90 + 440 / 6 }}" y2="186" class="d-line" stroke-dasharray="4 3"></line>
+      <text x="{{ 90 + 440 / 6 }}" y="202" text-anchor="middle" class="d-muted">uniform over 6 negatives</text>
+    </g>
+  </svg>
+</div>
+<p class="ml-caption">Cooling the softmax turns InfoNCE into "push the single nearest negative". If that negative is really another cat, the loss is pushing on the wrong thing.</p>
+
+<h3 id="worked-collapse">Collapse, alignment and uniformity</h3>
+<p>
+  If all eight embeddings are the same vector, every row of the softmax is uniform and NT-Xent = {{ f(ex.collapse.loss, 4) }} = log 7, the chance value. The table compares four arrangements of the same eight vectors:
+</p>
+<div class="jj-table-wrap">
+  <table class="ml-numbers">
+    <thead><tr><th>Arrangement</th><th>alignment (↓)</th><th>uniformity (↓)</th></tr></thead>
+    <tbody>
+      <tr><td>Collapsed: all at 0°</td><td>{{ f(ex.geometry.collapsed.alignment, 3) }}</td><td>{{ f(ex.geometry.collapsed.uniformity, 3) }}</td></tr>
+      <tr><td>Pairs merged, images 45° apart on a half-circle</td><td>{{ f(ex.geometry.pairs_merged.alignment, 3) }}</td><td>{{ f(ex.geometry.pairs_merged.uniformity, 3) }}</td></tr>
+      <tr><td>The worked example</td><td>{{ f(ex.geometry.learned.alignment, 3) }}</td><td>{{ f(ex.geometry.learned.uniformity, 3) }}</td></tr>
+      <tr><td>Evenly spread, each pair on opposite sides</td><td>{{ f(ex.geometry.pairs_split.alignment, 3) }}</td><td>{{ f(ex.geometry.pairs_split.uniformity, 3) }}</td></tr>
+    </tbody>
+  </table>
+</div>
+<p>
+  Neither metric alone is enough. Collapse wins on alignment, and the last arrangement wins on uniformity while putting every positive pair as far apart as possible. A good encoder has to do well on both at once.
+</p>
+
+<h3 id="worked-triplet-moco">A triplet and a momentum</h3>
+<div class="ml-worked">
+  <p>Triplet with anchor {{ vec(e.triplet.anchor, 1) }}, positive {{ vec(e.triplet.positive, 1) }}, negative {{ vec(e.triplet.negative, 1) }} and margin {{ e.triplet.margin }}: <var>d</var>(<var>a</var>, <var>p</var>) = {{ f(ex.triplet.d_ap, 4) }}, <var>d</var>(<var>a</var>, <var>n</var>) = {{ f(ex.triplet.d_an, 4) }}, loss = max({{ f(ex.triplet.d_ap, 4) }} − {{ f(ex.triplet.d_an, 4) }} + 1, 0) = {{ f(ex.triplet.loss, 4) }}. The negative is already further away than the positive, but not by the margin, so the triplet still pays a loss.</p>
+  <p>Momentum half-lives, ln 0.5 / ln <var>m</var>: {% for h in ex.half_lives %}<var>m</var> = {{ h.momentum }} → {{ f(h.steps, 1) }} steps{% if not loop.last %}; {% endif %}{% endfor %}. Each extra 9 makes the key encoder lag about ten times longer.</p>
+</div>
+
+<h2 id="implementation">Implementation</h2>
+
+<p>
+  PyTorch has no contrastive-loss module. NT-Xent is <a href="{{ src('torch/nn/functional.py', 6143, 6178) }}"><code>F.normalize</code></a>, one matrix multiply, a mask and <a href="{{ src('torch/nn/functional.py', 3478, 3569) }}"><code>F.cross_entropy</code></a>:
+</p>
+
+<pre><code>import torch
+import torch.nn.functional as F
+
+def nt_xent(z1, z2, tau=0.5):                 # z1, z2: (N, d), two views of N examples
+    z = F.normalize(torch.cat([z1, z2]), dim=1)   # (2N, d) on the unit sphere
+    logits = z @ z.T / tau                         # (2N, 2N) cosine / tau
+    logits.fill_diagonal_(float("-inf"))           # a view is not its own candidate
+    n = z1.shape[0]
+    target = torch.cat([torch.arange(n, 2 * n), torch.arange(0, n)])  # each view's partner
+    return F.cross_entropy(logits, target)
+
+@torch.no_grad()
+def momentum_update(key_encoder, query_encoder, m=0.999):
+    for k, q in zip(key_encoder.parameters(), query_encoder.parameters()):
+        k.mul_(m).add_(q, alpha=1 - m)
+
+def alignment(z1, z2):                         # normalised embeddings, positives row by row
+    return (z1 - z2).pow(2).sum(dim=1).mean()
+
+def uniformity(z, t=2.0):
+    return torch.pdist(z).pow(2).mul(-t).exp().mean().log()</code></pre>
+
+<p>
+  The snippet has not been run against PyTorch here. The helpers behind this page compute the same quantities in plain Python, and the views there are interleaved (cat a, cat b, …) where the snippet stacks the two views. The diagonal is masked to −∞ rather than dropped so the matrix keeps its shape; its exp is zero, so it leaves the softmax untouched. With several GPUs, each worker must all-gather the other workers' <var>z</var> to get the full set of negatives; without that, the effective batch shrinks to the per-GPU batch. SimCLR also needs batch-norm statistics synchronised across workers, since per-device batch norm lets the model use batch statistics to find its positive.
+</p>
+
+<h2 id="tradeoffs">Tradeoffs</h2>
+
+<div class="jj-table-wrap">
+  <table>
+    <thead><tr><th>Choice</th><th>Gains</th><th>Costs</th></tr></thead>
+    <tbody>
+      <tr><td>Contrastive vs reconstruction (<a href="/ml-models/autoencoders">autoencoders</a>, masked modelling)</td><td>Learns invariances directly; embeddings ready for retrieval</td><td>Depends on hand-designed augmentations; discards whatever they vary</td></tr>
+      <tr><td>Triplet vs InfoNCE</td><td>Triplet: simple, works with an explicit margin and mined triplets</td><td>One negative at a time, so training stalls once easy triplets pass; mining is fiddly</td></tr>
+      <tr><td>In-batch negatives (SimCLR) vs a queue (MoCo)</td><td>In-batch: no stale keys, one encoder</td><td>Needs batches of thousands and cross-GPU gathering; the queue needs a second encoder and its keys lag</td></tr>
+      <tr><td>Low vs high temperature</td><td>Low: focuses on hard negatives, more uniform embeddings</td><td>Pushes false negatives apart; less tolerant of semantically close pairs</td></tr>
+      <tr><td>Negatives vs non-contrastive (BYOL, SimSiam, Barlow Twins)</td><td>Negatives: collapse is ruled out by the loss itself</td><td>Non-contrastive methods avoid large batches but rely on a predictor, stop-gradient or decorrelation term to avoid collapse</td></tr>
+    </tbody>
+  </table>
+</div>
+
+<details class="ml-quiz">
+  <summary>Why does InfoNCE need negatives at all, if the goal is only to make positives agree?</summary>
+  <p>Without them the loss is minimised by a constant encoder: every positive pair is then identical. Negatives in the denominator make a constant map score the chance value log <var>K</var> instead of zero, so the only way to lower the loss is to separate different examples.</p>
+</details>
+
+<details class="ml-quiz">
+  <summary>MoCo's key encoder receives no gradient. Why not simply copy the query encoder's weights into it each step?</summary>
+  <p>Then keys in the queue would come from many different, rapidly changing encoders, and comparing today's query with a key from 500 steps ago would mostly measure how the encoder moved. The paper reports that copying the weights made training fail, and that a faster average (<var>m</var> = 0.9) was clearly worse than 0.999. A slow moving average keeps the queued keys consistent with each other.</p>
+</details>
+
+<details class="ml-quiz">
+  <summary>Two different photos of cats land in the same batch. What does InfoNCE do to them, and what can be done about it?</summary>
+  <p>It pushes them apart, because only the two views of one photo count as positives. That is a false negative. The damage is limited when there are many classes and the batch rarely contains two from the same class. Fixes include a higher temperature, supervised contrastive loss when labels exist (every same-class item counts as positive), or removing candidates that are suspiciously close.</p>
+</details>
+
+<h3 id="check-yourself">Check yourself</h3>
+<ul>
+  <li>Write NT-Xent for one anchor and say what the target class of its cross-entropy is.</li>
+  <li>From the gradient formula, which negatives get pushed hardest, and how does τ change that?</li>
+  <li>What is the largest mutual information InfoNCE can certify with 255 negatives?</li>
+  <li>Why is the projection head thrown away after training?</li>
+  <li>Which of alignment and uniformity does a collapsed encoder get right?</li>
+</ul>
+
+<h2 id="connections">Connections</h2>
+
+{% include "ml_models/_connections.html" %}
+
+<p>
+  InfoNCE is <a href="/ml-models/loss-functions">cross-entropy</a> over similarities, and the ranking losses there (margin, triplet) are its older relatives. The same loss with two different encoders is CLIP's image–text objective in <a href="/ml-models/multimodal-models">multimodal models</a> and the in-batch softmax of <a href="/ml-models/two-tower-models">two-tower retrieval models</a>. The embeddings it trains are what <a href="/ml-models/similarity-search">similarity search</a> indexes. The momentum encoder is the same exponential moving average used for weight averaging in <a href="/ml-models/optimizers">optimizers</a>. Large in-batch negatives are why contrastive training cares about <a href="/ml-models/gradient-accumulation">gradient accumulation</a>: accumulating small batches does not give more negatives. The mutual-information bound comes from <a href="/ml-models/entropy-and-kl">entropy and KL</a>, and the alternative way to learn without labels is reconstruction, as in <a href="/ml-models/autoencoders">autoencoders</a>.
+</p>
+
+<h2 id="references">References</h2>
+
+<ul>
+  <li>PyTorch {{ upstream.tag }}: <a href="{{ src('torch/nn/functional.py', 6143, 6178) }}"><code>normalize</code></a>, <a href="{{ src('torch/nn/functional.py', 5942, 5971) }}"><code>cosine_similarity</code></a>, <a href="{{ src('torch/nn/functional.py', 3478, 3569) }}"><code>cross_entropy</code></a>, <a href="{{ src('torch/nn/functional.py', 6024, 6063) }}"><code>triplet_margin_loss</code></a>, <a href="{{ src('torch/nn/functional.py', 4620, 4664) }}"><code>cosine_embedding_loss</code></a>, <a href="{{ src('torch/nn/modules/loss.py', 1200, 1407) }}"><code>CrossEntropyLoss</code></a>, <a href="{{ src('torch/nn/modules/loss.py', 1906, 2013) }}"><code>TripletMarginLoss</code></a>.</li>
+  <li>van den Oord, Li and Vinyals. <em>Representation Learning with Contrastive Predictive Coding.</em> 2018. <a href="https://arxiv.org/abs/1807.03748">arXiv:1807.03748</a></li>
+  <li>Chen, Kornblith, Norouzi and Hinton. <em>A Simple Framework for Contrastive Learning of Visual Representations.</em> ICML 2020. <a href="https://arxiv.org/abs/2002.05709">arXiv:2002.05709</a></li>
+  <li>He, Fan, Wu, Xie and Girshick. <em>Momentum Contrast for Unsupervised Visual Representation Learning.</em> CVPR 2020. <a href="https://arxiv.org/abs/1911.05722">arXiv:1911.05722</a></li>
+  <li>Wang and Isola. <em>Understanding Contrastive Representation Learning through Alignment and Uniformity on the Hypersphere.</em> ICML 2020. <a href="https://arxiv.org/abs/2005.10242">arXiv:2005.10242</a></li>
+  <li>Schroff, Kalenichenko and Philbin. <em>FaceNet: A Unified Embedding for Face Recognition and Clustering.</em> CVPR 2015. <a href="https://arxiv.org/abs/1503.03832">arXiv:1503.03832</a></li>
+  <li>Grill, Strub, Altché, Tallec, Richemond et al. <em>Bootstrap Your Own Latent: A New Approach to Self-Supervised Learning.</em> NeurIPS 2020. <a href="https://arxiv.org/abs/2006.07733">arXiv:2006.07733</a></li>
+  <li>Chen and He. <em>Exploring Simple Siamese Representation Learning.</em> CVPR 2021. <a href="https://arxiv.org/abs/2011.10566">arXiv:2011.10566</a></li>
+  <li>Zbontar, Jing, Misra, LeCun and Deny. <em>Barlow Twins: Self-Supervised Learning via Redundancy Reduction.</em> ICML 2021. <a href="https://arxiv.org/abs/2103.03230">arXiv:2103.03230</a></li>
+</ul>
