@@ -4675,6 +4675,108 @@ def linear_attention_example():
     }
 
 
+CONTRASTIVE_EXAMPLE = {
+    "images": ["cat", "dog", "car", "tree"],
+    "angles": [(10, 35), (60, 80), (180, 205), (260, 290)],
+    "temperature": 0.5,
+    "temperatures": [0.05, 0.1, 0.5, 1.0],
+    "triplet": {"anchor": [0.0, 0.0], "positive": [1.0, 0.5], "negative": [1.2, -0.4], "margin": 1.0},
+    "momentums": [0.99, 0.999, 0.9999],
+    "queue": 65536,
+}
+
+
+def view_embeddings(angles):
+    return [[math.cos(math.radians(a)), math.sin(math.radians(a))] for pair in angles for a in pair]
+
+
+def nt_xent(views, temperature):
+    count = len(views)
+    sims = [[cosine_similarity(u, v) for v in views] for u in views]
+    rows = []
+    for i in range(count):
+        others = [j for j in range(count) if j != i]
+        positive = i ^ 1
+        result = logits_cross_entropy([sims[i][j] / temperature for j in others], others.index(positive))
+        rows.append({"anchor": i, "positive": positive, "others": others,
+                     "loss": result["loss"], "probs": result["probs"]})
+    loss = sum(row["loss"] for row in rows) / count
+    return {"sims": sims, "rows": rows, "loss": loss, "bound": math.log(count - 1) - loss}
+
+
+def info_nce_anchor_gradient(anchor, candidates, positive, temperature):
+    result = logits_cross_entropy([dot_product(anchor, c) / temperature for c in candidates], positive)
+    expected = [sum(p * c[d] for p, c in zip(result["probs"], candidates)) for d in range(len(anchor))]
+    gradient = [(e - candidates[positive][d]) / temperature for d, e in enumerate(expected)]
+    return {"loss": result["loss"], "probs": result["probs"], "gradient": gradient}
+
+
+def numeric_anchor_gradient(anchor, candidates, positive, temperature, h=1e-6):
+    def loss_at(point):
+        return info_nce_anchor_gradient(point, candidates, positive, temperature)["loss"]
+    grad = []
+    for d in range(len(anchor)):
+        up = list(anchor)
+        down = list(anchor)
+        up[d] += h
+        down[d] -= h
+        grad.append((loss_at(up) - loss_at(down)) / (2 * h))
+    return grad
+
+
+def alignment_uniformity(views, t=2.0):
+    pairs = [(i, i ^ 1) for i in range(0, len(views), 2)]
+    alignment = sum(math.dist(views[i], views[j]) ** 2 for i, j in pairs) / len(pairs)
+    distinct = [(i, j) for i in range(len(views)) for j in range(i + 1, len(views))]
+    mean_kernel = sum(math.exp(-t * math.dist(views[i], views[j]) ** 2) for i, j in distinct) / len(distinct)
+    return {"alignment": alignment, "uniformity": math.log(mean_kernel)}
+
+
+def momentum_half_life(momentum):
+    return math.log(0.5) / math.log(momentum)
+
+
+def contrastive_example():
+    ex = CONTRASTIVE_EXAMPLE
+    views = view_embeddings(ex["angles"])
+    main = nt_xent(views, ex["temperature"])
+    anchor_row = main["rows"][0]
+    candidates = [views[j] for j in anchor_row["others"]]
+    positive = anchor_row["others"].index(1)
+    sweep = []
+    for tau in ex["temperatures"]:
+        grad = info_nce_anchor_gradient(views[0], candidates, positive, tau)
+        negatives = [p for k, p in enumerate(grad["probs"]) if k != positive]
+        sweep.append({"tau": tau, "loss": grad["loss"], "positive": grad["probs"][positive],
+                      "hardest_share": max(negatives) / sum(negatives),
+                      "gradient_norm": vector_norm(grad["gradient"])})
+    anchor_grad = info_nce_anchor_gradient(views[0], candidates, positive, ex["temperature"])
+    collapsed = [[1.0, 0.0] for _ in views]
+    circle = view_embeddings([(k * 45, k * 45) for k in range(4)])
+    spread_out = view_embeddings([(k * 45, k * 45 + 180) for k in range(4)])
+    return {
+        "example": ex,
+        "views": views,
+        "labels": [f"{name} {v}" for name in ex["images"] for v in ("a", "b")],
+        "nt_xent": main,
+        "anchor": anchor_row,
+        "anchor_gradient": anchor_grad,
+        "numeric_gradient": numeric_anchor_gradient(views[0], candidates, positive, ex["temperature"]),
+        "sweep": sweep,
+        "collapse": nt_xent(collapsed, ex["temperature"]),
+        "chance": math.log(len(views) - 1),
+        "geometry": {
+            "learned": alignment_uniformity(views),
+            "collapsed": alignment_uniformity(collapsed),
+            "pairs_merged": alignment_uniformity(circle),
+            "pairs_split": alignment_uniformity(spread_out),
+        },
+        "triplet": triplet_loss(ex["triplet"]),
+        "half_lives": [{"momentum": m, "steps": momentum_half_life(m)} for m in ex["momentums"]],
+        "queue_bound": math.log(ex["queue"] + 1),
+    }
+
+
 KV_CONFIG = {"layers": 32, "q_heads": 32, "kv_heads": 8, "head_dim": 128, "bytes_per_value": 2}
 
 PAGED_EXAMPLE = {"lengths": [37, 120, 5, 64], "block_size": 16, "reserved": 128}
@@ -15983,6 +16085,7 @@ def render(slug, render_template):
         "speculative_tokens_per_pass": speculative_tokens_per_pass,
         "spec_decode_example": spec_decode_example,
         "linear_attention_example": linear_attention_example,
+        "contrastive_example": contrastive_example,
         "model_comparison_example": model_comparison_example,
         "entropy": entropy,
         "logistic_example": LOGISTIC_EXAMPLE,

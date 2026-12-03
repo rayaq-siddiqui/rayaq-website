@@ -6251,3 +6251,58 @@ def test_linear_attention_costs_and_hybrid_memory():
     hybrid = ml_models_docs.LINEAR_ATTENTION_EXAMPLE["hybrid"]
     assert hybrid["linear"] + hybrid["full"] == hybrid["layers"]
     assert hybrid["linear"] == 3 * hybrid["full"]
+
+
+def test_nt_xent_rows_are_softmaxes_over_the_other_views():
+    result = ml_models_docs.contrastive_example()
+    views = result["views"]
+    assert len(views) == 8
+    assert all(abs(ml_models_docs.vector_norm(v) - 1.0) < 1e-12 for v in views)
+    for row in result["nt_xent"]["rows"]:
+        assert row["anchor"] not in row["others"]
+        assert row["positive"] == row["anchor"] ^ 1
+        assert abs(sum(row["probs"]) - 1.0) < 1e-12
+        assert abs(row["loss"] + math.log(row["probs"][row["others"].index(row["positive"])])) < 1e-12
+    losses = [row["loss"] for row in result["nt_xent"]["rows"]]
+    assert abs(result["nt_xent"]["loss"] - sum(losses) / 8) < 1e-12
+    assert round(result["nt_xent"]["loss"], 4) == 0.7356
+    assert result["nt_xent"]["bound"] > 0
+
+
+def test_info_nce_gradient_matches_finite_differences():
+    result = ml_models_docs.contrastive_example()
+    for analytic, numeric in zip(result["anchor_gradient"]["gradient"], result["numeric_gradient"]):
+        assert abs(analytic - numeric) < 1e-7
+    assert result["anchor_gradient"]["loss"] == result["anchor"]["loss"]
+
+
+def test_temperature_concentrates_weight_on_the_hardest_negative():
+    sweep = ml_models_docs.contrastive_example()["sweep"]
+    shares = [s["hardest_share"] for s in sweep]
+    assert shares == sorted(shares, reverse=True)
+    assert shares[0] > 0.99
+    losses = [s["loss"] for s in sweep]
+    assert losses == sorted(losses)
+
+
+def test_collapse_scores_chance_and_geometry_metrics():
+    result = ml_models_docs.contrastive_example()
+    assert abs(result["collapse"]["loss"] - math.log(7)) < 1e-12
+    assert abs(result["chance"] - math.log(7)) < 1e-12
+    geometry = result["geometry"]
+    assert geometry["collapsed"] == {"alignment": 0.0, "uniformity": 0.0}
+    assert geometry["pairs_merged"]["alignment"] == 0.0
+    assert abs(geometry["pairs_split"]["alignment"] - 4.0) < 1e-12
+    assert geometry["learned"]["uniformity"] < geometry["pairs_merged"]["uniformity"] < 0
+    assert geometry["pairs_split"]["uniformity"] < geometry["learned"]["uniformity"]
+
+
+def test_triplet_and_moco_numbers():
+    result = ml_models_docs.contrastive_example()
+    triplet = result["triplet"]
+    assert abs(triplet["loss"] - (triplet["d_ap"] - triplet["d_an"] + 1.0)) < 1e-12
+    steps = [h["steps"] for h in result["half_lives"]]
+    assert round(steps[1], 1) == 692.8
+    assert steps == sorted(steps)
+    assert abs(ml_models_docs.momentum_half_life(0.5) - 1.0) < 1e-12
+    assert abs(result["queue_bound"] - math.log(65537)) < 1e-12
