@@ -3,13 +3,13 @@
 Running log for the daily jj architecture Routine. Read this first, update it last.
 The contract is `specs/jj.md` (spec v2); this file records where the build actually stands.
 
-**Last updated:** 2026-12-03 (102nd run): followed upstream `84d2c25..a270d18` (0.47.1). **The
+**Last updated:** 2026-12-04 (103rd run): followed upstream `a270d18..b402bb7` (0.48.0). **The
 build is complete: every §8A.1 command and every §5 topic has a page.** Later runs are maintenance only.
 
 ## Upstream pin
 
-`jj-vcs/jj@a270d18f71ca711f007d9587c9b76a9269c25004` (committed 2026-12-03, version
-0.47.1), analyzed 2026-12-03. Held in `jj_docs.UPSTREAM`. Previous pin: `84d2c25`.
+`jj-vcs/jj@b402bb7c1406075057bca9e1769282559e69c3b8` (committed 2026-12-04, version
+0.48.0), analyzed 2026-12-04. Held in `jj_docs.UPSTREAM`. Previous pin: `a270d18`.
 
 ## §10 acceptance criteria
 
@@ -31,12 +31,13 @@ build is complete: every §8A.1 command and every §5 topic has a page.** Later 
       `util completion`/`config-schema`/`exec`/`gc`/`install-man-pages`/`markdown-help`/`snapshot`/
       `diff`/`backend`, `debug`, `bench`). Per-command lists are in the registry and `git log`.
 - [x] The daily Routine has run in maintenance mode (second and third runs: no change; fourth
-      run: pin bumped; fiftieth to 102nd runs: pin bumped).
+      run: pin bumped; fiftieth to 103rd runs: pin bumped).
 
-## Sixty-fourth to 102nd runs (2026-10-20 to 2026-12-03)
+## Sixty-fourth to 103rd runs (2026-10-20 to 2026-12-04)
 
-- `aa66f6a` `84d2c25..a270d18`: git clone trims trailing slashes before `.git` when guessing the
-  destination; git-clone prose updated, clone.rs and test links shifted. Registry unchanged.
+- `870f9dc` `a270d18..b402bb7`: 0.48.0 release and value-type `Template` refactor; 24 templater
+  links re-pinned on seven command pages, no prose change. Registry and protos unchanged.
+- `aa66f6a` `84d2c25..a270d18`: git clone trims trailing slashes before `.git`; git-clone updated.
 - `0e0e986` `8054d1e..84d2c25`: git init checks an existing repo's `HEAD` first; git-init row added.
 - `3ffc813` `52ecf89..8054d1e`: graph crossings give the vertical line priority (renderdag 0.4.0), noted
   on log with 5 links shifted; templater `Any`/`AnyList` removal relinks workspace-list's `FsPath.relative()`.
