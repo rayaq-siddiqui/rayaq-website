@@ -4,7 +4,7 @@ This is the running log for the leetcode Routine. Read it first and update it la
 contract is `specs/leetcode.md` (spec v1, read-only without the owner's say-so). This file
 records where the build actually stands.
 
-**Last updated:** 2026-11-28 (fifteenth audit run). All 58 pages are ready and the queue is empty. This audit found and fixed one gap (diagram labels clipped by their SVG's viewBox), so **the next run is another audit run** (spec §8.1). This session had no `update_trigger` tool either (see Known gaps). Before any other work, the next run moves this Routine to weekly: `update_trigger` on `trig_01XkmtUwbN1iL5esk5KeGRPa` with `CRON_TZ=America/Los_Angeles 14 4 * * 2`.
+**Last updated:** 2026-12-05 (sixteenth audit run). All 58 pages are ready and the queue is empty. This audit found and fixed one gap (the footer note's text contrast was below 4.5:1), so **the next run is another audit run** (spec §8.1). This session had no `update_trigger` tool either (see Known gaps). Before any other work, the next run moves this Routine to weekly: `update_trigger` on `trig_01XkmtUwbN1iL5esk5KeGRPa` with `CRON_TZ=America/Los_Angeles 14 4 * * 2`.
 
 ## The Routine
 
@@ -193,13 +193,20 @@ build once research is done.
   that fits the title label). `tools/leetcode/check_mobile.js` now fails on any clipped label,
   so the phone check before each push enforces it.
 
+- **Page text is readable (2026-12-05).** All HTML text outside diagrams, including the nav,
+  captions, insights and the footer, must reach 4.5:1 against the background it is painted on
+  (3:1 for large text). `--jj-faint` (3.88:1 on `--jj-bg`) is too faint for body text, so the
+  `/leetcode` footer uses `--jj-muted` through the section's own `lc-footer` class;
+  `test_footer_text_is_readable` enforces it, and audit runs measure every text node in a browser
+  at 1280px and 390px.
+
 ## Known gaps and questions for the owner
 
 - **Schedule not yet weekly (2026-10-13).** The owner asked for weekly audits, but the session that
   recorded the request had no `update_trigger` tool. The next run calls `update_trigger` on
   `trig_01XkmtUwbN1iL5esk5KeGRPa` with `CRON_TZ=America/Los_Angeles 14 4 * * 2` and clears this
   gap. If it can't, the owner can change the schedule by hand under the Routine's settings at
-  claude.ai/code. The seventh through fifteenth audits' sessions had no `update_trigger` tool either. The build is
+  claude.ai/code. The seventh through sixteenth audits' sessions had no `update_trigger` tool either. The build is
   complete (tenth audit), so the 5-hour schedule now only re-runs audits; please move it to weekly by hand. The tenth through thirteenth audits ran exactly a week apart (all Saturdays), so the schedule may already be weekly, but on Saturdays rather than the Tuesdays 04:14 the owner asked for; please confirm it under the Routine's settings.
 
 ## Run log
@@ -633,3 +640,19 @@ NeetCode 150 150/150, NeetCode 250 250/250). pytest green (1092 passed); `/leetc
 pages return 200 and the phone check passed on `/`, `/leetcode` and every ready page. This session
 had no `update_trigger` tool, so the schedule could not be moved. Next: another audit run, which
 moves the schedule first.
+
+### 2026-12-05 — audit run (sixteenth)
+
+Sixteenth audit run. Nothing in this section changed since the fifteenth audit. New check this
+run: a browser pass at 1280px and 390px measured the contrast of every HTML text node (outside
+SVGs) on `/`, `/leetcode` and all 58 pages against the background actually behind it. One gap: the
+footer note on `/leetcode` and every page used `--jj-faint`, 3.88:1 on `--jj-bg`, below the 4.5:1
+that body-size text needs. It now uses `--jj-muted` (about 8:1) through a leetcode-only
+`lc-footer` class (jj.css is untouched), and a new test checks it. The re-run found no text below
+its threshold at either width. No helpers or prose changed. Coverage is unchanged at 100% (Blind
+75 75/75, Grind 169 169/169, NeetCode 150 150/150, NeetCode 250 250/250). pytest green under
+Python 3.11, CI's version (1098 passed); under the sandbox's default Python 3.13, ten `/ml-models`
+tests fail (`numerical-stability` hits `log10` of zero), which is outside this section and CI is
+green. `/leetcode` and all 58 pages return 200 and the phone check passed on `/`, `/leetcode` and
+every ready page. This session had no `update_trigger` tool, so the schedule could not be moved.
+Next: another audit run, which moves the schedule first.
