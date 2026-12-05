@@ -5,7 +5,7 @@ UPSTREAM = {
     "commit": "b402bb7c1406075057bca9e1769282559e69c3b8",
     "commit_date": "2026-12-04",
     "version": "0.48.0",
-    "analyzed_on": "2026-12-04",
+    "analyzed_on": "2026-12-05",
 }
 
 TOPICS = [
