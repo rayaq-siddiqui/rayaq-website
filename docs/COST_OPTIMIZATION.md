@@ -4,24 +4,24 @@ Maintained by the weekly "rayaq.ca — weekly server cost optimization" Routine.
 each run; **Considered and rejected** carries forward. Scope is application code only —
 server configuration (Caddy, gunicorn, systemd, the VM) is out of scope by the owner's choice.
 
-## 2026-11-29
+## 2026-12-06
 
-**Verdict:** nothing landed. Since 2026-11-22 the code changes are pin and link moves in
-`/jj`, `/jj-dojo`, `/jj-vfs-poc`, `/jj-commit-cloud-poc` and `/rml`, a `/leetcode` diagram fix,
-and the new `/ml-models/linear-attention` page with its stdlib helpers; none adds a
-measurable per-request cost. `/assembly-agents` and `showcase.json` still don't exist in the app.
+**Verdict:** nothing landed. Since 2026-11-29 the code changes are pin and link moves in
+`/jj`, `/jj-dojo`, `/jj-vfs-poc` and `/rml`, a `/leetcode` CSS fix, and the new
+`/ml-models/contrastive-learning` page with its stdlib helpers; none adds a measurable
+per-request cost. `/assembly-agents` and `showcase.json` still don't exist in the app.
 
 ### Landed
 
-Nothing. Measured in a fresh process across all 336 routes (all 200, `/weather` stubbed):
+Nothing. Measured in a fresh process across all 338 routes (all 200, `/weather` stubbed):
 
-- Rendering every page cold takes 14.7 s in total (16.5 s last run, same code paths; the
-  difference is machine noise). The slowest are still the `/ml-models` simulation pages
-  (item 3 below): random-forests 1248 ms, distillation 1043 ms, vector-indexes 913 ms,
-  diffusion-models 804 ms. The new linear-attention page is not among the slow ones and
-  serves warm in 0.12 ms.
-- Warm requests: `/` 0.19 ms, `/resume` 0.34 ms; all 336 cached pages re-served in 46 ms.
-- `import app` is 119 ms, mostly Flask, in line with earlier runs.
+- Rendering every page cold takes 15.9 s in total (14.7 s last run, same code paths plus one
+  page; the difference is machine noise). The slowest are still the `/ml-models` simulation
+  pages (item 3 below): random-forests 1330 ms, distillation 1142 ms, vector-indexes 925 ms,
+  diffusion-models 756 ms. The new contrastive-learning page renders cold in 46 ms and
+  serves warm in 0.34 ms.
+- Warm requests: `/` 0.21 ms, `/resume` 0.40 ms; all 338 cached pages re-served in 63 ms.
+- `import app` is 148 ms, mostly Flask, in line with earlier runs.
 
 ### Needs the owner
 
@@ -37,8 +37,8 @@ Nothing. Measured in a fresh process across all 336 routes (all 200, `/weather` 
    serve `backend/`, so they cost nothing at runtime, only clone and pull size. They came
    from another Routine's commit, so they're left for the owner to delete.
 3. **Slow first renders of simulation pages in `/ml-models`.** Four pages run real
-   simulations at render time: random-forests 1248 ms, distillation 1043 ms,
-   vector-indexes 913 ms, diffusion-models 804 ms, measured 2026-11-29 (about 1M
+   simulations at render time: random-forests 1330 ms, distillation 1142 ms,
+   vector-indexes 925 ms, diffusion-models 756 ms, measured 2026-12-06 (about 1M
    `random.gauss` calls). Each costs that once per worker start. Making them faster means precomputing their figures offline
    into committed data, the way torch figures already are, or changing the simulations,
    and either risks float-level changes to the pages. That is the ml-models Routine's call.
@@ -69,4 +69,4 @@ Nothing. Measured in a fresh process across all 336 routes (all 200, `/weather` 
 
 Versioned static assets with year-long caching, the per-city weather TTL cache, and the
 reference page cache (bytes, bounded by the number of ready pages and section indexes,
-336 today).
+338 today).
