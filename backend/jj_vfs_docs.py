@@ -2,11 +2,11 @@ import re
 
 UPSTREAM = {
     "repo": "https://github.com/jj-vcs/jj-vfs-poc",
-    "commit": "39c759dfb822a3e6e097bcdc36e90c7b7e257d74",
-    "commit_date": "2026-11-27",
+    "commit": "a26afedf9e6cbaffae89cd4f8f3edefae0addb55",
+    "commit_date": "2026-12-04",
     "version": "0.1.0",
     "jj_lib_version": "0.43.0",
-    "analyzed_on": "2026-11-30",
+    "analyzed_on": "2026-12-07",
 }
 
 JJ_REPO = "https://github.com/jj-vcs/jj"
@@ -57,6 +57,13 @@ PAGES = [
         "title": "Commits as directory trees",
         "summary": "How a commit's tree becomes directories, files and symlinks, how conflicts and other value kinds are shown, and how content is streamed.",
         "sources": ["src/commit_tree_file.rs"],
+        "ready": True,
+    },
+    {
+        "slug": "core-vfs",
+        "title": "The core VFS layer (in progress)",
+        "summary": "The transport-agnostic FileBackend and SymlinkBackend traits, their shared types and errno mapping, and which parts of the planned writable core exist.",
+        "sources": ["src/core_vfs/"],
         "ready": True,
     },
     {

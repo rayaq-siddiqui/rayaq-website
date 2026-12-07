@@ -1,0 +1,261 @@
+{% set cv = "src/core_vfs/" %}
+{% set cvmod = "src/core_vfs/mod.rs" %}
+{% set fb = "src/core_vfs/backends/file_backend.rs" %}
+{% set sb = "src/core_vfs/backends/symlink_backend.rs" %}
+{% set attr = "src/core_vfs/types/attr.rs" %}
+{% set flags = "src/core_vfs/types/flags.rs" %}
+{% set ids = "src/core_vfs/types/id.rs" %}
+{% set err = "src/core_vfs/error.rs" %}
+{% set ext = "src/core_vfs/extensions.rs" %}
+{% set fsc = "src/core_vfs/fs_context.rs" %}
+{% set clk = "src/core_vfs/clock.rs" %}
+{% set uc = "src/core_vfs/user_context.rs" %}
+{% set readme = "src/core_vfs/README.md" %}
+<header class="jj-header">
+  <h1>The core VFS layer (in progress)</h1>
+  <p class="tagline">
+    <code>src/core_vfs/</code> is the start of a second, transport-agnostic file system core meant for
+    writable workspaces. At this pin it holds the per-node backend traits for files and symlinks and the
+    types they share. Nothing in <code>jjfsd</code> calls it yet.
+  </p>
+</header>
+
+<p class="jj-note">
+  In short: a <code>FileBackend</code> owns one file's bytes and attributes and answers read, write, getattr
+  and setattr; a <code>SymlinkBackend</code> owns one link's target. Both are synchronous, return a
+  <code>VfsResult</code> whose error kind picks the errno the kernel will see, and never depend on
+  <code>fuser</code>. Inode numbers, link counts and ownership belong to a layer above that hasn't been
+  written. The mount still runs entirely on <a href="{{ url_for('jj_vfs', slug='vfs-layer') }}">the read-only
+  virtual file layer</a>.
+</p>
+
+<p>
+  The module arrived in upstream PR #79 ("add FileBackend and SymlinkBackend traits") and is declared as
+  <code>pub mod core_vfs;</code> in <a href="{{ src('src/lib.rs', 17, 17) }}"><code>lib.rs</code></a>. No other
+  module imports it. Its <a href="{{ src(readme) }}"><code>README.md</code></a> describes a five-layer target
+  design; this page separates what is in source from what that README only plans.
+</p>
+
+<h2 id="landed-vs-planned">Landed versus planned</h2>
+
+<div class="jj-diagram">
+  <svg viewBox="0 0 760 400" role="img" aria-labelledby="cv-title cv-desc">
+    <title id="cv-title">The core VFS target layers, with the parts that exist at this pin</title>
+    <desc id="cv-desc">
+      Five layers from the core_vfs README, top to bottom: FUSE entry and filesystem orchestration
+      (FuserAdapter, vfs_core, Filesystem), reusable directory implementations (VirtualDirectory,
+      HydratingDirectoryBackend), concurrency and handle multiplexing (LogicalFileHandles, locking),
+      the inode graph and storage (InodeStore, Inode), and the node trait boundaries (FileBackend,
+      SymlinkBackend, DirectoryBackend). Only FileBackend and SymlinkBackend exist, drawn solid, together
+      with the shared support types: VfsError, BackendAttr and FileType, OpenFlags, FileHandle,
+      FsContext, Extensions, Clock and UserContext. Everything else is drawn dashed as planned.
+    </desc>
+    <g font-size="12">
+      <text x="20" y="22" class="d-muted" font-size="11">5 · FUSE entry &amp; orchestration</text>
+      <rect class="vfs-group" x="20" y="30" width="720" height="40" rx="6"></rect>
+      <text x="380" y="55" text-anchor="middle" class="d-muted" font-family="monospace">FuserAdapter · vfs_core · Filesystem (planned)</text>
+
+      <text x="20" y="92" class="d-muted" font-size="11">4 · Reusable directories</text>
+      <rect class="vfs-group" x="20" y="100" width="720" height="40" rx="6"></rect>
+      <text x="380" y="125" text-anchor="middle" class="d-muted" font-family="monospace">VirtualDirectory · HydratingDirectoryBackend (planned)</text>
+
+      <text x="20" y="162" class="d-muted" font-size="11">3 · Concurrency &amp; handles</text>
+      <rect class="vfs-group" x="20" y="170" width="720" height="40" rx="6"></rect>
+      <text x="380" y="195" text-anchor="middle" class="d-muted" font-family="monospace">LogicalFileHandles · locking.rs (planned)</text>
+
+      <text x="20" y="232" class="d-muted" font-size="11">2 · Inode graph &amp; storage</text>
+      <rect class="vfs-group" x="20" y="240" width="720" height="40" rx="6"></rect>
+      <text x="380" y="265" text-anchor="middle" class="d-muted" font-family="monospace">InodeStore · Inode · InodeKind (planned)</text>
+
+      <text x="20" y="302" class="d-muted" font-size="11">1 · Node trait boundaries</text>
+      <a href="{{ src(fb, 52, 152) }}"><rect class="d-box" x="20" y="310" width="220" height="40" rx="6"></rect><text x="130" y="335" text-anchor="middle" font-family="monospace">FileBackend</text></a>
+      <a href="{{ src(sb, 24, 54) }}"><rect class="d-box" x="260" y="310" width="220" height="40" rx="6"></rect><text x="370" y="335" text-anchor="middle" font-family="monospace">SymlinkBackend</text></a>
+      <rect class="vfs-group" x="500" y="310" width="240" height="40" rx="6"></rect>
+      <text x="620" y="335" text-anchor="middle" class="d-muted" font-family="monospace">DirectoryBackend (planned)</text>
+
+      <a href="{{ src(cvmod, 37, 45) }}"><rect class="d-box" x="20" y="362" width="720" height="30" rx="6"></rect><text x="380" y="382" text-anchor="middle" font-family="monospace" font-size="11">shared: VfsError · BackendAttr · FileType · OpenFlags · FileHandle · FsContext · Extensions · Clock · UserContext</text></a>
+    </g>
+  </svg>
+</div>
+
+<p>
+  Solid boxes link to source. Dashed boxes come from the layer diagram in
+  <a href="{{ src(readme, 37, 96) }}"><code>core_vfs/README.md</code></a> and have no code at this pin.
+</p>
+
+<h2 id="principles">Design rules</h2>
+<p>The module doc (<a href="{{ src(cvmod, 15, 33) }}">mod.rs L15</a>) sets five rules:</p>
+<ul>
+  <li><strong>Transport boundary.</strong> Nothing depends on <code>fuser</code>. Handles, flags and attributes are plain Rust types, so backends can be unit-tested without a kernel mount.</li>
+  <li><strong>Ownership split.</strong> Backends own bytes and <code>BackendAttr</code>. <code>uid</code>, <code>gid</code> and <code>nlink</code> belong to the inode layer that wraps a backend.</li>
+  <li><strong>Errors.</strong> Backends return <code>VfsResult</code>. Each <code>VfsErrorKind</code> maps to one errno, so a backend picks the kind by the errno the kernel should see.</li>
+  <li><strong>Blocking.</strong> Backend methods are synchronous. Async work goes through <code>FsContext::block_on</code>, which must never be called from async code.</li>
+  <li><strong>Release.</strong> FUSE delivers <code>release</code> asynchronously, so errors returned from it are never seen by the caller.</li>
+</ul>
+<p>
+  The module also denies three Clippy lints, <code>use_debug</code>, <code>result_unit_err</code> and
+  <code>map_err_ignore</code> (<a href="{{ src(cvmod, 35, 35) }}">L35</a>). This is a different shape from
+  the existing layer, where <code>VirtualFile</code> is async and returns <code>JjError</code>.
+</p>
+
+<h2 id="file-backend">FileBackend</h2>
+<p>
+  <code>pub trait FileBackend: Send</code> (<a href="{{ src(fb, 52, 152) }}">file_backend.rs L52</a>) is one
+  file. Every method takes <code>&amp;mut self</code> (or <code>&amp;self</code> for the persistence
+  queries) and an <code>&amp;FsContext</code>.
+</p>
+
+<div class="jj-table-wrap">
+  <table>
+    <thead><tr><th>Method</th><th>Signature</th><th>Default</th><th>Source</th></tr></thead>
+    <tbody>
+      <tr><td><code>read</code></td><td><code>(ctx, fh: Option&lt;FileDescriptor&gt;, offset: i64, buffer: &amp;mut [u8]) -&gt; VfsResult&lt;usize&gt;</code></td><td>Required</td><td><a href="{{ src(fb, 56, 62) }}">L56</a></td></tr>
+      <tr><td><code>write</code></td><td><code>(ctx, fh, offset: i64, data: &amp;[u8]) -&gt; VfsResult&lt;u32&gt;</code></td><td>Required</td><td><a href="{{ src(fb, 65, 71) }}">L65</a></td></tr>
+      <tr><td><code>getattr</code></td><td><code>(ctx) -&gt; VfsResult&lt;BackendAttr&gt;</code></td><td>Required</td><td><a href="{{ src(fb, 74, 74) }}">L74</a></td></tr>
+      <tr><td><code>setattr</code></td><td><code>(ctx, fh, size, atime, mtime, ctime: Option&lt;…&gt;, perm: Option&lt;u16&gt;) -&gt; VfsResult&lt;BackendAttr&gt;</code></td><td>Required</td><td><a href="{{ src(fb, 77, 87) }}">L77</a></td></tr>
+      <tr><td><code>open</code></td><td><code>(ctx, flags: OpenFlags) -&gt; VfsResult&lt;OpenResult&gt;</code></td><td><code>Stateless</code>, <code>can_cache: true</code></td><td><a href="{{ src(fb, 89, 95) }}">L89</a></td></tr>
+      <tr><td><code>release</code></td><td><code>(ctx, FileDescriptor) -&gt; VfsResult&lt;()&gt;</code></td><td><code>Ok(())</code></td><td><a href="{{ src(fb, 97, 108) }}">L97</a></td></tr>
+      <tr><td><code>fallocate</code></td><td><code>(ctx, fh, offset: u64, length: u64, mode: i32)</code></td><td><code>Unimplemented</code></td><td><a href="{{ src(fb, 110, 121) }}">L110</a></td></tr>
+      <tr><td><code>get_digest</code></td><td><code>(ctx) -&gt; VfsResult&lt;String&gt;</code></td><td><code>Unimplemented</code></td><td><a href="{{ src(fb, 123, 126) }}">L123</a></td></tr>
+      <tr><td><code>snapshot_local_file</code></td><td><code>() -&gt; VfsResult&lt;()&gt;</code></td><td><code>Ok(())</code>: for files in the scratch directory, to local CAS</td><td><a href="{{ src(fb, 128, 133) }}">L128</a></td></tr>
+      <tr><td><code>to_persisted_backend</code></td><td><code>(&amp;self) -&gt; Option&lt;Vec&lt;u8&gt;&gt;</code></td><td><code>None</code>; bytes are opaque to the file system</td><td><a href="{{ src(fb, 135, 139) }}">L135</a></td></tr>
+      <tr><td><code>get_persisted_metadata</code></td><td><code>(&amp;self) -&gt; Option&lt;(u32, u64, u64, u64)&gt;</code></td><td><code>None</code>; would be mode and three nanosecond times</td><td><a href="{{ src(fb, 141, 145) }}">L141</a></td></tr>
+      <tr><td><code>is_dirty</code></td><td><code>(&amp;self) -&gt; bool</code></td><td><code>false</code></td><td><a href="{{ src(fb, 147, 151) }}">L147</a></td></tr>
+    </tbody>
+  </table>
+</div>
+
+<p>
+  <code>open</code> returns an <code>OpenResult { fd, can_cache }</code>
+  (<a href="{{ src(fb, 43, 50) }}">L43</a>). The descriptor is a <code>FileDescriptor</code>
+  (<a href="{{ src(fb, 26, 41) }}">L26</a>): <code>Stateless</code> means every read and write goes through
+  the trait; <code>NativeHandle(FileHandle)</code> is a "transitional wrapper" for a file backed by a real
+  file, so the transport could pass the descriptor through without calling <code>read</code> or
+  <code>write</code>. No backend in the crate implements either trait yet, so neither path is exercised
+  outside the unit tests.
+</p>
+
+<h2 id="symlink-backend">SymlinkBackend</h2>
+<p>
+  <code>pub trait SymlinkBackend: Send</code> (<a href="{{ src(sb, 24, 54) }}">symlink_backend.rs L24</a>)
+  is smaller: <code>readlink(&amp;self) -&gt; VfsResult&lt;OsString&gt;</code>
+  (<a href="{{ src(sb, 27, 27) }}">L27</a>), <code>getattr</code> (<a href="{{ src(sb, 30, 30) }}">L30</a>),
+  and <code>setattr</code> without a file handle (<a href="{{ src(sb, 33, 41) }}">L33</a>), plus the same two
+  persistence queries, both defaulting to <code>None</code> (<a href="{{ src(sb, 45, 53) }}">L45</a>).
+</p>
+
+<h2 id="types">Shared types</h2>
+
+<div class="jj-table-wrap">
+  <table>
+    <thead><tr><th>Item</th><th>Type/Signature</th><th>Meaning</th><th>Source</th></tr></thead>
+    <tbody>
+      <tr><td><code>BackendAttr</code></td><td><code>struct { size: u64, blksize: u32, atime, mtime, ctime: SystemTime, perm: u16, kind: FileType }</code></td><td>The attributes a backend reports. No <code>ino</code>, <code>nlink</code>, <code>uid</code> or <code>gid</code>.</td><td><a href="{{ src(attr, 99, 121) }}">attr.rs L99</a></td></tr>
+      <tr><td><code>default_for_file</code></td><td><code>fn() -&gt; BackendAttr</code></td><td>Size 0, block size 4096, epoch times, <code>0o644</code>, regular file.</td><td><a href="{{ src(attr, 123, 138) }}">L123</a></td></tr>
+      <tr><td><code>FileType</code></td><td><code>enum</code>, 7 variants</td><td>The <code>S_IF*</code> kinds. <code>try_from_mode</code> treats a zero type field as a regular file and unknown bits as <code>None</code>; <code>to_mode(perm)</code> keeps setuid, setgid and sticky.</td><td><a href="{{ src(attr, 33, 96) }}">L33</a></td></tr>
+      <tr><td><code>S_IF*</code> constants</td><td><code>u32</code></td><td>Defined locally instead of taken from <code>libc</code>, which uses <code>u16</code> on macOS and lacks some on Windows. A test checks them against <code>libc</code>.</td><td><a href="{{ src(attr, 19, 31) }}">L19</a></td></tr>
+      <tr><td><code>OpenFlags</code></td><td><code>struct OpenFlags(i32)</code></td><td>A transitional wrapper over raw open flags. <code>access_mode()</code> gives <code>OpenAccessMode</code>, falling back to read-only for the invalid value 3; <code>contains(0)</code> is false.</td><td><a href="{{ src(flags, 39, 87) }}">flags.rs L39</a></td></tr>
+      <tr><td><code>FileHandle</code></td><td><code>repr(transparent)</code> <code>u64</code> newtype</td><td>Made by the <code>define_u64_id!</code> macro, which is ready for more id types; this is the only one so far.</td><td><a href="{{ src(ids, 19, 71) }}">id.rs L19</a></td></tr>
+      <tr><td><code>FsContext&lt;'a&gt;</code></td><td><code>struct { user_context, clock: &amp;dyn Clock, extensions: &amp;Extensions, rt: &amp;tokio::runtime::Handle }</code></td><td>Passed to every backend call. <code>block_on</code> runs a future on <code>rt</code>.</td><td><a href="{{ src(fsc, 21, 36) }}">fs_context.rs L21</a></td></tr>
+      <tr><td><code>UserContext</code></td><td><code>struct { uid: u32, gid: u32, pid: Option&lt;u32&gt; }</code></td><td>Who is asking.</td><td><a href="{{ src(uc, 17, 42) }}">user_context.rs L17</a></td></tr>
+      <tr><td><code>Clock</code></td><td><code>trait: Send + Sync { fn now(&amp;self) -&gt; SystemTime }</code></td><td>So tests can fix the time. <code>RealClock</code> returns <code>SystemTime::now()</code>.</td><td><a href="{{ src(clk, 19, 33) }}">clock.rs L19</a></td></tr>
+      <tr><td><code>Extensions</code></td><td><code>struct { entries: Box&lt;[(TypeId, Box&lt;dyn Any + Send + Sync&gt;)]&gt; }</code></td><td>An immutable, type-indexed bag of services. <code>get</code> is a linear search and a downcast; <code>require</code> fails with <code>FailedPrecondition</code>. Matching is by exact concrete type, so a trait object must be registered as <code>Arc&lt;dyn Trait&gt;</code>.</td><td><a href="{{ src(ext, 15, 78) }}">extensions.rs L15</a></td></tr>
+      <tr><td><code>ExtensionsBuilder</code></td><td><code>insert</code>, <code>with</code>, <code>build</code></td><td>Inserting a type twice replaces it. <code>build</code> reverses the list so entries drop in reverse order of insertion.</td><td><a href="{{ src(ext, 97, 148) }}">L97</a></td></tr>
+    </tbody>
+  </table>
+</div>
+
+<p>
+  <a href="{{ src(flags, 14, 14) }}"><code>flags.rs</code></a>'s doc comment says it holds "open and rename
+  flag types", but only open flags exist at this pin.
+</p>
+
+<h2 id="errors">Errors and errnos</h2>
+<p>
+  <code>VfsResult&lt;T&gt;</code> is <code>Result&lt;T, VfsError&gt;</code>
+  (<a href="{{ src(err, 26, 26) }}">error.rs L26</a>). <code>VfsErrorKind</code>
+  (<a href="{{ src(err, 28, 51) }}">L28</a>) has 16 variants named after gRPC status codes, minus
+  <code>Ok</code>, and is <code>#[non_exhaustive]</code>. A <code>VfsError</code>
+  (<a href="{{ src(err, 155, 165) }}">L155</a>) carries the kind, an optional errno override, an optional
+  message, the caller's <code>Location</code> (constructors are <code>#[track_caller]</code>) and an optional
+  <code>Arc</code> cause. <code>errno()</code> returns the override if set, otherwise the kind's default
+  (<a href="{{ src(err, 392, 398) }}">L392</a>).
+</p>
+
+<div class="jj-table-wrap">
+  <table>
+    <thead><tr><th>Kind</th><th>Default errno</th><th>Errnos that map back to it</th></tr></thead>
+    <tbody>
+      <tr><td><code>NotFound</code></td><td><code>ENOENT</code></td><td><code>ENOENT</code></td></tr>
+      <tr><td><code>PermissionDenied</code></td><td><code>EACCES</code></td><td><code>EACCES</code>, <code>EPERM</code></td></tr>
+      <tr><td><code>Unauthenticated</code></td><td><code>EACCES</code></td><td>none</td></tr>
+      <tr><td><code>AlreadyExists</code></td><td><code>EEXIST</code></td><td><code>EEXIST</code></td></tr>
+      <tr><td><code>InvalidArgument</code></td><td><code>EINVAL</code></td><td><code>EINVAL</code>, <code>EISDIR</code>, <code>ENOTDIR</code>, <code>ENOTEMPTY</code></td></tr>
+      <tr><td><code>FailedPrecondition</code></td><td><code>EINVAL</code></td><td>none</td></tr>
+      <tr><td><code>Unimplemented</code></td><td><code>EOPNOTSUPP</code></td><td><code>ENOSYS</code>, <code>EOPNOTSUPP</code></td></tr>
+      <tr><td><code>ResourceExhausted</code></td><td><code>ENOSPC</code></td><td><code>ENOSPC</code>, <code>EMLINK</code>, <code>EMFILE</code></td></tr>
+      <tr><td><code>DeadlineExceeded</code></td><td><code>ETIMEDOUT</code></td><td><code>ETIMEDOUT</code></td></tr>
+      <tr><td><code>OutOfRange</code></td><td><code>ERANGE</code></td><td><code>ERANGE</code></td></tr>
+      <tr><td><code>Cancelled</code></td><td><code>ECANCELED</code></td><td><code>ECANCELED</code></td></tr>
+      <tr><td><code>Internal</code></td><td><code>EIO</code></td><td>every other errno</td></tr>
+      <tr><td><code>Unavailable</code>, <code>Unknown</code>, <code>Aborted</code>, <code>DataLoss</code></td><td><code>EIO</code></td><td>none</td></tr>
+    </tbody>
+  </table>
+</div>
+
+<p>
+  Sources: <code>default_errno</code> (<a href="{{ src(err, 56, 71) }}">L56</a>) and
+  <code>from_errno</code> (<a href="{{ src(err, 75, 88) }}">L75</a>). Building an error from a raw errno
+  (<code>VfsError::from_errno</code>, <a href="{{ src(err, 322, 331) }}">L322</a>) keeps that errno as the
+  override, so <code>EISDIR</code> still reaches the kernel as <code>EISDIR</code> even though its kind is
+  <code>InvalidArgument</code>. Zero and negative errnos become <code>EIO</code>
+  (<a href="{{ src(err, 168, 170) }}">L168</a>). <code>From&lt;io::Error&gt;</code> unwraps a
+  <code>VfsError</code> that was wrapped in an <code>io::Error</code> and otherwise records the OS errno and
+  keeps the original as the cause (<a href="{{ src(err, 519, 540) }}">L519</a>). <code>Display</code> prints
+  each frame as <code>[ENAME (n)] message (at file:line)</code> and walks the cause chain with
+  "caused by:" (<a href="{{ src(err, 425, 509) }}">L425</a>).
+</p>
+
+<p>
+  The existing <a href="{{ url_for('jj_vfs', slug='fuse') }}">FUSE adapter</a> still uses <code>JjError</code>
+  and its own errno mapping; it doesn't use <code>VfsError</code>.
+</p>
+
+<h2 id="planned">What the README plans</h2>
+<p>
+  <a href="{{ src(readme) }}"><code>core_vfs/README.md</code></a> is written as if the whole design existed,
+  but at this pin only the files above are in source. Everything in this table is <em>planned</em>.
+</p>
+
+<div class="jj-table-wrap">
+  <table>
+    <thead><tr><th>Planned piece</th><th>What the README says it does</th><th>README</th></tr></thead>
+    <tbody>
+      <tr><td><code>DirectoryBackend</code></td><td>The third node trait, for directory entries.</td><td><a href="{{ src(readme, 9, 15) }}">L9</a></td></tr>
+      <tr><td><code>Inode</code></td><td>Numbers packed from a 20-bit workspace id and a 44-bit local number; <code>nlink</code> from the number of parents; <code>uid</code>/<code>gid</code> stored on the inode.</td><td><a href="{{ src(readme, 98, 112) }}">L98</a></td></tr>
+      <tr><td><code>InodeStore</code></td><td>The inode graph, with a four-rule lock hierarchy.</td><td><a href="{{ src(readme, 114, 124) }}">L114</a></td></tr>
+      <tr><td><code>locking.rs</code></td><td>Deadlock-free multi-inode locking, including seven rename topologies.</td><td><a href="{{ src(readme, 129, 146) }}">L129</a></td></tr>
+      <tr><td><code>LogicalFileHandles</code></td><td>Multiplexing kernel file handles onto backends.</td><td><a href="{{ src(readme, 148, 153) }}">L148</a></td></tr>
+      <tr><td><code>VirtualDirectory</code>, <code>HydratingDirectoryBackend</code></td><td>Reusable directory implementations, one in memory and one filled lazily from storage.</td><td><a href="{{ src(readme, 157, 173) }}">L157</a></td></tr>
+      <tr><td><code>FuserAdapter</code>, <code>Filesystem</code>, <code>vfs_core</code></td><td>The FUSE entry point and orchestration on top of the store.</td><td><a href="{{ src(readme, 177, 195) }}">L177</a></td></tr>
+    </tbody>
+  </table>
+</div>
+
+<p>
+  The README's own Known Gaps (<a href="{{ src(readme, 197, 200) }}">L197</a>) are: <code>FUSE_PASSTHROUGH</code>
+  is incomplete and needs <code>jjfsd</code> to supply a <code>FileBackend</code> returning
+  <code>NativeHandle</code>; there is no <code>forget</code> or inode eviction; and it is Linux-only. The
+  top-level <a href="{{ src('README.md', 67, 81) }}">README's status list</a> places writable workspaces,
+  multi-inode locking and <code>FUSE_PASSTHROUGH</code> under "in progress".
+</p>
+
+<h2 id="tests">Tests</h2>
+<p>
+  The module has its own unit tests under <a href="{{ src(cv ~ 'tests/mod.rs') }}"><code>core_vfs/tests/</code></a>,
+  compiled only with <code>cfg(test)</code>: 27 <code>#[test]</code> functions across backend attributes (3),
+  the clock (2), errors (5), extensions (5), file types (6), flags (4) and open results and ids (2), plus a
+  <code>libc</code> parity test each (Unix only) in <a href="{{ src(attr, 140, 163) }}"><code>attr.rs</code></a> and
+  <a href="{{ src(flags, 122, 141) }}"><code>flags.rs</code></a>. They run with the rest of
+  <code>cargo test</code>; see <a href="{{ url_for('jj_vfs', slug='testing') }}">testing</a>.
+</p>
