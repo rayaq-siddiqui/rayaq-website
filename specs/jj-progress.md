@@ -3,13 +3,13 @@
 Running log for the daily jj architecture Routine. Read this first, update it last.
 The contract is `specs/jj.md` (spec v2); this file records where the build actually stands.
 
-**Last updated:** 2026-12-06 (105th run): pin moved `b402bb7..6012eec` (0.48.0). **The
+**Last updated:** 2026-12-07 (106th run): pin moved `6012eec..d089f65` (0.48.0). **The
 build is complete: every §8A.1 command and every §5 topic has a page.** Later runs are maintenance only.
 
 ## Upstream pin
 
-`jj-vcs/jj@6012eecc6b5e4db56e60a14e47ff2e20fa5a1a3a` (committed 2026-12-05, version
-0.48.0), analyzed 2026-12-06. Held in `jj_docs.UPSTREAM`. Previous pin: `b402bb7`.
+`jj-vcs/jj@d089f6580d827c3f2196c245194b1432078d873b` (committed 2026-12-07, version
+0.48.0), analyzed 2026-12-07. Held in `jj_docs.UPSTREAM`. Previous pin: `6012eec`.
 
 ## §10 acceptance criteria
 
@@ -31,28 +31,25 @@ build is complete: every §8A.1 command and every §5 topic has a page.** Later 
       `util completion`/`config-schema`/`exec`/`gc`/`install-man-pages`/`markdown-help`/`snapshot`/
       `diff`/`backend`, `debug`, `bench`). Per-command lists are in the registry and `git log`.
 - [x] The daily Routine has run in maintenance mode (second and third runs: no change; fourth
-      run: pin bumped; fiftieth to 105th runs: pin bumped or re-checked).
+      run: pin bumped; fiftieth to 106th runs: pin bumped or re-checked).
 
-## Sixty-fourth to 105th runs (2026-10-20 to 2026-12-06)
+## Sixty-fourth to 106th runs (2026-10-20 to 2026-12-07)
 
+- `31e5edb` `6012eec..d089f65`: split gains `--no-editor` (selected keeps its description or `-m`,
+  remaining cleared, no editor): flag row, descriptions bullet and diagram; 29 split.rs links re-pinned.
+  Templater ports touch no linked lines. Registry and protos unchanged.
 - `5eb0035`, `e819d6b`, `73ed658` `b402bb7..6012eec`: squash quotes the editor headings that now name
   each commit's short change ID; backends notes out-of-range Git timestamps now error on read and
   write; 91 shifted links re-pinned on 24 files. Registry and protos unchanged.
 - `870f9dc` (then `dc199f6` re-check) `a270d18..b402bb7`: 0.48.0 release and value-type `Template` refactor; 24 templater
   links re-pinned on seven command pages, no prose change. Registry and protos unchanged.
-- `aa66f6a`, `0e0e986` `8054d1e..a270d18`: git clone trims `/` before `.git`; git init checks `HEAD` first.
-- `3ffc813` `52ecf89..8054d1e`: graph crossings give the vertical line priority (renderdag 0.4.0), noted
-  on log with 5 links shifted; templater `Any`/`AnyList` removal relinks workspace-list's `FsPath.relative()`.
 - `d239c6f`..`fc6f4da` `ea9f774..c92c619`: `--when.commit-backends` config condition (read from
   `store/type` before load, exact match, never outside a repo) added to util-backend, whose help now says
   "commit backend"; templater `with()`/`try()` Any port touches no prose; 179 links in 60 pages remapped.
-- `76398b8`, `1f10da9` `429cf81..5680d67`: `jj run --keep-changes` (failures kept and warned, then a
-  "failed N time(s)" error); `AnnotationLine.hunk_index()`; `TreeMerger` queue is `PrioritizedFutures`;
-  run source line 650 to 658; 88 links in 5 pages remapped.
 - `34a1441`..`d69c6c4` `f38d302..429cf81`: `jj git push` gains `git.confirm-before-push` (`Continue?`
   prompt; `--dry-run` stops first); `workspace add` defaults its parents to `revsets.workspace-add`
   (`heads(::@ & immutable())`) with a status note (both pages rewritten); 36 pages relinked.
-- Earlier: `c92c619..52ecf89` (workspace-list relink), `5680d67..ea9f774` (gerrit upload signs `git-sign-on-push` commits), `63602f4..f38d302` (async `rewrite_commit`/`reparent`), `8f7518a..63602f4` (`jj-config`/working-copy crates split, two-pass revsets), `5b884f7..0f7f4ce` (templater refactors, `git_backend_initializer()`), `3f0353a..5b884f7` (`bookmark move`/`set` backwards warning, `-B` no-op), `52518a6..3f0353a` (`store_factories.rs` init/load, one-transaction Git export), `d822004` (`register_*_methods` tables), `684717f` (type-erased commit templater), `0f64e87` (simple backend/op store moves), `8b640c7` (gerrit upload range, object-format hint), `92a32a9`/`33737b0`/`4be801c` (interdiff revsets, object-format retry), `22fcce5` (tree rewriter dedup), `9bf7238` (`MergedTree::has_dir`, status collapse), `f52b294` (git error types), `83f2bf8` (`lower_bound_bytes`), `fe34bb6` (docs), `2f4d106` (`git-sign-on-push`, `store_factories.rs`), `2440230` (`jj-git-backend`, `jj-local-util` crates), `98975c9` (`jj-frontend` crate), `2c11591` (remote tags as known heads), `211755a` (`jj-default-index`), `ff87734` (converge/next/prev prompts), `ad45a9e`, `91b7044`, `fa45a4c`, `9d37e33`, `e65bbae`, `b70be32` (`CachedLoader`), `ad64adf`, `cdc336a`, `60897df`, `117f376`.
+- Earlier: `52ecf89..8054d1e` (log graph crossings, renderdag 0.4.0), `429cf81..5680d67` (`jj run --keep-changes`), `8054d1e..a270d18` (git clone trims `/` before `.git`, git init checks `HEAD`), `c92c619..52ecf89` (workspace-list relink), `5680d67..ea9f774` (gerrit upload signs `git-sign-on-push` commits), `63602f4..f38d302` (async `rewrite_commit`/`reparent`), `8f7518a..63602f4` (`jj-config`/working-copy crates split, two-pass revsets), `5b884f7..0f7f4ce` (templater refactors, `git_backend_initializer()`), `3f0353a..5b884f7` (`bookmark move`/`set` backwards warning, `-B` no-op), `52518a6..3f0353a` (`store_factories.rs` init/load, one-transaction Git export), `d822004` (`register_*_methods` tables), `684717f` (type-erased commit templater), `0f64e87` (simple backend/op store moves), `8b640c7` (gerrit upload range, object-format hint), `92a32a9`/`33737b0`/`4be801c` (interdiff revsets, object-format retry), `22fcce5` (tree rewriter dedup), `9bf7238` (`MergedTree::has_dir`, status collapse), `f52b294` (git error types), `83f2bf8` (`lower_bound_bytes`), `fe34bb6` (docs), `2f4d106` (`git-sign-on-push`, `store_factories.rs`), `2440230` (`jj-git-backend`, `jj-local-util` crates), `98975c9` (`jj-frontend` crate), `2c11591` (remote tags as known heads), `211755a` (`jj-default-index`), `ff87734` (converge/next/prev prompts), `ad45a9e`, `91b7044`, `fa45a4c`, `9d37e33`, `e65bbae`, `b70be32` (`CachedLoader`), `ad64adf`, `cdc336a`, `60897df`, `117f376`.
 
 ## Fifty-third to sixty-third runs (2026-10-09 to 2026-10-19)
 
