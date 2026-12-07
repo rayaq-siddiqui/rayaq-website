@@ -3,14 +3,14 @@
 Running log for the daily jj-vfs-poc architecture Routine. Read this first, update it last.
 The contract is `specs/jj-vfs-poc.md` (spec v1); this file records where the build actually stands.
 
-**Last updated:** 2026-11-30 (eleventh run, weekly maintenance). Upstream added license
-headers to every `.rs` file; links were remapped and the pin moved to `39c759d`. Every §5 page
-is live; the Routine is maintenance only.
+**Last updated:** 2026-12-07 (twelfth run, weekly maintenance). Upstream added
+`src/core_vfs/`; a new `core-vfs` page covers it (deliberate addition under §5 "New code
+upstream") and the pin moved to `a26afed`. Every §5 page is live; the Routine is maintenance only.
 
 ## Upstream pin
 
-`jj-vcs/jj-vfs-poc@39c759dfb822a3e6e097bcdc36e90c7b7e257d74` (committed 2026-11-27, crate
-`jjfsd` 0.1.0, `jj-lib` 0.43.0), analyzed 2026-11-30. Held in `jj_vfs_docs.UPSTREAM`.
+`jj-vcs/jj-vfs-poc@a26afedf9e6cbaffae89cd4f8f3edefae0addb55` (committed 2026-12-04, crate
+`jjfsd` 0.1.0, `jj-lib` 0.43.0), analyzed 2026-12-07. Held in `jj_vfs_docs.UPSTREAM`.
 jj-lib links point at the `v0.43.0` tag of `jj-vcs/jj`.
 
 ## §10 acceptance criteria
@@ -27,7 +27,23 @@ jj-lib links point at the `v0.43.0` tag of `jj-vcs/jj`.
 - [x] Mobile at 390px: no horizontal page scroll on `/jj-vfs-poc` and every ready page (checked
       in headless Chromium this run).
 - [x] The Routine has run in maintenance mode (second, third, fifth to tenth runs: no upstream
-      change; eleventh run: header-only change, links remapped).
+      change; eleventh run: header-only change, links remapped; twelfth run: new module, new page).
+
+## Twelfth run (2026-12-07)
+
+- Upstream moved `39c759d..a26afed` (2026-12-04). PR #79 added `src/core_vfs/`: the
+  `FileBackend` and `SymlinkBackend` traits, `VfsError` and its errno mapping, and the shared
+  context, attribute, flag and id types, with 29 unit tests. `jjfsd` doesn't use any of it yet.
+  PR #80 rewrote the README (now titled "jj-vfs", with a Project Status section listing what is
+  on main, in progress and planned). PR #81 restyled its Mermaid diagrams.
+- `f2f01e9`: new `core-vfs` page (landed-vs-planned SVG, both traits, types, errno table, what
+  the README plans, tests); index gains the module row, thirteen `pub mod`s, `libc`'s new use
+  (core_vfs errnos; `anyhow` is still unused) and the new status wording; `testing` gets the
+  new count (59 library tests on Linux, counted from source, not run) and a core_vfs subsection,
+  and its `lib.rs` (+1 line) and license-header (now the contributing guide) links were fixed.
+  Pin bumped in the same commit. `FUSE_OPS` and jj-lib (0.43.0) hold.
+- Suite green (1098 tests); `/health`, `/`, `/jj`, `/jj-vfs-poc` and all 8 pages returned 200;
+  no overflow at 390px on `core-vfs`, `testing` or the index.
 
 ## Eleventh run (2026-11-30)
 
@@ -101,6 +117,8 @@ uses the local backend (128-hex IDs), where a prefix gives `ObjectNotFound` inst
 7. ~~`commit-trees`~~
 8. ~~`mounting`~~
 9. ~~`testing`~~
+10. ~~`core-vfs`~~ (twelfth run; not in spec §5, added under "New code upstream" until the
+    owner folds it into the spec)
 
 The queue is empty. Later runs diff upstream against the pin and update affected pages.
 
@@ -145,7 +163,11 @@ The queue is empty. Later runs diff upstream against the pin and update affected
   wasn't checked. It passes locally here.
 - **CI only on PRs and merge groups.** `ci.yml` has no `push` trigger, so direct pushes to the
   default branch are never checked. `testing` states it.
-- **`src/core_vfs/` is design only.** Its README (added in `ce0dcae`) describes a planned
-  backend-trait layer (directory, file and symlink backends, an inode store, hydration, a FUSE
-  adapter, write support). No code exists under it at the pin, so no page covers it. Build one
-  per §5 "New code upstream" once it lands as a module.
+- **`core-vfs` is outside spec §5.** It was added under "New code upstream"; fold it into §5
+  (and the §6 diagram, which doesn't show it) if you want it kept.
+- **`core_vfs` isn't wired in.** No `JjFuse` handler or `jjfsd` code calls the new traits. The
+  directory backend, inode store, hydration, FUSE adapter and writes in its README and the
+  top-level README are planned only; `core-vfs` marks them so.
+- **`flags.rs` doc mentions rename flags.** Its module doc (line 14) says "open and rename flag
+  types", but only open flags exist. The page states what exists.
+- **README mentions hydrating from jj-server.** Nothing in source does this; no page claims it.
