@@ -2,10 +2,10 @@ import re
 
 UPSTREAM = {
     "repo": "https://github.com/jj-vcs/jj",
-    "commit": "d089f6580d827c3f2196c245194b1432078d873b",
-    "commit_date": "2026-12-07",
+    "commit": "24d853fea0f51bf045ab760173aa65aeb9695ba2",
+    "commit_date": "2026-12-08",
     "version": "0.48.0",
-    "analyzed_on": "2026-12-07",
+    "analyzed_on": "2026-12-08",
 }
 
 TOPICS = [
@@ -388,7 +388,7 @@ COMMANDS = [
         "category": 'Content and conflicts',
         "tier": 'A',
         "summary": 'Run a command across a set of revisions.',
-        "source": ('cli/src/commands/run.rs', 658),
+        "source": ('cli/src/commands/run.rs', 661),
     },
     {
         "command": 'resolve',
