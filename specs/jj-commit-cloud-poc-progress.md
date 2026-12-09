@@ -3,9 +3,9 @@
 Running log for the daily jj-commit-cloud-poc architecture Routine. Read this first, update it last.
 The contract is `specs/jj-commit-cloud-poc.md` (spec v1); this file records where the build actually stands.
 
-**Last updated:** 2026-12-02 (thirteenth run). Upstream moved 70 commits to `f8a96f9` and
-rewrote or moved every file the eight pages describe. The pin is **held** at `0428ba5`: the
-pages stay correct for that commit, and a rebuild is queued below. See the first owner question.
+**Last updated:** 2026-12-09 (fourteenth run). Upstream moved 47 more commits to `389e1b7` and
+renamed the project to jj-server. The pin is still **held** at `0428ba5` while the owner question
+below is open. The pages stay correct for that commit.
 
 ## Upstream pin
 
@@ -28,6 +28,29 @@ at the `v0.43.0` tag of `jj-vcs/jj`.
       Chromium, fourth run; no page changed since).
 - [x] The daily Routine has run in maintenance mode (runs two to eleven: no upstream
       change; run twelve followed upstream to `0428ba5`).
+
+## Fourteenth run (2026-12-09): upstream kept moving, pin held
+
+Upstream `HEAD` is `389e1b74b3159a14c52274db68a60a9cbd86b6e1` (2026-12-07). That is 47 commits past
+`f8a96f9` and 121 past the pin: 263 files, about 102k lines added since `f8a96f9`. `jj-lib`/`jj-cli`
+are still 0.47.1. Highlights, taken from commit subjects and the file list (not read in depth):
+
+- `49bca4b` renamed jj-commit-cloud to **jj-server**. The crates are now `jj-server`,
+  `jj-server-lib`, `jj-server-common` and `jj-server-daemon`.
+- New `jj_server.v1` protos: `workspaces.proto` (8 RPCs, 29 messages) and `admin.proto` (4 RPCs,
+  8 messages, served on `--metrics-listen`). `backend.proto` now has 17 RPCs (new `WriteFiles` and
+  `BatchWrite`) and 45 messages, and `TreeEntry` gains `raw_git_mode`/`raw_git_order`.
+  `op_store.proto` has 9 RPCs and 25 messages. The old `workspace.proto` has 5 RPCs and 11 messages.
+- New crate `thin` (`jj-server-thin`), a standalone client for `Workspaces`, with edit, squash,
+  abandon, restore and bookmark commands.
+- Server: a `ServerIndex` revset engine, `workspace_actions/`, `RepoCache`, `/readyz`, `/perfz`,
+  and native multi-row batch writes on Postgres, Spanner, SQLite and memory.
+- Auth: per-project service-account allowlist and commit-scoped read tokens.
+- `docs/decisions/`, a roadmap, and a note that the repo now accepts external pull requests.
+
+The rename makes the rebuild bigger: page titles, the section's framing, and possibly its
+slug. This run changed no page and kept `UPSTREAM`. The suite is green (1098 tests). Only this
+file changed.
 
 ## Thirteenth run (2026-12-02): upstream outgrew the pages, pin held
 
@@ -79,7 +102,7 @@ Runs five to eleven found no upstream change.
 
 ## Queue
 
-**Rebuild against a fixed target** (proposed `f8a96f9`; pick a newer one if upstream keeps
+**Rebuild against a fixed target** (now proposed `389e1b7`; pick a newer one if upstream keeps
 moving). Rewrite the eight pages in scratch against the target, then switch the pin to it and
 publish them together in one run's commits, so no page is ever live against the wrong commit.
 Order: `protobufs`, index (diagram and crate map with `daemon`, `xtask`), `object-ids`,
@@ -122,6 +145,9 @@ Maintenance per §9: each run, compare upstream `HEAD` with the pin. If it moved
   until the rebuild lands; approve, trim or reject the additions above; or revise the spec
   (v1 lists eight pages). Nothing is rebuilt until the owner decides; until then each weekly
   run re-checks upstream and refreshes this section.
+- **Rename to jj-server.** Upstream is now "jj-server" (`49bca4b`), with a thin client and
+  `jj_server.v1` APIs. Should `/jj-commit-cloud-poc` keep its name and slug, or move (with a
+  redirect)? Spec v1 names the old project, so this is the owner's call.
 - **The gaps below describe the pin.** Many look addressed upstream (authentication, SQLite,
   `DeleteWorkspace`, shared repositories via projects), but that is unverified until the
   rebuild re-reads the code.
