@@ -3,13 +3,13 @@
 Running log for the daily jj architecture Routine. Read this first, update it last.
 The contract is `specs/jj.md` (spec v2); this file records where the build actually stands.
 
-**Last updated:** 2026-12-08 (107th run): pin moved `d089f65..24d853f` (0.48.0). **The
+**Last updated:** 2026-12-09 (108th run): pin moved `24d853f..1cd62c9` (0.48.0). **The
 build is complete: every §8A.1 command and every §5 topic has a page.** Later runs are maintenance only.
 
 ## Upstream pin
 
-`jj-vcs/jj@24d853fea0f51bf045ab760173aa65aeb9695ba2` (committed 2026-12-08, version
-0.48.0), analyzed 2026-12-08. Held in `jj_docs.UPSTREAM`. Previous pin: `d089f65`.
+`jj-vcs/jj@1cd62c9e9aadc4fbdbd219b1b9a906b9ad3c056e` (committed 2026-12-09, version
+0.48.0), analyzed 2026-12-09. Held in `jj_docs.UPSTREAM`. Previous pin: `24d853f`.
 
 ## §10 acceptance criteria
 
@@ -31,9 +31,13 @@ build is complete: every §8A.1 command and every §5 topic has a page.** Later 
       `util completion`/`config-schema`/`exec`/`gc`/`install-man-pages`/`markdown-help`/`snapshot`/
       `diff`/`backend`, `debug`, `bench`). Per-command lists are in the registry and `git log`.
 - [x] The daily Routine has run in maintenance mode (second and third runs: no change; fourth
-      run: pin bumped; fiftieth to 107th runs: pin bumped or re-checked).
+      run: pin bumped; fiftieth to 108th runs: pin bumped or re-checked).
 
-## Sixty-fourth to 107th runs (2026-10-20 to 2026-12-08)
+## Sixty-fourth to 108th runs (2026-10-20 to 2026-12-09)
+
+- `99148ed` `24d853f..1cd62c9`: templater refactor (no page prose affected; one workspace-list link);
+  `jj arrange` restores the terminal on early return; `jj git push` gives one hint per rejection
+  reason. Pages: git-push, arrange, undo, workspace-list. No command or proto changes.
 
 - `fbc0886`..`9af7773` `d089f65..24d853f`: git-push uses `revsets.private-commits` (old `git.` key
   migrated); run slots honor `snapshot.max-new-file-size` (fixed 64,000-byte gap closed); `jj next 0`
