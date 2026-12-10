@@ -3,13 +3,13 @@
 Running log for the weekly jj-dojo maintenance Routine. Read this first, update it last.
 The contract is `specs/jj-dojo.md` (spec v1); this file records where the build actually stands.
 
-**Last updated:** 2026-12-03 (fourteenth run, weekly maintenance). **The build is complete:** all nine §5 pages are
+**Last updated:** 2026-12-10 (fifteenth run, weekly maintenance). **The build is complete:** all nine §5 pages are
 ready and every §10 criterion is met. From here the Routine runs weekly in maintenance mode only.
 
 ## Upstream pin
 
-`jj-vcs/jj-dojo@935b5a99d223b37e9f67f3a1a0804ed592887e50` (committed 2026-12-01, 4 commits after `8fb0fd5`), analyzed
-2026-12-03. `package.json` version still 0.0.1. Held in `jj_dojo_docs.UPSTREAM`.
+`jj-vcs/jj-dojo@36dd0988d917476c7ec9d3ff531f1ceeff23adbb` (committed 2026-12-09, after `935b5a9`), analyzed
+2026-12-10. `package.json` version still 0.0.1. Held in `jj_dojo_docs.UPSTREAM`.
 
 ## §10 acceptance criteria
 
@@ -25,27 +25,25 @@ ready and every §10 criterion is met. From here the Routine runs weekly in main
 - [x] Mobile at 390px: no horizontal page scroll on `/jj-dojo` and every ready page (checked in
       headless Chromium this run).
 - [x] The Routine has run in maintenance mode (second to fourth runs: no upstream change;
-      fifth and eighth to fourteenth runs: pin bumped; sixth and seventh runs: no upstream change). It now runs weekly.
+      fifth and eighth to fifteenth runs: pin bumped; sixth and seventh runs: no upstream change). It now runs weekly.
 
-## Fourteenth run (2026-12-03): maintenance
+## Fifteenth run (2026-12-10): maintenance
 
 | Commit | What |
 |---|---|
-| `301d11e` | Pin bump `8fb0fd5` → `935b5a9`. `ui.ts` registers four providers: the empty one (`jj-empty-file-system`, now registered) and the new `WorkingCopyParentFileSystemProvider` (`jj-working-copy-parent`, twelve tests). `Api` gains `getRepoState` (→ `getWorkspaceState`) and `onStateChanged`. `activation` (diagram, table, error), `roadmap`, index, `build-and-test`; line remaps in `utils`, `merge-conflicts`, `graph-protocol` |
+| `aa690b4` | Pin bump `935b5a9` → `36dd098`. Activation builds a `LocalFileSystemWatcher` and passes it to `ApiImpl`, which owns a new `ApiStateManager` (refetches through a new `WorkspaceStateManager`, overlays the `OptimisticStateEstimator`, fires `onStateChanged`). `SequentialExecutor` is now versioned and commit-gated (11 tests). Per-platform vsix targets bundle `watcher.node`. `roadmap` (new `#state-managers` section, diagram, API table, gaps), index (table, diagram, map), `utils` (`SequentialExecutor`), `graph-protocol` (`getSelectedCommit`), `activation`, `build-and-test`; line remaps |
 | `record progress` | This log |
 
-Moved from planned to implemented: `EmptyFileSystemProvider` (registered), `WorkingCopyParentFileSystemProvider`,
-`Api.getRepoState`/`onStateChanged`. `PROTOCOL_TYPES` unchanged (`api/` untouched). Suite green (1092 tests); smoke test passes.
+Moved from planned to implemented: the file-system watcher (wired), `ApiStateManager` and
+`WorkspaceStateManager`, the estimator (the plan's PendingSnapshotsManager, now constructed), and
+the working-copy-parent provider's refresh. `PROTOCOL_TYPES` unchanged (`api/` untouched). Suite
+green (1098 tests); smoke test passes.
 
-## Thirteenth run (2026-11-26): maintenance
+## Thirteenth and fourteenth runs (2026-11-26, 12-03)
 
-| Commit | What |
-|---|---|
-| `e18853e` | Pin bump `e4a1514` → `8fb0fd5`. `build-and-test`: jj now comes from `versions.bzl` plus a `jj` module extension (six platforms, Windows arm64 included), `copy_jj_<slug>` per version; `jasmine_test` gains `use_jj`/`jj_versions`/`tags`/`size` and builds one test per jj version; `install_global_jj` uses `hermetic_jj.ts`; `newRepo` checks `JJ_VERSION`; CI cache keys include `tools/bazel/jj/*.bzl`. `graph-layout`: the real-jj blocks moved to `*_integration_test.ts`. `graph-webview`: display-ID search no longer lowercases per row. `roadmap`, `utils`: link remaps |
-| `31b08ae`, `record progress` | `build-and-test`: thirteen `:tests` packages (adds `//src/testing`), algorithms' `:integration_tests`; this log |
-
-Nothing moved from planned to implemented. `PROTOCOL_TYPES` unchanged (`api/` untouched).
-Suite green (1087 tests); smoke test passes.
+`e18853e`, `31b08ae` (`e4a1514` → `8fb0fd5`): hermetic jj per version, integration-test split.
+`301d11e` (`8fb0fd5` → `935b5a9`): empty and working-copy-parent providers registered,
+`Api.getRepoState`/`onStateChanged`.
 
 ## Twelfth run (2026-11-19): maintenance
 
@@ -54,14 +52,8 @@ Suite green (1087 tests); smoke test passes.
 
 ## Eleventh run (2026-11-12): maintenance
 
-| Commit | What |
-|---|---|
-| `ff1ea79` | Pin bump `0d6f5e5` → `574832c`. Activation now builds `SubprocessClient` → `ApiImpl` → `JjUi(context, api)` (returns early with no workspace folder) and registers a read-only, case-sensitive `jj-commits` file system (`CommitIdFileSystemProvider`). `roadmap` gains a file system providers section; index diagram, map and status rows mark the client and providers landed |
-| `ed7e9ff` | `Commit.isElidedRevisions`: `~` glyph, italic title in `--jj-elided-revisions-color`, never draggable, never a drop target, no-op inserts. `newRepo` can `activate` with a `FakeExtensionContext` and disposes after each test; CI `jj` 0.45.1 → 0.47.1; `restrict-merge.yaml` removed. Every line link re-swept against the new pin; `graph-protocol` caption ranges re-synced |
-
-Moved from planned to implemented: the client layer (wired, though the graph still gets the fake
-state; only file reads go through it) and the `jj-commits` file system. `PROTOCOL_TYPES` unchanged
-(one new optional field). Suite green (1073 tests); smoke test passes.
+`ff1ea79`, `ed7e9ff` (`0d6f5e5` → `574832c`): activation builds `SubprocessClient` → `ApiImpl` →
+`JjUi` and registers `jj-commits` (client and provider moved to implemented); elided-revisions rows.
 
 ## Tenth run (2026-10-29): maintenance
 
@@ -140,8 +132,8 @@ into activation, propose a page for it here first.
   one, the line reads `Extension version: undefined`. The page states this as following from the
   code. It wasn't observed in a running VS Code.
 - **Error helpers barely used (`activation`).** Until `67c5c1f` the error helpers had no callers
-  outside `src/logging/`. Now `LocalFileSystemWatcher` calls them, but that class is itself not
-  wired in, so nothing running reports errors yet. Also, `logAndShowInternalError` marks an
+  outside `src/logging/`. `LocalFileSystemWatcher` calls them and is wired in since `36dd098`, so
+  watcher errors are the first that running code reports. Also, `logAndShowInternalError` marks an
   error as shown even when no feedback provider is registered. Revisit when features start
   reporting errors.
 - **RPC edge cases (`graph-protocol`).** Two behaviours in the vendored RPC layer are stated on
@@ -164,11 +156,12 @@ into activation, propose a page for it here first.
 - **"Minimap" is the overview ruler.** Upstream's decorator test says minimap; the code sets
   only `overviewRulerColor`/`overviewRulerLane`. The page uses the accurate term and notes it.
 - **The graph has no real data yet.** `createFakeWebviewState` sends one hard-coded commit.
-  `SubprocessClient` is wired in, but only the file system providers use it.
+  `SubprocessClient` is wired in; the file system providers and state managers use it, the graph doesn't.
   `CommitNode.changeId` (for search prefix matching) is never set by host code yet.
-- **Working-copy-parent provider never refreshes.** It subscribes to `Api.onStateChanged`, but
-  `ApiImpl` never fires it (upstream TODO), so it reads the repo state once at startup. No command
-  opens its URIs (or any provider's) yet. On `roadmap#fs-providers`.
+- **Watchers accepted but not passed.** `ApiStateManager` accepts an op-head watcher and a
+  network-reconnect watcher, but `ApiImpl` passes only the client, emitter and file-system watcher;
+  telemetry is a bare interface nothing imports. No command opens a provider URI yet. On
+  `roadmap#state-managers` and `roadmap#gaps`.
 - **Two commit types.** `src/api` defines its own `Commit`, separate from the webview's
   `api/types.ts` one; nothing converts between them yet. On `roadmap#gaps`.
 - **10 MiB output cap.** Since `0d6f5e5` the subprocess helper caps output at 10 MiB; larger logs or
@@ -190,8 +183,8 @@ into activation, propose a page for it here first.
   `extensionApi`, `state` and `node` properties. Not on the page; worth an upstream fix.
 - **No CSP in the webview HTML.** `getHtmlForWebview` sets no Content-Security-Policy meta tag. The
   page states the fact without judging it.
-- **`@parcel/watcher` loose ends.** The `vsix` target has a TODO about packaging the native module
-  (on `roadmap#gaps`). Resolved: the symlink gap (`5fecc7a`, the root is `realpath`ed) and the
+- **`@parcel/watcher` loose ends.** Resolved: native-module packaging (`36dd098`, per-platform vsix
+  targets bundle `watcher.node`), the symlink gap (`5fecc7a`, the root is `realpath`ed) and the
   missing ignore list (`e4a1514`, `WorkspaceIgnoreManager` supplies one).
 - **Selection is not wired (`graph-protocol`).** `MultiSelectManager` and, since `e4a1514`,
   `SelectedCommitManager` have tests, but nothing constructs either, so the host still ignores
