@@ -23,6 +23,7 @@
 {% set fakes = t ~ "fakes.ts" %}
 {% set wf = ".github/workflows/" %}
 {% set enumscript = "scripts/populate_vscode_enum.py" %}
+{% set vsixdir = "tools/bazel/vsix/" %}
 <header class="jj-header">
   <h1>Build, test and packaging</h1>
   <p class="tagline">
@@ -33,8 +34,8 @@
 
 <p class="jj-note">
   In short: everything builds with Bazel 9.1.0 and the Aspect JS/TS rules. <code>npm run build</code> is
-  <code>bazel build //:extension</code>, <code>npm run package</code> builds <code>//:vsix</code> with
-  <code>vsce</code>, and <code>npm test</code> is <code>bazel test //...</code>. Two in-repo macros wrap
+  <code>bazel build //:extension</code>, which bundles the extension with esbuild, <code>npm run package</code>
+  builds <code>//:vsix</code> for the host platform (<code>//:vsix_all</code> builds all six targets), and <code>npm test</code> is <code>bazel test //...</code>. Two in-repo macros wrap
   the rules: <code>ts_library</code> compiles a package and drops its test files, and
   <code>jasmine_test</code> compiles the tests and runs Jasmine with two helpers, or three when the
   tests need a real <code>jj</code>. One helper makes
@@ -53,15 +54,15 @@
     <thead><tr><th>File</th><th>What it holds</th></tr></thead>
     <tbody>
       <tr><td><a href="{{ src(module) }}">MODULE.bazel</a></td><td>Bazel modules, the npm lockfile import, the pinned <code>addlicense</code> downloads, and the <code>jj</code> module extension.</td></tr>
-      <tr><td><a href="{{ src(build) }}">BUILD.bazel</a></td><td>The root targets: <code>extension</code>, <code>vsix</code>, <code>addlicense</code>, <code>tsconfig</code>, <code>jasmine_config</code>, <code>pnpm</code>.</td></tr>
+      <tr><td><a href="{{ src(build) }}">BUILD.bazel</a></td><td>The root targets: <code>extension_js</code>, <code>extension_bundle</code>, <code>host_watcher_node</code>, <code>extension</code>, the <code>vsix</code> targets, <code>addlicense</code>, <code>tsconfig</code>, <code>jasmine_config</code>, <code>pnpm</code>.</td></tr>
       <tr><td><a href="{{ src('.bazelrc') }}">.bazelrc</a>, <a href="{{ src('.bazelversion') }}">.bazelversion</a></td><td>Test output on errors only, colour, timeout warnings. Bazel 9.1.0.</td></tr>
       <tr><td><a href="{{ src('tsconfig.json') }}">tsconfig.json</a></td><td>Strict CommonJS/ES2020 output with source maps, composite projects, path aliases for Lit and vscode-elements.</td></tr>
-      <tr><td><a href="{{ src('tools/bazel/') }}">tools/bazel/</a></td><td>The <code>ts_library</code>, <code>jasmine_test</code> and <code>addlicense</code> macros, and the <code>jj</code> versions, the extension that downloads them, and one binary target per version.</td></tr>
+      <tr><td><a href="{{ src('tools/bazel/') }}">tools/bazel/</a></td><td>The <code>ts_library</code>, <code>jasmine_test</code> and <code>addlicense</code> macros; the <code>jj</code> versions, the extension that downloads them, and one binary target per version; and the cross-platform VSIX rules in <code>tools/bazel/vsix/</code>.</td></tr>
       <tr><td><a href="{{ src(jasjson) }}">spec/support/jasmine.json</a></td><td>Jasmine's config: every <code>*_test.js</code> under the working directory.</td></tr>
       <tr><td><a href="{{ src(t) }}">src/testing/</a></td><td>The fake VS Code API, the three Jasmine helpers, the hermetic <code>jj</code> checks, and <code>newRepo</code> for tests that need a real jj repository.</td></tr>
       <tr><td><a href="{{ src(wf) }}">.github/workflows/</a></td><td>Four workflows: <code>ci</code>, <code>test-postsubmit</code> and the two reusable ones they call.</td></tr>
       <tr><td><a href="{{ src(enumscript) }}">scripts/populate_vscode_enum.py</a></td><td>Regenerates <code>third_party/vscode/vscode_enums.ts</code> from <code>@types/vscode</code>.</td></tr>
-      <tr><td><a href="{{ src('.vscodeignore') }}">.vscodeignore</a></td><td>What <code>vsce</code> leaves out of the <code>.vsix</code>: sources, config, and everything under <code>src/</code> except compiled JS, source maps, CSS and fonts.</td></tr>
+      <tr><td><a href="{{ src('.vscodeignore') }}">.vscodeignore</a></td><td>What <code>vsce</code> packs: it excludes everything, then re-includes <code>package.json</code>, <code>README.md</code>, <code>LICENSE</code>, <code>dist/extension.js</code>, <code>dist/watcher.node</code>, the webview bundle, the codicon CSS and font, and the base styles.</td></tr>
     </tbody>
   </table>
 </div>
@@ -89,13 +90,17 @@
   <table>
     <thead><tr><th>Target</th><th>Rule</th><th>Meaning</th><th>Source</th></tr></thead>
     <tbody>
-      <tr><td><code>//:extension</code></td><td><code>js_library</code></td><td>What VS Code loads: <code>package.json</code>, the compiled <code>//src</code>, the webview bundle, its styles and the codicons. <code>npm run build</code> builds this.</td><td><a href="{{ src(build, 41, 50) }}">41–50</a></td></tr>
-      <tr><td><code>//:vsix</code></td><td><code>vsce</code> binary</td><td>Runs <code>vsce package --no-dependencies</code> on the same inputs plus <code>README.md</code>, <code>LICENSE</code> and <code>.vscodeignore</code>, writing <code>jj-dojo.vsix</code>. <code>npm run package</code> builds this.</td><td><a href="{{ src(build, 57, 84) }}">57–84</a></td></tr>
-      <tr><td><code>//:addlicense.check</code>, <code>.fix</code></td><td><code>addlicense</code> macro</td><td>Checks for, or adds, the license header from <code>license_header.txt</code>. <code>npm run addlicense</code> runs <code>.fix</code>; CI runs <code>.check</code>.</td><td><a href="{{ src(build, 23, 25) }}">23–25</a></td></tr>
-      <tr><td><code>//:tsconfig</code></td><td><code>ts_config</code></td><td>The shared <code>tsconfig.json</code> every TypeScript target compiles with.</td><td><a href="{{ src(build, 29, 33) }}">29–33</a></td></tr>
-      <tr><td><code>//:jasmine_config</code></td><td><code>js_library</code></td><td>Makes <code>spec/support/jasmine.json</code> available to test runs.</td><td><a href="{{ src(build, 35, 39) }}">35–39</a></td></tr>
-      <tr><td><code>//:node_modules</code></td><td><code>npm_link_all_packages</code></td><td>One target per npm package from the lockfile.</td><td><a href="{{ src(build, 27) }}">27</a></td></tr>
-      <tr><td><code>//:pnpm</code></td><td><code>alias</code></td><td>The pinned pnpm, so <code>bazel run //:pnpm</code> works without a global install. The <code>dep:add</code>, <code>dep:update</code> and <code>dep:install</code> scripts run it (<a href="{{ src(pkg, 72, 74) }}">package.json</a>).</td><td><a href="{{ src(build, 52, 55) }}">52–55</a></td></tr>
+      <tr><td><code>//:extension_js</code></td><td><code>js_library</code></td><td>Wraps the compiled <code>//src</code> so esbuild can take it as a dependency.</td><td><a href="{{ src(build, 44, 47) }}">44–47</a></td></tr>
+      <tr><td><code>//:extension_bundle</code></td><td><code>esbuild</code></td><td>Bundles <code>//src:extension.js</code> and the npm packages it imports into one CommonJS file, <code>dist/extension.js</code>, for Node 22 with a source map. <code>vscode</code> and <code>*.node</code> files stay external.</td><td><a href="{{ src(build, 49, 68) }}">49–68</a></td></tr>
+      <tr><td><code>//:host_watcher_node</code></td><td><code>copy_file</code></td><td>Copies the <code>@parcel/watcher</code> native binary for the platform Bazel is building on to <code>dist/watcher.node</code>, chosen by a <code>select</code> over the six <code>is_&lt;slug&gt;</code> settings.</td><td><a href="{{ src(build, 70, 81) }}">70–81</a></td></tr>
+      <tr><td><code>//:extension</code></td><td><code>js_library</code></td><td>What VS Code loads: <code>package.json</code>, the bundle, the host watcher binary, the webview bundle, its styles and the codicons. <code>npm run build</code> builds this.</td><td><a href="{{ src(build, 83, 93) }}">83–93</a></td></tr>
+      <tr><td><code>//:vsix_&lt;slug&gt;</code>, <code>//:vsix_all</code></td><td><code>vsix_package</code> macro, <code>filegroup</code></td><td>One <code>jj-dojo-&lt;target&gt;.vsix</code> per VS Code target (<code>linux-x64</code>, <code>linux-arm64</code>, <code>darwin-x64</code>, <code>darwin-arm64</code>, <code>win32-x64</code>, <code>win32-arm64</code>), each with that platform's watcher binary; <code>vsix_all</code> groups all six.</td><td><a href="{{ src(build, 100, 130) }}">100–130</a></td></tr>
+      <tr><td><code>//:vsix</code></td><td><code>copy_file</code></td><td>Copies the host platform's VSIX to <code>jj-dojo.vsix</code>. <code>npm run package</code> builds this.</td><td><a href="{{ src(build, 132, 143) }}">132–143</a></td></tr>
+      <tr><td><code>//:addlicense.check</code>, <code>.fix</code></td><td><code>addlicense</code> macro</td><td>Checks for, or adds, the license header from <code>license_header.txt</code>. <code>npm run addlicense</code> runs <code>.fix</code>; CI runs <code>.check</code>.</td><td><a href="{{ src(build, 26, 28) }}">26–28</a></td></tr>
+      <tr><td><code>//:tsconfig</code></td><td><code>ts_config</code></td><td>The shared <code>tsconfig.json</code> every TypeScript target compiles with.</td><td><a href="{{ src(build, 32, 36) }}">32–36</a></td></tr>
+      <tr><td><code>//:jasmine_config</code></td><td><code>js_library</code></td><td>Makes <code>spec/support/jasmine.json</code> available to test runs.</td><td><a href="{{ src(build, 38, 42) }}">38–42</a></td></tr>
+      <tr><td><code>//:node_modules</code></td><td><code>npm_link_all_packages</code></td><td>One target per npm package from the lockfile.</td><td><a href="{{ src(build, 30) }}">30</a></td></tr>
+      <tr><td><code>//:pnpm</code></td><td><code>alias</code></td><td>The pinned pnpm, so <code>bazel run //:pnpm</code> works without a global install. The <code>dep:add</code>, <code>dep:update</code> and <code>dep:install</code> scripts run it (<a href="{{ src(pkg, 72, 74) }}">package.json</a>).</td><td><a href="{{ src(build, 95, 98) }}">95–98</a></td></tr>
     </tbody>
   </table>
 </div>
@@ -109,7 +114,8 @@
   <code>//src/ui/commands</code>, <code>//src/ui/icon_theme_service</code>, three under <code>//src/ui/commit_graph</code>
   (<code>algorithms</code>, <code>components</code>, <code>utils</code>) and
   <code>//third_party/vscode</code>. <code>algorithms</code> also has an <code>:integration_tests</code>
-  suite for the tests that run the real <code>jj</code>.
+  suite for the tests that run the real <code>jj</code> <code>//tools/bazel/vsix</code> adds two plain <code>js_test</code>s that
+  check the bundle and the packaged VSIX files (see <a href="#rule-vsix">below</a>).
 </p>
 
 <h2 id="deps">4. Restricting dependencies</h2>
@@ -130,7 +136,7 @@
       <tr><td><code>//src/file_system_watcher</code></td><td>The clearest example. <code>:file_system_watcher</code> is the interface and depends only on <code>@types/vscode</code>. <code>:local_file_system_watcher</code> is the implementation and adds <code>@parcel/watcher</code>, <code>@types/node</code>, the logging and error packages, and the dependency-free <code>:gitignore</code> matcher.</td><td><a href="{{ src(fswbuild, 21, 46) }}">BUILD.bazel</a></td></tr>
       <tr><td><code>//src/ui/commit_graph/utils</code></td><td>Visible only to <code>//src/utils</code> and the commit graph, which is why <code>src/utils</code> re-exports two of its files (see <a href="{{ url_for('jj_dojo', slug='utils') }}">Shared utilities</a>).</td><td><a href="{{ src(cgubuild, 19, 26) }}">BUILD.bazel</a></td></tr>
       <tr><td><code>//third_party/vscode:vscode_enums</code></td><td>Visible only to <code>//src/testing</code>, so production code keeps using the real enums from <code>vscode</code>.</td><td><a href="{{ src(tpbuild, 19, 25) }}">BUILD.bazel</a></td></tr>
-      <tr><td><code>//src</code></td><td>Still one target over every non-test file under <code>src/</code> that isn't in its own package, visible only to the root package.</td><td><a href="{{ src(srcbuild, 19, 42) }}">BUILD.bazel</a></td></tr>
+      <tr><td><code>//src</code></td><td>Still one target over every non-test file under <code>src/</code> that isn't in its own package, visible only to the root package.</td><td><a href="{{ src(srcbuild, 19, 47) }}">BUILD.bazel</a></td></tr>
     </tbody>
   </table>
 </div>
@@ -225,6 +231,31 @@
   <code>tools/bazel/jj/&lt;version&gt;/jj</code>, or <code>jj.exe</code> on Windows, and
   <code>copy_jj</code> points at the default version (<a href="{{ src(jjbuild, 64, 102) }}">source</a>).
 </p>
+
+<h3 id="rule-vsix"><code>//tools/bazel/vsix</code></h3>
+
+<p>
+  The packaged extension carries no <code>node_modules</code>: esbuild bundles the host code and its npm
+  dependencies into <code>dist/extension.js</code>, and the <code>@parcel/watcher</code> native binary sits
+  next to it as <code>dist/watcher.node</code> (<a href="{{ src('docs/contributing.md', 39) }}">docs/contributing.md</a>).
+  <a href="{{ src(vsixdir ~ 'platforms.bzl', 28, 65) }}"><code>VSIX_PLATFORMS</code></a> lists the six
+  VS Code targets, each with a Bazel slug, an OS and CPU constraint and the prefix of its
+  <code>@parcel/watcher</code> prebuild package.
+</p>
+
+<div class="jj-table-wrap">
+  <table>
+    <thead><tr><th>Piece</th><th>What it does</th><th>Source</th></tr></thead>
+    <tbody>
+      <tr><td>esbuild config</td><td>Two plugins. One replaces <code>@parcel/watcher</code>'s loader, which probes <code>node_modules</code> with <code>detect-libc</code>, by a module that wraps <code>require('./watcher.node')</code>. The other points <code>jsonc-parser</code> and <code>vscode-uri</code> at their ESM entry points, because esbuild can't bundle their UMD <code>main</code>.</td><td><a href="{{ src(vsixdir ~ 'esbuild_extension.config.mjs', 21, 103) }}">21–103</a></td></tr>
+      <tr><td><code>platform_&lt;slug&gt;</code>, <code>is_&lt;slug&gt;</code>, <code>watcher_node_&lt;slug&gt;</code></td><td>Per platform: a Bazel <code>platform</code>, a <code>config_setting</code> that <code>//:host_watcher_node</code> selects on, and an extraction of that platform's <code>watcher.node</code>.</td><td><a href="{{ src(vsixdir ~ 'BUILD.bazel', 30, 57) }}">30–57</a></td></tr>
+      <tr><td><code>extract_parcel_watcher_node</code></td><td>A rule that builds <code>//:node_modules/@parcel/watcher</code> under a transition to the target platform, then copies <code>watcher.node</code> out of the one prebuild directory whose path contains the prefix. It fails if none or more than one matches.</td><td><a href="{{ src(vsixdir ~ 'defs.bzl', 26, 93) }}">26–93</a></td></tr>
+      <tr><td><code>vsix_package</code></td><td>A macro, callable only from the root package, that stages the files plus the platform's binary (renamed to <code>dist/watcher.node</code>, source maps dropped) and runs <code>vsce package --target &lt;target&gt; --no-dependencies</code>. It pins <code>SOURCE_DATE_EPOCH</code> and <code>TZ=UTC</code> so the archive is byte-identical between machines.</td><td><a href="{{ src(vsixdir ~ 'defs.bzl', 95, 153) }}">95–153</a></td></tr>
+      <tr><td><code>:bundle_smoke_test</code></td><td>Copies the bundle and the host binary into a temporary directory with no <code>node_modules</code> above it, checks the bundle loads <code>./watcher.node</code> and has no <code>detect-libc</code>, activates it against a mock <code>vscode</code>, and runs a live watcher subscription through a fixture bundle.</td><td><a href="{{ src(vsixdir ~ 'bundle_smoke_test.mjs') }}">bundle_smoke_test.mjs</a></td></tr>
+      <tr><td><code>:vsix_contents_test</code></td><td>Opens every VSIX in <code>//:vsix_all</code> and checks the exact file list, the pinned timestamps, a size under 5 MB, no <code>.ts</code> or <code>.map</code> files, <code>main</code>, and the watcher binary's header for its target. It also checks that <code>jj-dojo.vsix</code> is byte-identical to the host's target VSIX and activates when unpacked.</td><td><a href="{{ src(vsixdir ~ 'vsix_contents_test.mjs') }}">vsix_contents_test.mjs</a></td></tr>
+    </tbody>
+  </table>
+</div>
 
 <h2 id="testing">6. Tests and the fake VS Code API</h2>
 
@@ -363,12 +394,6 @@
 <h2 id="gaps">9. Loose ends at this pin</h2>
 
 <ul>
-  <li><strong>The <code>.vsix</code> ships no npm packages.</strong> <code>vsce</code> runs with
-    <code>--no-dependencies</code> and the compiled host code is not bundled, so a runtime
-    <code>require</code> of an npm package from the extension host would fail in the packaged extension. A
-    TODO says this will matter once <code>@parcel/watcher</code> is used
-    (<a href="{{ src(build, 57, 58) }}">source</a>). At this pin nothing that reaches
-    <code>activate</code> imports it.</li>
   <li><strong>Stale pointer in a helper.</strong> <code>install_global_vscode.ts</code> tells the reader to
     see <code>vscode_test.ts</code> for the setup and teardown helpers. No such file exists; the helpers are
     in <code>install_vscode.ts</code> (<a href="{{ src(igv, 25, 27) }}">source</a>).</li>

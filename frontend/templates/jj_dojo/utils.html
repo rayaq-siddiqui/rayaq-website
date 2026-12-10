@@ -11,6 +11,8 @@
 {% set mgt = dir ~ "merge_test.ts" %}
 {% set gcheck = "src/ui/commit_graph/utils/check.ts" %}
 {% set gtime = "src/ui/commit_graph/utils/time.ts" %}
+{% set seq = dir ~ "sequential_executor.ts" %}
+{% set seqt = dir ~ "sequential_executor_test.ts" %}
 <header class="jj-header">
   <h1>Shared utilities</h1>
   <p class="tagline">
@@ -44,6 +46,7 @@
       <tr><td><a href="{{ src(topo) }}">commit_topology.ts</a></td><td>Six functions, see <a href="#commit-topology">§4</a></td><td><code>SubprocessClient.getCommits</code>, which uses three of them (<a href="{{ src('src/client/subprocess_client.ts', 395, 397) }}">subprocess_client.ts</a>).</td></tr>
       <tr><td><a href="{{ src(mg) }}">merge.ts</a></td><td><code>Merge</code></td><td><code>api.ts</code>, for <code>CommitFile.mergedFileMetadata</code> (<a href="{{ src('src/api/api.ts', 232) }}">api.ts</a>), which nothing fills in yet.</td></tr>
       <tr><td><a href="{{ src(disp) }}">dispose.ts</a></td><td><code>dispose</code></td><td>The UI bundle's <code>dispose()</code> (<a href="{{ src('src/ui/ui.ts', 74, 77) }}">ui.ts</a>) and the graph view's teardown when its webview is disposed (<a href="{{ src('src/ui/commit_graph_provider/commit_graph_provider.ts', 70) }}">commit_graph_provider.ts</a>).</td></tr>
+      <tr><td><a href="{{ src(seq) }}">sequential_executor.ts</a></td><td><code>SequentialExecutor</code>, see <a href="#sequential-executor">below</a></td><td><code>WorkspaceStateManager</code>, which runs each workspace-state refresh through one (<a href="{{ src('src/state/workspace_state_manager.ts', 40) }}">workspace_state_manager.ts</a>, see <a href="{{ url_for('jj_dojo', slug='roadmap') }}#state-managers">roadmap</a>).</td></tr>
       <tr><td><a href="{{ src(dir ~ 'check.ts') }}">check.ts</a></td><td>Everything in <a href="{{ src(gcheck) }}"><code>commit_graph/utils/check.ts</code></a></td><td>Nothing. The graph components import the original directly.</td></tr>
       <tr><td><a href="{{ src(dir ~ 'time.ts') }}">time.ts</a></td><td>Everything in <a href="{{ src(gtime) }}"><code>commit_graph/utils/time.ts</code></a></td><td>Nothing. <code>jj-time-ago-text</code> imports the original directly.</td></tr>
     </tbody>
@@ -57,6 +60,29 @@
   <code>//src/utils</code> is public and depends on it (<a href="{{ src(build, 19) }}">BUILD.bazel</a>,
   <a href="{{ src(build, 53, 68) }}">target</a>), so it is the route for any other code to reach those
   helpers.
+</p>
+
+<h3 id="sequential-executor"><code>SequentialExecutor</code></h3>
+
+<p>
+  It runs versioned async jobs one at a time, with at most one job in flight and at most one waiting
+  (<a href="{{ src(seq, 30, 41) }}">sequential_executor.ts</a>). <code>execute({version, force, didCommit, fn})</code>
+  returns <code>fn</code>'s result, or <code>undefined</code> if the job was dropped
+  (<a href="{{ src(seq, 64, 129) }}">source</a>). A job runs only if its version is above the highest
+  version that has committed, meaning its <code>fn</code> resolved and <code>didCommit(result)</code>
+  returned true. With <code>force</code>, a job at exactly that version may run again. A job older than the
+  committed, in-flight or queued version is dropped, and a new job replaces the queued one, whose caller
+  gets <code>undefined</code>. A job that throws rejects its caller and doesn't count as committed, so the
+  same version can be retried.
+</p>
+
+<p>
+  <code>hasSupersedingQueuedJob(version, force)</code> tells a running job that a newer one is waiting
+  (<a href="{{ src(seq, 136, 149) }}">source</a>); <code>WorkspaceStateManager</code> checks it to abandon
+  stale work (<a href="{{ src('src/state/workspace_state_manager.ts', 151) }}">workspace_state_manager.ts</a>).
+  <code>waitForIdle()</code> resolves once nothing is running or queued
+  (<a href="{{ src(seq, 152, 154) }}">source</a>), and the private <code>drain()</code> loop does the running
+  (<a href="{{ src(seq, 156, 192) }}">source</a>).
 </p>
 
 <h2 id="hashmap">2. <code>HashMap</code></h2>
@@ -242,6 +268,7 @@
       <tr><td>calculateDescendants (7 tests)</td><td>The same seven cases, mirrored over children.</td><td><a href="{{ src(topot, 283, 449) }}">283–449</a></td></tr>
       <tr><td>commit_topology with real jj CLI (2 tests)</td><td>Against a real repository from <code>newRepo</code>, read through <code>SubprocessClient.getWorkspaceState</code>: the working copy and its only parent, then <code>undefined</code> for a merge; and a commit followed through <code>jj describe</code>, a divergent rewrite (<code>--at-op @-</code>, two entries in <code>getChangeIdToCommitsMap</code>, <code>undefined</code>), abandoning one side (found again), and abandoning the rest (<code>undefined</code>).</td><td><a href="{{ src(topot, 451, 531) }}">451–531</a></td></tr>
       <tr><td>Merge fromResolved, fromAlternatingAddsAndRemoves, fromAddsAndRemoves (8 tests)</td><td>A merge always has one more add than removes, the two list constructors throw otherwise, and <code>fromAddsAndRemoves</code> copies its input arrays.</td><td><a href="{{ src(mgt, 21, 110) }}">21–110</a></td></tr>
+      <tr><td>SequentialExecutor (11 tests)</td><td>Single and sequential jobs, dropping superseded, older and equal versions, continuing after a failure, same-version retry after a failed or uncommitted job, <code>force</code> at the committed version, coalescing behind an uncommitted job, <code>hasSupersedingQueuedJob</code> and <code>waitForIdle</code>, stale forced jobs, and state being updated before callers resume.</td><td><a href="{{ src(seqt, 38, 461) }}">38–461</a></td></tr>
       <tr><td>Merge simplify (7 tests)</td><td><code>simplify</code> cancels each add that equals a remove, in place, by a caller-supplied equality, so a multi-way conflict whose removes all cancel becomes resolved.</td><td><a href="{{ src(mgt, 112, 185) }}">112–185</a></td></tr>
     </tbody>
   </table>

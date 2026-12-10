@@ -29,6 +29,9 @@
 {% set wcpfs = "src/ui/file_system_providers/working_copy_parent_file_system_provider.ts" %}
 {% set wcpfstest = "src/ui/file_system_providers/working_copy_parent_file_system_provider_test.ts" %}
 {% set estimator = "src/state/optimistic_state_estimator.ts" %}
+{% set apism = "src/state/api_state_manager.ts" %}
+{% set wsm = "src/state/workspace_state_manager.ts" %}
+{% set statebuild = "src/state/BUILD.bazel" %}
 {% macro page(slug) -%}{{ url_for('jj_dojo', slug=slug) }}{%- endmacro %}
 {% macro box(x, y, w, title, sub, link, planned=False) -%}
   <a href="{{ link }}">
@@ -51,13 +54,14 @@
   API layer and a client layer. Most of the UI layer can be shared with the internal build. The API and
   client layers need external implementations, built on the <code>jj</code> CLI where Google uses gRPC-web
   servers. At this pin, the commit graph, the conflict highlighter and four file system providers
-  have landed. <code>activate</code> now builds a <code>SubprocessClient</code> and wraps it in an
-  <code>ApiImpl</code>, whose methods read files and the repo state for the <code>jj-commits</code>,
-  <code>jj-file-id</code> and <code>jj-working-copy-parent</code> providers; the graph
-  still gets fake data. Other lower-layer pieces are in the tree but nothing calls them yet: a
-  <code>@parcel/watcher</code>-based <code>FileSystemWatcher</code>, an <code>OptimisticStateEstimator</code>
-  that takes the place of the plan's PendingSnapshotsManager, and bare interfaces for an op-head
-  watcher, a network-reconnect watcher and telemetry. Everything else is
+  have landed. <code>activate</code> now builds a <code>SubprocessClient</code> and a
+  <code>@parcel/watcher</code>-based <code>FileSystemWatcher</code>, and wraps both in an
+  <code>ApiImpl</code>. Its repo state comes from an <code>ApiStateManager</code> that refetches through a
+  <code>WorkspaceStateManager</code> whenever the watcher reports a change, and overlays an estimate from the
+  <code>OptimisticStateEstimator</code>, which takes the place of the plan's PendingSnapshotsManager. So
+  <code>onStateChanged</code> fires, and the <code>jj-working-copy-parent</code> provider refreshes. The
+  graph still gets fake data. The op-head and network-reconnect watchers are interfaces the state manager
+  accepts but <code>ApiImpl</code> doesn't pass, and telemetry is a bare interface. Everything else is
   <span class="dojo-planned-badge">planned</span>. The M1–M4 labels on this page come from the four-milestone
   timeline <code>intro.md</code> carried until this pin; it now points to a GitHub project board instead
   (<a href="#milestones">§2</a>).
@@ -80,11 +84,11 @@
       Three rows. The UI layer has seven components. The commit graph, the conflict highlighter,
       package.json and the commands are in the tree, though the only commands so far are the two
       merge-conflict ones. The file system providers have landed as jj-commits, jj-empty-file-system, jj-file-id and jj-working-copy-parent providers. The split
-      editor and the commit dialog are planned. The API layer has seven components. The FileSystemWatcher
-      and the OptimisticStateEstimator, which stands in for PendingSnapshotsManager, are in the tree but not
-      wired in. JJ PubSub has an interface only. ApiStateManager, WorkspaceStateManager, ActionsQueue and
+      editor and the commit dialog are planned. The API layer has seven components. The FileSystemWatcher,
+      ApiStateManager, WorkspaceStateManager and the OptimisticStateEstimator, which stands in for
+      PendingSnapshotsManager, are wired in. JJ PubSub has an interface only. ActionsQueue and
       the Forge Manager are planned. The client layer has the jj subprocess client, in progress: activate
-      builds it and both providers read files through it, but the graph doesn't use it. A daemon client is a possibility for later. Below the client layer is the jj CLI.
+      builds it and the providers and state managers use it, but the graph doesn't. A daemon client is a possibility for later. Below the client layer is the jj CLI.
     </desc>
     <text x="10" y="22" font-size="13" font-weight="600">UI layer: mostly shared</text>
     {{ box(10, 32, 100, "commit graph", "done (M1)", page('graph-webview')) }}
@@ -96,16 +100,16 @@
     {{ box(646, 32, 104, "FS providers", "4 registered", '#fs-providers') }}
 
     <text x="10" y="128" font-size="13" font-weight="600">API layer: separate implementations</text>
-    {{ box(10, 138, 100, "FileSystem", "Watcher (M2)", '#file-system-watcher', True) }}
-    {{ box(116, 138, 100, "ApiState", "Manager", src(intro, 25), True) }}
-    {{ box(222, 138, 100, "WorkspaceState", "Manager", src(intro, 26), True) }}
-    {{ box(328, 138, 100, "OptimisticState", "Estimator (M2)", src(estimator, 34, 40), True) }}
+    {{ box(10, 138, 100, "FileSystem", "Watcher (M2)", '#file-system-watcher') }}
+    {{ box(116, 138, 100, "ApiState", "Manager", '#state-managers') }}
+    {{ box(222, 138, 100, "WorkspaceState", "Manager", '#state-managers') }}
+    {{ box(328, 138, 100, "OptimisticState", "Estimator (M2)", src(estimator, 34, 40)) }}
     {{ box(434, 138, 100, "ActionsQueue", "M3", src(intro, 28), True) }}
     {{ box(540, 138, 100, "JJ PubSub", "interface (M2)", '#interfaces', True) }}
     {{ box(646, 138, 104, "Forge Manager", "M4", src(intro, 31), True) }}
 
     <text x="10" y="234" font-size="13" font-weight="600">Client layer: jj CLI externally</text>
-    {{ box(10, 244, 360, "jj subprocess client", "in progress (M1): file reads wired, graph not", '#subprocess-client', True) }}
+    {{ box(10, 244, 360, "jj subprocess client", "in progress (M1): API layer uses it, graph doesn't", '#subprocess-client', True) }}
     {{ box(390, 244, 360, "daemon client", "long-term possibility", src(intro, 33), True) }}
 
     <text x="380" y="340" text-anchor="middle" font-size="12" class="d-muted">jj CLI with templates, run against the repository</text>
@@ -123,7 +127,7 @@
     <thead><tr><th>Component</th><th>The plan says</th><th>At this pin</th></tr></thead>
     <tbody>
       <tr><td>VS Code commands</td><td>Mostly shared. Forge commands such as upload, sync and submit are not.</td><td>Two commands, both for merge conflicts: <code>jj.mergeConflict.acceptAllSides</code> and <code>acceptOneSide</code> (<a href="{{ page('activation') }}#package-json">activation</a>). Upstreaming the "Open Diff" commands is part of M1.</td></tr>
-      <tr><td>Commit graph</td><td>Shared.</td><td>Landed, and marked <em>Done</em> in M1. The <a href="{{ page('graph-protocol') }}">protocol</a>, <a href="{{ page('graph-layout') }}">layout</a> and <a href="{{ page('graph-webview') }}">webview</a> pages cover it. The host still feeds it fake data: the client is constructed, but only file reads go through it.</td></tr>
+      <tr><td>Commit graph</td><td>Shared.</td><td>Landed, and marked <em>Done</em> in M1. The <a href="{{ page('graph-protocol') }}">protocol</a>, <a href="{{ page('graph-layout') }}">layout</a> and <a href="{{ page('graph-webview') }}">webview</a> pages cover it. The host still feeds it fake data: the client and the state managers are constructed, but the graph doesn't read from them.</td></tr>
       <tr><td>Split editor</td><td>Shared.</td><td><span class="dojo-planned-badge">planned</span> Not in the tree.</td></tr>
       <tr><td>Commit dialog</td><td>"Very hard to externalize due to its strong internal ties."</td><td><span class="dojo-planned-badge">planned</span> M3 needs a commit dialog webview for <code>jj describe</code> and <code>jj commit</code>.</td></tr>
       <tr><td>File system providers</td><td>Shared.</td><td>Landed. <code>JjUiBase</code> registers four read-only providers: <code>CommitIdFileSystemProvider</code> for the <code>jj-commits</code> scheme, <code>EmptyFileSystemProvider</code> for <code>jj-empty-file-system</code>, <code>FileIdFileSystemProvider</code> for <code>jj-file-id</code> and <code>WorkingCopyParentFileSystemProvider</code> for <code>jj-working-copy-parent</code> (<a href="{{ src(ui, 36, 71) }}">source</a>), though nothing opens such a URI yet. See <a href="#fs-providers">below</a>.</td></tr>
@@ -180,9 +184,9 @@
   (<a href="{{ src(wcpfs, 105, 149) }}">source</a>). <code>readFile</code> returns empty bytes before the
   first load and otherwise calls <code>readFileAtCommit</code> with <code>showParent: true</code>
   (<a href="{{ src(wcpfs, 83, 103) }}">source</a>). Twelve tests run it against a real repository
-  (<a href="{{ src(wcpfstest, 144, 368) }}">source</a>). In the shipped extension, though,
-  <code>ApiImpl</code> never fires <code>onStateChanged</code> (an upstream TODO), so the provider reads the
-  state once at startup and never refreshes.
+  (<a href="{{ src(wcpfstest, 157, 381) }}">source</a>). In the shipped extension <code>ApiImpl</code> now
+  fires <code>onStateChanged</code> whenever its <code>ApiStateManager</code> takes in new state, so the
+  provider refreshes as files change (<a href="#state-managers">below</a>).
 </p>
 
 <h3 id="api-layer">API layer</h3>
@@ -196,18 +200,58 @@
   <table>
     <thead><tr><th>Component</th><th>Role in the plan</th><th>At this pin</th></tr></thead>
     <tbody>
-      <tr><td>ApiStateManager</td><td>The orchestration layer, combining what every other API-layer component knows.</td><td><span class="dojo-planned-badge">planned</span> Not named in a milestone.</td></tr>
-      <tr><td>WorkspaceStateManager</td><td>Fetches workspace state from the client (gRPC-web internally, the CLI externally) and caches it. It refetches on FileSystemWatcher events.</td><td><span class="dojo-planned-badge">planned</span> Not named in a milestone.</td></tr>
-      <tr><td>PendingSnapshotsManager</td><td>Optional. Turns FileSystemWatcher events into an <em>estimated</em> workspace state from the changed files, to hide latency.</td><td><span class="dojo-planned-badge">in progress</span> M2. It arrived as <a href="{{ src(estimator, 34, 40) }}"><code>OptimisticStateEstimator</code></a> in <code>src/state/</code>: it buffers <code>SnapshotDelta</code>s, drops them when <code>stateChanged</code> is set, and estimates the working copy's file list, marking newly seen files <code>UNKNOWN</code>. It is tested and in <code>//src</code>'s <code>deps</code>, but nothing constructs one.</td></tr>
+      <tr><td>ApiStateManager</td><td>The orchestration layer, combining what every other API-layer component knows.</td><td>Landed and wired in through <code>ApiImpl</code>. See <a href="#state-managers">below</a>.</td></tr>
+      <tr><td>WorkspaceStateManager</td><td>Fetches workspace state from the client (gRPC-web internally, the CLI externally) and caches it. It refetches on FileSystemWatcher events.</td><td>Landed. <code>ApiStateManager</code> builds one and asks it to refetch on every watcher delta. See <a href="#state-managers">below</a>.</td></tr>
+      <tr><td>PendingSnapshotsManager</td><td>Optional. Turns FileSystemWatcher events into an <em>estimated</em> workspace state from the changed files, to hide latency.</td><td>Landed (M2) as <a href="{{ src(estimator, 34, 40) }}"><code>OptimisticStateEstimator</code></a> in <code>src/state/</code>: it buffers <code>SnapshotDelta</code>s, drops them when <code>stateChanged</code> is set, and estimates the working copy's file list, marking newly seen files <code>UNKNOWN</code>. <code>ApiStateManager</code> constructs one and feeds it every watcher delta.</td></tr>
       <tr><td>ActionsQueue</td><td>Runs every write operation one at a time, so writes neither race nor cause divergence.</td><td><span class="dojo-planned-badge">planned</span> To be upstreamed in M3.</td></tr>
-      <tr><td>FileSystemWatcher</td><td>Watches for file changes and feeds WorkspaceStateManager and PendingSnapshotsManager.</td><td><span class="dojo-planned-badge">in progress</span> The interface and a local implementation are in the tree and tested, but nothing constructs one. See <a href="#file-system-watcher">§5</a>.</td></tr>
-      <tr><td>JJ PubSub</td><td>Watches for changes to jj's global op head (see <a href="{{ url_for('jj', slug='operations') }}">operations</a>).</td><td><span class="dojo-planned-badge">in progress</span> M2. Only an <code>OpHeadWatcher</code> interface with a <code>subscribe</code> method, and no implementation. See <a href="#interfaces">§4</a>.</td></tr>
+      <tr><td>FileSystemWatcher</td><td>Watches for file changes and feeds WorkspaceStateManager and PendingSnapshotsManager.</td><td>Landed. <code>activate</code> builds a <code>LocalFileSystemWatcher</code> on the workspace and hands it to <code>ApiImpl</code>. See <a href="#file-system-watcher">§5</a>.</td></tr>
+      <tr><td>JJ PubSub</td><td>Watches for changes to jj's global op head (see <a href="{{ url_for('jj', slug='operations') }}">operations</a>).</td><td><span class="dojo-planned-badge">in progress</span> M2. Only an <code>OpHeadWatcher</code> interface with a <code>subscribe</code> method, and no implementation. <code>ApiStateManager</code> accepts one as an option, but <code>ApiImpl</code> doesn't pass one. See <a href="#interfaces">§4</a>.</td></tr>
       <tr><td>Forge Manager</td><td>Internally <code>ChangelistStateManager</code>, which tracks CL state with one CL per commit and a single remote. Externally it needs one implementation per forge. GitHub pull requests map to many commits, and several remotes may be needed.</td><td><span class="dojo-planned-badge">planned</span> M4.</td></tr>
-      <tr><td><code>Api</code> facade</td><td>Not named in the plan; the "API exposed to the UI layer".</td><td>Landed with four members: an <code>onStateChanged</code> event, <code>getRepoState</code>, <code>readFileAtCommit</code> and <code>readFileById</code>. <code>ApiImpl</code> passes the three methods straight to the client (<code>getRepoState</code> to <code>getWorkspaceState</code>); a TODO says its <code>onStateChanged</code> emitter is not used yet (<a href="{{ src(api, 261, 295) }}">source</a>, <a href="{{ src(apiimpl, 22, 46) }}">source</a>), and <code>activate</code> hands it to the UI (<a href="{{ src(ext, 36, 40) }}">source</a>).</td></tr>
-      <tr><td>NetworkReconnectWatcher, Telemetry</td><td>Not in the plan.</td><td>Interfaces only, with no implementation and no callers. See <a href="#interfaces">§4</a>.</td></tr>
+      <tr><td><code>Api</code> facade</td><td>Not named in the plan; the "API exposed to the UI layer".</td><td>Landed with an <code>onStateChanged</code> event, <code>waitUntilInitialized</code>, <code>getRepoState</code>, <code>getRepoAndWorkingCopyState</code>, an optional <code>refresh</code>, <code>readFileAtCommit</code> and <code>readFileById</code> (<a href="{{ src(api, 261, 305) }}">source</a>). <code>ApiImpl</code> takes the client and the watcher, delegates state to an <code>ApiStateManager</code> and passes the file reads straight to the client (<a href="{{ src(apiimpl, 33, 119) }}">source</a>); <code>activate</code> hands it to the UI (<a href="{{ src(ext, 39, 42) }}">source</a>).</td></tr>
+      <tr><td>NetworkReconnectWatcher, Telemetry</td><td>Not in the plan.</td><td>Interfaces only, with no implementation. <code>ApiStateManager</code> accepts a network-reconnect watcher, but nothing passes one; nothing uses telemetry. See <a href="#interfaces">§4</a>.</td></tr>
     </tbody>
   </table>
 </div>
+
+<h3 id="state-managers">The state managers</h3>
+
+<p>
+  Two classes in <code>src/state/</code> now hold the repo state that <code>ApiImpl</code> serves.
+  <a href="{{ src(wsm, 24, 197) }}"><code>WorkspaceStateManager</code></a> keeps the authoritative state
+  from <code>Client.getWorkspaceState</code>, so that a slow fetch can't overwrite a newer snapshot.
+  <code>setNewState</code> accepts only a higher snapshot number, or an equal one when the caller allows it,
+  and bumps a generation counter on each change (<a href="{{ src(wsm, 57, 84) }}">source</a>).
+  <code>requestState</code> does nothing if the state is already that new. Otherwise it runs the fetch on a
+  <code>SequentialExecutor</code>, passing the op head it already has. It keeps the result only if the
+  generation hasn't moved in the meantime, and it tries up to three times unless a newer queued request
+  supersedes it (<a href="{{ src(wsm, 94, 160) }}">source</a>).
+</p>
+
+<p>
+  <a href="{{ src(apism, 83, 385) }}"><code>ApiStateManager</code></a> wraps it. It takes the client, the
+  change emitter and the file-system watcher, plus optional op-head and network-reconnect watchers, an
+  ignore check, a projection that adds metadata such as code review or CI state, a refresh callback and an
+  error hook (<a href="{{ src(apism, 36, 76) }}">source</a>). The constructor builds the
+  <code>WorkspaceStateManager</code> and an <code>OptimisticStateEstimator</code>, and subscribes to the
+  watchers. An op-head change refreshes and a reconnect re-initializes
+  (<a href="{{ src(apism, 111, 172) }}">source</a>). Each watcher delta goes to the estimator, which fires
+  the emitter if its estimate changed, and then a refetch at the delta's snapshot number. An
+  <code>undefined</code> from the watcher starts over from <code>init()</code>
+  (<a href="{{ src(apism, 309, 339) }}">source</a>). <code>getRepoAndWorkingCopyState</code> lays the
+  estimated file list over the active commit's files and applies the projection. It remembers every
+  object it returns, so a state handed back to it can't overwrite authoritative metadata at the same
+  snapshot (<a href="{{ src(apism, 245, 283) }}">source</a>). Network errors are logged rather than shown,
+  so a laptop going to sleep doesn't fill the screen with dialogs
+  (<a href="{{ src(apism, 341, 384) }}">source</a>). Both classes have unit tests, and
+  <code>ApiStateManager</code> also has an integration test against the real <code>jj</code>
+  (<a href="{{ src(statebuild, 61, 113) }}">source</a>).
+</p>
+
+<p>
+  <code>ApiImpl</code> builds an <code>ApiStateManager</code> with only the client, its emitter and the
+  watcher, and calls <code>init()</code>. So nothing in the shipped extension passes an op-head watcher,
+  a reconnect watcher, a projection or an error hook yet (<a href="{{ src(apiimpl, 46, 60) }}">source</a>).
+</p>
 
 <h3 id="client-layer">Client layer</h3>
 
@@ -218,7 +262,8 @@
   warns that a CLI client is harder than it looks. The internal server exposes things the CLI doesn't, such
   as file IDs, and answers in one request what may take several CLI commands. The plan says the internal
   server and the CLI may need to converge as part of open-sourcing. At this pin the client reads the
-  commit graph through the CLI, but only its file reads are called; see <a href="#subprocess-client">§3</a>.
+  commit graph through the CLI, and the state managers and providers call it, but the graph doesn't; see
+  <a href="#subprocess-client">§3</a>.
 </p>
 
 <h2 id="milestones">2. Milestones</h2>
@@ -236,8 +281,8 @@
   <table>
     <thead><tr><th>Milestone</th><th>Goal</th><th>Items</th><th>At this pin</th></tr></thead>
     <tbody>
-      <tr><td>M1<br>Oct–Nov 2026</td><td>Show the commit graph and modified files, without refreshes</td><td>Open-source the commit graph <em>[Done]</em>; the jj subprocess client <em>[In progress]</em>; upstream the "Open Diff" commands</td><td>The graph has landed. <code>SubprocessClient</code> has landed, is tested and now fills in each commit's modified files; <code>activate</code> builds it, but the graph doesn't use it yet. The "Open Diff" commands haven't landed, though the <code>jj-commits</code> provider they would open has.</td></tr>
-      <tr><td>M2<br>Nov 2026–Feb 2027</td><td>Support refreshes</td><td>FileSystemWatcher <em>[In progress]</em>; upstream PendingSnapshotsManager; JJ PubSub; multi-workspace support</td><td>The watcher has landed but isn't wired in. PendingSnapshotsManager's replacement, <code>OptimisticStateEstimator</code>, is in the tree but unused. JJ PubSub has an interface only. <code>SubprocessClient</code> can now add workspaces and reports each commit's working copies, but nothing uses that yet.</td></tr>
+      <tr><td>M1<br>Oct–Nov 2026</td><td>Show the commit graph and modified files, without refreshes</td><td>Open-source the commit graph <em>[Done]</em>; the jj subprocess client <em>[In progress]</em>; upstream the "Open Diff" commands</td><td>The graph has landed. <code>SubprocessClient</code> has landed, is tested and now fills in each commit's modified files; <code>activate</code> builds it and the API layer reads state through it, but the graph doesn't use it yet. The "Open Diff" commands haven't landed, though the <code>jj-commits</code> provider they would open has.</td></tr>
+      <tr><td>M2<br>Nov 2026–Feb 2027</td><td>Support refreshes</td><td>FileSystemWatcher <em>[In progress]</em>; upstream PendingSnapshotsManager; JJ PubSub; multi-workspace support</td><td>The watcher has landed and is wired in through <code>ApiImpl</code>, so the API layer refreshes. PendingSnapshotsManager's replacement, <code>OptimisticStateEstimator</code>, is used by <code>ApiStateManager</code>. JJ PubSub has an interface only, which the state manager accepts but nothing passes. <code>SubprocessClient</code> can now add workspaces and reports each commit's working copies, but nothing uses that yet.</td></tr>
       <tr><td>M3<br>Feb–Apr 2027</td><td>Basic mutating operations</td><td>Upstream ActionsQueue; <code>jj new</code>/<code>edit</code>/<code>squash</code> commands; <code>jj describe</code>/<code>commit</code> commands with the commit dialog webview</td><td><span class="dojo-planned-badge">planned</span></td></tr>
       <tr><td>M4<br>Apr–Jun 2027</td><td>Forge integration</td><td>Publishing to GitHub, and possibly Gerrit; upload and sync</td><td><span class="dojo-planned-badge">planned</span></td></tr>
     </tbody>
@@ -425,14 +470,18 @@
   was built for (<a href="{{ src(subtest, 24, 39) }}">source</a>). <code>extension.ts</code>
   constructs the client, and <code>//src</code>'s <code>deps</code> now include
   <code>//src/client:subprocess_client</code> and <code>//src/api:api_impl</code>
-  (<a href="{{ src(srcbuild, 27, 44) }}">source</a>).
+  (<a href="{{ src(srcbuild, 27, 49) }}">source</a>).
 </p>
 
 <h2 id="interfaces">4. Interfaces without implementations</h2>
 
 <p>
-  Three new directories hold one interface each. None has an implementation, a test or its own
-  <code>BUILD.bazel</code>, so <code>//src</code>'s source glob picks them up. Nothing imports them.
+  Three directories hold one interface each, and none has an implementation or a test.
+  <code>op_head_watcher</code> and <code>network_reconnect_watcher</code> now have their own
+  <code>BUILD.bazel</code>, a <code>ts_library</code> that depends only on <code>@types/vscode</code>
+  (<a href="{{ src('src/op_head_watcher/BUILD.bazel', 20, 26) }}">source</a>), and
+  <code>api_state_manager.ts</code> imports both. <code>telemetry</code> has no <code>BUILD.bazel</code>,
+  so <code>//src</code>'s source glob picks it up, and nothing imports it.
 </p>
 
 <div class="jj-table-wrap">
@@ -449,9 +498,9 @@
 <h2 id="file-system-watcher">5. The file-system watcher</h2>
 
 <p class="jj-source">
-  <a href="{{ src(fsw) }}">file_system_watcher.ts</a> (65 lines),
-  <a href="{{ src(local) }}">local_file_system_watcher.ts</a> (1,076 lines),
-  <a href="{{ src(localtest) }}">local_file_system_watcher_test.ts</a> (33 tests),
+  <a href="{{ src(fsw) }}">file_system_watcher.ts</a> (83 lines),
+  <a href="{{ src(local) }}">local_file_system_watcher.ts</a> (1,088 lines),
+  <a href="{{ src(localtest) }}">local_file_system_watcher_test.ts</a> (34 tests),
   <a href="{{ src(gitignore) }}">gitignore.ts</a> (553 lines) and
   <a href="{{ src(fswbuild) }}">BUILD.bazel</a>
 </p>
@@ -473,11 +522,13 @@
   <table>
     <thead><tr><th>Field</th><th>Type</th><th>Meaning</th><th>Source</th></tr></thead>
     <tbody>
-      <tr><td><code>FileSystemWatcher.subscribe(cb)</code></td><td><code>vscode.Disposable</code></td><td>Registers a callback. An <code>undefined</code> delta means "anything may have changed", for example after a network interruption or an OS event-queue overflow.</td><td><a href="{{ src(fsw, 24, 38) }}">24–38</a></td></tr>
-      <tr><td><code>FileChangeType</code></td><td>enum</td><td><code>ADDED</code>, <code>MODIFIED</code>, <code>DELETED</code></td><td><a href="{{ src(fsw, 40, 44) }}">40–44</a></td></tr>
-      <tr><td><code>SnapshotDelta.stateChanged</code></td><td><code>boolean</code></td><td>True when a version-control or workspace state transition happened, which invalidates estimating from file changes alone. Locally that is a change to <code>.jj/working_copy/checkout</code>, which jj writes last when it moves the working copy (see <a href="{{ url_for('jj', slug='working-copy') }}">working copy</a>).</td><td><a href="{{ src(fsw, 47, 55) }}">47–55</a></td></tr>
-      <tr><td><code>SnapshotDelta.snapshotNumber</code></td><td><code>number</code></td><td>Must increase monotonically.</td><td><a href="{{ src(fsw, 56, 57) }}">56–57</a></td></tr>
-      <tr><td><code>SnapshotDelta.fileChanges</code></td><td><code>readonly FileChange[]</code></td><td>Each change's <code>path</code>, relative to the workspace root, and <code>type</code>.</td><td><a href="{{ src(fsw, 58, 65) }}">58–65</a></td></tr>
+      <tr><td><code>FileSystemWatcher.subscribe(cb)</code></td><td><code>vscode.Disposable</code></td><td>Registers a callback. An <code>undefined</code> delta means "anything may have changed", for example after a network interruption or an OS event-queue overflow.</td><td><a href="{{ src(fsw, 24, 37) }}">24–37</a></td></tr>
+      <tr><td><code>FileSystemWatcher.getCurrentSnapshotNumber()</code></td><td><code>number</code></td><td>The latest snapshot number, which a state fetch is tagged with.</td><td><a href="{{ src(fsw, 39, 46) }}">39–46</a></td></tr>
+      <tr><td><code>FileSystemWatcher.advanceSnapshotNumber?()</code></td><td><code>number</code></td><td>Optional. Moves the number on for an explicit refresh. Watchers backed by an external VFS clock leave it out.</td><td><a href="{{ src(fsw, 48, 55) }}">48–55</a></td></tr>
+      <tr><td><code>FileChangeType</code></td><td>enum</td><td><code>ADDED</code>, <code>MODIFIED</code>, <code>DELETED</code></td><td><a href="{{ src(fsw, 58, 62) }}">58–62</a></td></tr>
+      <tr><td><code>SnapshotDelta.stateChanged</code></td><td><code>boolean</code></td><td>True when a version-control or workspace state transition happened, which invalidates estimating from file changes alone. Locally that is a change to <code>.jj/working_copy/checkout</code>, which jj writes last when it moves the working copy (see <a href="{{ url_for('jj', slug='working-copy') }}">working copy</a>).</td><td><a href="{{ src(fsw, 65, 73) }}">65–73</a></td></tr>
+      <tr><td><code>SnapshotDelta.snapshotNumber</code></td><td><code>number</code></td><td>Must increase monotonically.</td><td><a href="{{ src(fsw, 74, 75) }}">74–75</a></td></tr>
+      <tr><td><code>SnapshotDelta.fileChanges</code></td><td><code>readonly FileChange[]</code></td><td>Each change's <code>path</code>, relative to the workspace root, and <code>type</code>.</td><td><a href="{{ src(fsw, 76, 83) }}">76–83</a></td></tr>
     </tbody>
   </table>
 </div>
@@ -503,7 +554,7 @@
     <code>realpath</code> first, which also drops a trailing slash; a path that can't be resolved is
     reported as a user error. It builds a <code>WorkspaceIgnoreManager</code> for the directory and
     subscribes with that manager's native ignore list. Tests can inject a replacement
-    <code>subscribe</code>, environment and home directory (<a href="{{ src(local, 108, 145) }}">source</a>).</li>
+    <code>subscribe</code>, environment and home directory (<a href="{{ src(local, 110, 147) }}">source</a>).</li>
   <li><strong>Subscribing</strong> is generation-counted, so a subscription that an ignore change has
     replaced, or one that finishes after <code>dispose</code>, unsubscribes itself and goes quiet. Once a
     subscription is ready, the manager's cache is reset and the ignore list recomputed; if it changed in
@@ -511,65 +562,70 @@
     <code>undefined</code>, so nothing that happened during setup is missed. A parcel error, such as an
     event-queue overflow, also resets the cache and either resubscribes or sends <code>undefined</code>.
     A failure to subscribe is logged and shown to the user unless the watcher is already disposed
-    (<a href="{{ src(local, 176, 268) }}">source</a>).</li>
+    (<a href="{{ src(local, 186, 280) }}">source</a>).</li>
   <li><strong>Each batch of parcel events</strong> goes through two passes. The first makes each path
     relative to the watched directory with <code>/</code> separators and drops any path with a
-    <code>.jj</code> or <code>.git</code> segment (<a href="{{ src(local, 1044, 1061) }}">source</a>). It
+    <code>.jj</code> or <code>.git</code> segment (<a href="{{ src(local, 1056, 1073) }}">source</a>). It
     records which paths are directories and drops cached rules a changed <code>.gitignore</code>, a changed
     excludes file or a deletion makes stale. The second pass drops ignored paths, so a rule change in a
     batch already applies to that batch. <code>stateChanged</code> is still set when an event's path is
     exactly <code>&lt;dir&gt;/.jj/working_copy/checkout</code>, but that path no longer appears in
     <code>fileChanges</code>. If the root <code>.gitignore</code> or the excludes file changed the native
     ignore list, it resubscribes. A batch with no state change and no surviving file produces no delta
-    and doesn't advance the counter (<a href="{{ src(local, 270, 362) }}">source</a>).</li>
+    and doesn't advance the counter (<a href="{{ src(local, 282, 374) }}">source</a>). The counter starts
+    at 1, so a state fetch made before parcel is ready already sees a positive number, and goes up by one
+    for each delta, each <code>undefined</code> and each <code>advanceSnapshotNumber()</code>
+    (<a href="{{ src(local, 60, 66) }}">source</a>, <a href="{{ src(local, 162, 168) }}">source</a>).</li>
   <li><strong>Fan-out</strong> calls every callback and logs any exception it throws, so one failing
-    subscriber doesn't starve the others (<a href="{{ src(local, 364, 378) }}">source</a>).</li>
+    subscriber doesn't starve the others (<a href="{{ src(local, 376, 390) }}">source</a>).</li>
   <li><strong>Dispose</strong> clears the callbacks, swaps in a no-op subscription so repeated calls are
-    harmless, and then unsubscribes, logging any failure (<a href="{{ src(local, 160, 174) }}">source</a>).</li>
+    harmless, and then unsubscribes, logging any failure (<a href="{{ src(local, 170, 184) }}">source</a>).</li>
 </ol>
 
 <p>
-  <a href="{{ src(local, 392, 443) }}"><code>WorkspaceIgnoreManager</code></a> reads only the base
+  <a href="{{ src(local, 404, 455) }}"><code>WorkspaceIgnoreManager</code></a> reads only the base
   ignores and the root <code>.gitignore</code> at startup. Its doc comment says a nested
   <code>.gitignore</code> is read only when an event arrives under its directory, and never beneath an
   ignored directory, so that large or VFS-backed repositories don't need a tree walk.
-  <a href="{{ src(local, 530, 564) }}"><code>isIgnored</code></a> walks a path's ancestors top-down,
+  <a href="{{ src(local, 542, 576) }}"><code>isIgnored</code></a> walks a path's ancestors top-down,
   stopping at the first ignored one. Parcel's delete events don't say whether the path was a directory,
   which matters for rules ending in <code>/</code>, so the manager remembers which paths it has seen as
   directories. The native list is <code>.git</code>, <code>.jj/repo</code> when it is a directory rather
   than a secondary workspace's pointer file, and the top-level directories the root
-  <code>.gitignore</code> ignores (<a href="{{ src(local, 444, 469) }}">source</a>). The base ignores are
+  <code>.gitignore</code> ignores (<a href="{{ src(local, 456, 481) }}">source</a>). The base ignores are
   the global excludes file, from <code>core.excludesFile</code> or <code>$XDG_CONFIG_HOME/git/ignore</code>,
   then <code>info/exclude</code> in the Git directory, which it finds through <code>.jj/repo</code>, a
   pointer file, <code>store/git_target</code> or <code>.git</code>
-  (<a href="{{ src(local, 604, 716) }}">source</a>). It parses just enough Git config to read
+  (<a href="{{ src(local, 616, 728) }}">source</a>). It parses just enough Git config to read
   <code>core.excludesFile</code>, including continuation lines, quoting and <code>~</code>
-  (<a href="{{ src(local, 762, 960) }}">source</a>).
+  (<a href="{{ src(local, 774, 972) }}">source</a>).
 </p>
 
 <p>
-  The 30 integration tests run against the real <code>@parcel/watcher</code> on a temporary directory.
+  The 31 integration tests run against the real <code>@parcel/watcher</code> on a temporary directory.
   They wait up to 30 seconds for each expected delta and use the fake VS Code API from
   <code>//src/testing</code> (<a href="{{ page('build-and-test') }}#fake-api">fake API</a>). Besides the
   three change types, they check that <code>stateChanged</code> fires for the workspace's own checkout
   file but not for a nested workspace's or for <code>foo.jj/working_copy/checkout</code>
   (<a href="{{ src(localtest, 188, 270) }}">source</a>). Others cover subscriber isolation, disposal in
   every order, the error path and path handling (<a href="{{ src(localtest, 271, 611) }}">source</a>).
+  One checks that the snapshot number rises on startup, on deltas, on watcher errors and on
+  <code>advanceSnapshotNumber()</code> (<a href="{{ src(localtest, 1466, 1542) }}">source</a>).
   The ignore tests check the native list, the pointer-file case, suppressed empty deltas, root and nested
   rules with negations and directory-only rules, a symlinked <code>.gitignore</code> being skipped,
   reloading and resubscribing when rules change, changes during a resubscribe or an overflow,
   <code>info/exclude</code> in colocated, <code>git_target</code> and secondary-workspace layouts, and the
-  global excludes file's precedence and parsing (<a href="{{ src(localtest, 612, 1465) }}">source</a>).
+  global excludes file's precedence and parsing (<a href="{{ src(localtest, 612, 1464) }}">source</a>).
   Three more drive the real <code>jj</code> binary: a jj command that moves the working copy sets
   <code>stateChanged</code>, a plain edit doesn't, and a secondary workspace made with
   <code>SubprocessClient.workspaceAdd</code> reports its own checkout
-  (<a href="{{ src(localtest, 1467, 1571) }}">source</a>).
+  (<a href="{{ src(localtest, 1545, 1649) }}">source</a>).
 </p>
 
 <p>
-  <code>//src</code> lists <code>//src/file_system_watcher</code> in its <code>deps</code>, which is the
-  interface target, but nothing in the extension creates a watcher yet
-  (<a href="{{ src(srcbuild, 27, 44) }}">source</a>).
+  <code>activate</code> creates a <code>LocalFileSystemWatcher</code> on the workspace and passes it to
+  <code>ApiImpl</code> (<a href="{{ src(ext, 39, 42) }}">source</a>), and <code>//src</code> now lists
+  both watcher targets in its <code>deps</code> (<a href="{{ src(srcbuild, 27, 49) }}">source</a>).
 </p>
 
 <h2 id="design">6. Design considerations</h2>
@@ -585,8 +641,8 @@
   <li><strong>Avoid dependencies.</strong> Fewer dependencies mean less supply-chain risk and less work
     importing TypeScript libraries into Google. The extension's runtime dependencies at this pin are
     <code>@parcel/watcher</code>, <code>@vscode-elements/elements</code>, <code>@vscode/codicons</code>,
-    <code>jsonc-parser</code>, <code>lit</code> and <code>safevalues</code>
-    (<a href="{{ src('package.json', 109, 116) }}">source</a>).</li>
+    <code>jsonc-parser</code>, <code>lit</code>, <code>safevalues</code> and <code>vscode-uri</code>
+    (<a href="{{ src('package.json', 115, 123) }}">source</a>).</li>
   <li><strong>Reads should stay reads.</strong> Read commands will pass
     <code>--no-integrate-operation</code> and <code>--ignore-working-copy</code>, so a read neither causes
     divergence nor adds entries to the user's op log (see <a href="{{ url_for('jj', slug='operations') }}">operations</a>
@@ -608,22 +664,18 @@
 <h2 id="gaps">7. Loose ends at this pin</h2>
 
 <ul>
-  <li><strong>A native module in a package that ships no dependencies.</strong>
-    <code>@parcel/watcher</code> is a native npm package, and the <code>.vsix</code> is built with
-    <code>--no-dependencies</code>. A TODO already notes this has to change before the watcher is used
-    (<a href="{{ page('build-and-test') }}#gaps">build and test</a>).</li>
   <li><strong>The subprocess helper's limits.</strong> Output is capped at 10 MiB and every call has a fixed
     10-second timeout (<a href="{{ src(sub, 25, 36) }}">source</a>). <code>getCommits</code> prints the
     whole log in one call, so a very large repository would still make it reject, and a file over the cap
     can't be read at all.</li>
   <li><strong>Two commit types.</strong> The client returns <code>//src/api</code> commits, while the graph
-    takes its own protocol types, and the <code>Api</code> facade's <code>getRepoState</code> returns the former; only the working-copy-parent
-    provider calls it. Something still has to convert one into the other before the graph can show real data.</li>
+    takes its own protocol types, and the <code>Api</code> facade's <code>getRepoState</code> returns the former; the state managers and the
+    working-copy-parent provider use it. Something still has to convert one into the other before the graph can show real data.</li>
   <li><strong>Providers nothing opens.</strong> <code>activate</code> now reaches the client, but only
     through the <code>jj-commits</code>, <code>jj-file-id</code> and <code>jj-working-copy-parent</code>
-    providers, and no command or view opens any of their URIs yet. The watcher, the estimator, the graph's <code>SelectedCommitManager</code>, the command hooks under
+    providers and the state managers, and no command or view opens any of the providers' URIs yet. The graph's <code>SelectedCommitManager</code>, the command hooks under
     <code>src/ui/commands/</code>, the focus-mode setting cache in <code>src/ui/config/</code> (only
-    <code>dispose</code> touches it) and the three interfaces are built and
+    <code>dispose</code> touches it) and the three watcher and telemetry interfaces are built and
     mostly tested on every CI run without affecting the shipped extension. They move from "in progress" to implemented once something
     uses them.</li>
 </ul>
