@@ -4,7 +4,7 @@ This is the running log for the leetcode Routine. Read it first and update it la
 contract is `specs/leetcode.md` (spec v1, read-only without the owner's say-so). This file
 records where the build actually stands.
 
-**Last updated:** 2026-12-05 (sixteenth audit run). All 58 pages are ready and the queue is empty. This audit found and fixed one gap (the footer note's text contrast was below 4.5:1), so **the next run is another audit run** (spec §8.1). This session had no `update_trigger` tool either (see Known gaps). Before any other work, the next run moves this Routine to weekly: `update_trigger` on `trig_01XkmtUwbN1iL5esk5KeGRPa` with `CRON_TZ=America/Los_Angeles 14 4 * * 2`.
+**Last updated:** 2026-12-12 (seventeenth audit run). All 58 pages are ready and the queue is empty. This audit found and fixed one gap (two false statements, on the eulerian-paths and union-find pages), so **the next run is another audit run** (spec §8.1). This session had no `update_trigger` tool either (see Known gaps). Before any other work, the next run moves this Routine to weekly: `update_trigger` on `trig_01XkmtUwbN1iL5esk5KeGRPa` with `CRON_TZ=America/Los_Angeles 14 4 * * 2`.
 
 ## The Routine
 
@@ -206,8 +206,14 @@ build once research is done.
   recorded the request had no `update_trigger` tool. The next run calls `update_trigger` on
   `trig_01XkmtUwbN1iL5esk5KeGRPa` with `CRON_TZ=America/Los_Angeles 14 4 * * 2` and clears this
   gap. If it can't, the owner can change the schedule by hand under the Routine's settings at
-  claude.ai/code. The seventh through sixteenth audits' sessions had no `update_trigger` tool either. The build is
+  claude.ai/code. The seventh through seventeenth audits' sessions had no `update_trigger` tool either. The build is
   complete (tenth audit), so the 5-hour schedule now only re-runs audits; please move it to weekly by hand. The tenth through thirteenth audits ran exactly a week apart (all Saturdays), so the schedule may already be weekly, but on Saturdays rather than the Tuesdays 04:14 the owner asked for; please confirm it under the Routine's settings.
+
+- **Light mode (2026-12-12).** Spec §3.1 asks for diagrams that work in light and dark mode, but
+  the section reuses `jj.css`, which only defines dark tokens, so every `/leetcode` page is dark
+  whatever the reader's setting. Diagrams read correctly there. Adding light tokens would mean
+  either editing `jj.css` (another section's file) or overriding every token in `leetcode.css`;
+  should the section get a light theme, and if so, which way?
 
 ## Run log
 
@@ -656,3 +662,23 @@ tests fail (`numerical-stability` hits `log10` of zero), which is outside this s
 green. `/leetcode` and all 58 pages return 200 and the phone check passed on `/`, `/leetcode` and
 every ready page. This session had no `update_trigger` tool, so the schedule could not be moved.
 Next: another audit run, which moves the schedule first.
+
+### 2026-12-12 — audit run (seventeenth)
+
+Seventeenth audit run. Nothing in this section changed since the sixteenth audit. This run
+fact-checked prose on four pages against their helpers. Two false statements, fixed:
+`eulerian-paths` said the route's length check catches tickets with no valid itinerary, but
+Hierholzer's on a→b, a→c from a returns a, c, b (E + 1 stops, yet c→b is not a ticket); the page
+now shows that helper-computed route and says to check degrees and connectivity first.
+`union-find` said "replace the last edge" for an edge list that differs in three edges; it now
+just names the new list. Tests pin both corrections. `quickselect` and `two-heaps` were clean.
+Other checks passed: no hand-typed worked-example values (every number in the tables is a helper
+input or output); heading structure, link attributes, table headers and quiz answers on
+`/leetcode` and all 58 pages; scroll containers stay keyboard-reachable at 390px in Chromium.
+Question recorded under Known gaps: the section is dark-only. Coverage is unchanged at 100%
+(Blind 75 75/75, Grind 169 169/169, NeetCode 150 150/150, NeetCode 250 250/250). pytest green
+under Python 3.11, CI's version (1098 passed); under the sandbox's Python 3.13 the same ten
+`/ml-models` tests fail as last week, outside this section. `/leetcode` and all 58 pages return
+200 and the phone check passed on `/`, `/leetcode` and every ready page. This session had no
+`update_trigger` tool, so the schedule could not be moved. Next: another audit run, which moves
+the schedule first.
