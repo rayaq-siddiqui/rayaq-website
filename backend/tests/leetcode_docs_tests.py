@@ -1011,6 +1011,9 @@ def test_union_find_helpers_match_the_page():
     assert "<code>0, 0, 0, 0, 4, 4, 6</code> and the count is 3 groups" in body
     assert "<td>Neither</td><td class=\"num\">7</td><td class=\"num\">21</td>" in body
     assert "<td>Path compression only</td><td class=\"num\">7</td><td class=\"num\">9</td>" in body
+    assert "there are 4 = 5 - 1 edges and no edge is redundant, so the answer is True" in body
+    assert "there are still 4 edges, but edge 1-3 closes the loop 1-2-3" in body
+    assert "Replace the last edge" not in body
 
 
 def test_dijkstra_helpers_match_the_page():
@@ -1101,6 +1104,11 @@ def test_eulerian_helpers_match_the_page():
     assert "<code>JFK, LAX, SEA, JFK, ATL</code>" in body
     assert "reports a <code>path</code> from JFK to ATL" in body
     assert "stuck at once with 3 tickets unused" in body
+    branch = [("a", "b"), ("a", "c")]
+    assert leetcode_docs.hierholzer_trace(branch, "a")["route"] == ["a", "c", "b"]
+    assert "also reports <code>none</code>" in body
+    assert "still returns <code>a, c, b</code>, 3 stops for 2 tickets, yet c→b is not a ticket" in body
+    assert "length check on the route catches" not in body
 
 
 def test_dp_fundamentals_helpers_match_the_page():
