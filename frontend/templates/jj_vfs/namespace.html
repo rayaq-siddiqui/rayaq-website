@@ -1,14 +1,14 @@
-{% set mapper = "src/path_mapper_all_commits.rs" %}
-{% set static_dir = "src/static_directory.rs" %}
-{% set commits_dir = "src/commits_directory.rs" %}
-{% set ws_dir = "src/workspaces_directory.rs" %}
-{% set ctf = "src/commit_tree_file.rs" %}
-{% set vfs = "src/vfs.rs" %}
-{% set vf = "src/virtual_file.rs" %}
-{% set fuse = "src/fuse.rs" %}
-{% set inodes = "src/inode_map.rs" %}
-{% set err = "src/jj_error.rs" %}
-{% set main = "src/main.rs" %}
+{% set mapper = "crates/jjfsd-prototype/src/path_mapper_all_commits.rs" %}
+{% set static_dir = "crates/jjfsd-prototype/src/static_directory.rs" %}
+{% set commits_dir = "crates/jjfsd-prototype/src/commits_directory.rs" %}
+{% set ws_dir = "crates/jjfsd-prototype/src/workspaces_directory.rs" %}
+{% set ctf = "crates/jjfsd-prototype/src/commit_tree_file.rs" %}
+{% set vfs = "crates/jjfsd-prototype/src/vfs.rs" %}
+{% set vf = "crates/jjfsd-prototype/src/virtual_file.rs" %}
+{% set fuse = "crates/jjfsd-prototype/src/fuse.rs" %}
+{% set inodes = "crates/jjfsd-prototype/src/inode_map.rs" %}
+{% set err = "crates/jjfsd-prototype/src/jj_error.rs" %}
+{% set main = "crates/jjfsd-prototype/src/main.rs" %}
 {% set fuser_src = "https://docs.rs/crate/fuser/0.18.0/source/src/lib.rs" %}
 <header class="jj-header">
   <h1>The mount's namespace</h1>
@@ -30,7 +30,7 @@
 <p>
   All of this is decided by one type,
   <a href="{{ src(mapper, 33, 94) }}"><code>AllCommitsPathMapper</code></a>, the only
-  <a href="{{ src('src/path_mapper.rs', 22, 27) }}"><code>PathMapper</code></a> in the crate. A
+  <a href="{{ src('crates/jjfsd-prototype/src/path_mapper.rs', 22, 27) }}"><code>PathMapper</code></a> in the crate. A
   <code>PathMapper</code> has a single method, <code>get_entry(path) → Box&lt;dyn VirtualFile&gt;</code>,
   and four <code>VirtualFile</code> implementors sit behind it: <code>StaticDirectory</code>,
   <code>CommitsDirectory</code>, <code>WorkspacesDirectory</code> and <code>CommitTreeFile</code>. The
@@ -235,8 +235,8 @@
         <td><code>Directory</code></td>
       </tr>
       <tr>
-        <td><a href="{{ src(commits_dir, 32, 81) }}"><code>CommitsDirectory</code></a></td>
-        <td>Every commit in <code>ResolvedRevsetExpression::all()</code> evaluated on the repo, as a directory named <code>commit_id.hex()</code>. Entries whose ID fails to load are silently skipped.</td>
+        <td><a href="{{ src(commits_dir, 33, 90) }}"><code>CommitsDirectory</code></a></td>
+        <td>Every commit in <code>ResolvedRevsetExpression::all()</code> evaluated on the repo, as a directory named <code>commit_id.hex()</code>. If the revset yields an error for any ID, the whole listing fails instead of skipping it.</td>
         <td>size 0, <code>Directory</code>, <code>UNIX_EPOCH</code></td>
         <td><code>Directory</code></td>
       </tr>
@@ -253,19 +253,21 @@
 <h3 id="commits-directory">How CommitsDirectory lists commits</h3>
 
 <p>
-  <a href="{{ src(commits_dir, 45, 66) }}"><code>CommitsDirectory::list</code></a> evaluates jj-lib's
+  <a href="{{ src(commits_dir, 64, 75) }}"><code>CommitsDirectory::list</code></a> evaluates jj-lib's
   <a href="{{ jj_lib('lib/src/revset.rs', 365, 367) }}"><code>all()</code></a>, which resolves to the
   ancestors of the visible heads (<a href="{{ jj_lib('lib/src/revset.rs', 3262, 3268) }}">source</a>),
   so that is every visible commit, including the root. In jj terms, it is the same set as
   <code>jj log -r 'all()'</code>. The source explains the next step: "Revset does not implement
   <code>Send</code>", so the stream can't cross threads. Instead of streaming, it calls
-  <code>futures::executor::block_on</code> inside the async function to collect every ID into a
-  <code>Vec</code>, and then streams that. This blocks a tokio worker thread for the whole
+  <code>futures::executor::block_on</code> inside the async function to run
+  <a href="{{ src(commits_dir, 44, 59) }}"><code>collect_entries</code></a>, which gathers every ID into
+  a <code>Vec</code>, and then streams that. Any error from the revset fails the whole listing as a
+  <code>JjLibBackendError</code>, so a reader never sees a silently truncated list. This blocks a tokio worker thread for the whole
   evaluation, and the source flags both the blocking and the missing pagination as temporary.
 </p>
 
 <p>
-  The upstream test <a href="{{ src(commits_dir, 88, 102) }}"><code>test_repo_commits</code></a> pins the
+  The upstream test <a href="{{ src(commits_dir, 99, 113) }}"><code>test_repo_commits</code></a> pins the
   count: a fresh repo with one test commit lists 3 entries ("root commit + initial workspace commit +
   our test commit"), all directories.
   <a href="{{ src(ws_dir, 77, 88) }}"><code>test_repo_workspaces</code></a> pins the single
@@ -482,7 +484,7 @@
       <tr><td>Submodules (and any other value kind) are shown as files but can't be read.</td><td>Listing says file, and <code>read</code> returns <code>NotAFile</code> (<code>EISDIR</code>).</td><td><a href="{{ src(ctf, 63, 68) }}">read</a>, <a href="{{ src(ctf, 105, 105) }}">list</a></td></tr>
       <tr><td>Executable bit not shown. Every non-directory is <code>0644</code>, every directory <code>0755</code>, owned by uid/gid 1000.</td><td><code>ls -l</code></td><td><a href="{{ src(fuse, 207, 233) }}">fuse.rs</a></td></tr>
       <tr><td>No timestamps. Created and modified are <code>UNIX_EPOCH</code> everywhere, and access time is "now".</td><td><code>ls -l</code>, <code>stat</code></td><td><a href="{{ src(fuse, 213, 216) }}">fuse.rs</a></td></tr>
-      <tr><td>No pagination. <code>commits/</code> collects every visible commit (blocking a worker thread), and commit directories collect their whole listing before replying.</td><td>Large repositories</td><td><a href="{{ src(commits_dir, 54, 64) }}">commits_directory.rs</a>, <a href="{{ src(ctf, 90, 116) }}">commit_tree_file.rs</a></td></tr>
+      <tr><td>No pagination. <code>commits/</code> collects every visible commit (blocking a worker thread), and commit directories collect their whole listing before replying.</td><td>Large repositories</td><td><a href="{{ src(commits_dir, 69, 73) }}">commits_directory.rs</a>, <a href="{{ src(ctf, 90, 116) }}">commit_tree_file.rs</a></td></tr>
       <tr><td>Whole-file reads for size and for every read offset.</td><td>Large files</td><td><a href="{{ src(ctf, 145, 153) }}">attributes</a>, <a href="{{ src(vfs, 62, 63) }}">read</a></td></tr>
       <tr><td>Inodes are never forgotten.</td><td>Memory grows with every distinct path ever looked up, including failed ones.</td><td><a href="{{ src(inodes, 84, 104) }}">inode_map.rs</a></td></tr>
     </tbody>
