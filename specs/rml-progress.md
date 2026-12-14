@@ -3,16 +3,17 @@
 Running log for the rml build loop and the daily Routine. Read this first, update it last.
 The contract is `specs/rml.md` (spec v2); this file records where the build actually stands.
 
-**Last updated:** 2026-12-13 (daily run). rml build complete; maintaining daily. rml's origin/main unchanged at `b5c2fb9` (2026-11-11); `analyzed_on` moved to today. The next run follows upstream: when rml's origin/main moves, re-check every affected page and move the pin.
+**Last updated:** 2026-12-14 (daily run). rml build complete; maintaining daily. rml's origin/main moved `b5c2fb9` → `a9b6f38` (2026-12-14, five fast-CPU commits); every affected page re-checked and the pin moved. The next run follows upstream: when rml's origin/main moves, re-check every affected page and move the pin.
 
 ## Upstream pin
 
-`rayaq-siddiqui/rml@b5c2fb9be317dbd1d1836483170c9feaab51f4f2` (committed 2026-11-11,
-"perf: run stride-1 convs as shifted products of the padded image"), rml 0.1.0, Apache-2.0,
-analyzed 2026-12-13. Moved on 2026-11-13 from `0950246` (1 commit: `ShiftedConv2d` and
-`UseShiftedConv` in `rml/graph/ops.cc`, an im2col loop without a per-row division in
-`rml/graph/kernels.cc`, a new `ShiftedConv2dMatchesDirectLoop` executor test (29 in the file), and
-`docs/progress.md` L172 recording A/B ratios only; `docs/bench/frameworks.md` unchanged). Held in
+`rayaq-siddiqui/rml@a9b6f38af659d9e78e792ec15da19ae7f22420c3` (committed 2026-12-14,
+"perf: lay out shifted-conv filters tap-major once at compile time"), rml 0.1.0, Apache-2.0,
+analyzed 2026-12-14. Moved on 2026-12-14 from `b5c2fb9` (5 commits: `ConcatBlocks` for f32
+concat, batched `MatMul` split by batch when there are ≥ 4 products per thread,
+`kMinStreamTaskMacs` = 2^16 for `GemvRows`/`SmallM`, `PackedWeights` shared across matmul nodes in
+`CompileOp`/`Executor::Create`, and `TapMajorFilters` for constant shifted-conv filters;
+`docs/progress.md` L173–177 record A/B ratios only; `docs/bench/frameworks.md` unchanged). Held in
 `rml_docs.UPSTREAM`. The repository is private, so pinned links 404 until it is public.
 
 ## §10 acceptance criteria
@@ -295,6 +296,18 @@ session-only `/loop` jobs that built pages earlier are retired.
   changed, `analyzed_on` moved to today (`a4aa450`). rml and app tests pass (60); `/rml` and all 25 ready
   pages return 200 and pass the 390px check. The same ten `ml_models_docs_tests` fail locally under
   Python 3.13; outside /rml, not touched. Open gaps unchanged (no upstream change).
+- 2026-12-14 — daily run. rml's origin/main moved `b5c2fb9` → `a9b6f38` (2026-12-14), five
+  fast-CPU commits. `6ccb7f1`: every line-ranged link into `ops.cc`, `ops.h`, `executor.cc`,
+  `executor_test.cc`, `gemm.cc`, `matmul.cc` and `progress.md` (≥ L173 +5) remapped by diff across
+  `executor`, `graph-ir`, `linalg`, `lowering`, `runtime`, `kernels`, `stack`, `index`,
+  `exporters`, `generation`, `models-memory`; `executor` describes shared packed weights, tap-major
+  filters and `ConcatBlocks` (tests 29 → 32); `linalg` the batch-split rule, the 2^16 streaming
+  floor and the new matmul test (10 → 11); `runtime`'s thread table both; `lowering` gains five
+  gap-table rows, a tap-major paragraph and an "After the benchmark report" section with the
+  A/B ratios (progress.md L173–177); `benchmarks` lists all six post-sweep changes. No SVG changed.
+  rml and app tests pass (60); `/rml` and all 25 ready pages return 200 and pass the 390px check.
+  The same ten `ml_models_docs_tests` fail locally (`/ml-models/numerical-stability` raises a math
+  domain error); outside /rml, not touched. Open gaps re-checked; all still apply.
 
 ## Deliberate deviations
 
