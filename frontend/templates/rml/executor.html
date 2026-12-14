@@ -18,8 +18,9 @@
   constants, and calls the steps in order, dropping each value right after its last reader. Buffers freed
   that way go to the executor's <code>BufferPool</code>, so the next run reuses them instead of allocating.
   Shape ops return views, elementwise, softmax, norm and reduction ops run on vectorized threaded kernels,
-  <code>matmul</code> and <code>conv2d</code> go through the GEMM, and a constant <code>matmul</code> weight is
-  packed once at load.
+  <code>matmul</code> and <code>conv2d</code> go through the GEMM, a constant <code>matmul</code> weight is
+  packed once at load (one shared copy per weight), and constant shifted-conv filters are laid out tap-major
+  once at load.
 </p>
 
 <p>
@@ -54,7 +55,7 @@
 <h2 id="create">Building the step list</h2>
 
 <p>
-  <a href="{{ src(ex, 56, 136) }}"><code>Executor::Create</code></a> does all the work that does not depend
+  <a href="{{ src(ex, 56, 137) }}"><code>Executor::Create</code></a> does all the work that does not depend
   on input data, once:
 </p>
 
@@ -69,41 +70,43 @@
     (<a href="{{ src(ex, 70, 73) }}">L70–73</a>). Each group becomes one step labelled
     <code>fused(...)</code> with a kernel from <code>MakeFusedKernel</code>, whose outputs are every member
     value read outside the group, and the nodes it covers are skipped
-    (<a href="{{ src(ex, 105, 114) }}">L105–114</a>).</li>
+    (<a href="{{ src(ex, 106, 115) }}">L106–115</a>).</li>
   <li><strong>Fold conv biases.</strong> Also with <code>fuse</code> on, a bias-free <code>conv2d</code>
     whose only reader is the next node, an <code>add</code> of an f32 per-channel constant shaped
     <code>[O]</code>, <code>[O, 1, 1]</code> or <code>[1, O, 1, 1]</code>, becomes one step labelled
     <code>conv2d+add</code>: the constant is passed as the conv's bias input, saving a pass over its output
     (<a href="{{ src(ex, 23, 52) }}"><code>FoldableConvBias</code></a>,
-    <a href="{{ src(ex, 86, 104) }}">L86–104</a>). JAX and TensorFlow export a conv bias that way; a conv whose
+    <a href="{{ src(ex, 87, 105) }}">L87–105</a>). JAX and TensorFlow export a conv bias that way; a conv whose
     output is a graph output or is read elsewhere stays two steps.</li>
   <li><strong>Compile.</strong> Every other node becomes one step whose kernel comes from
     <code>CompileOp</code>, which is also told which inputs are graph constants so it can prepare them once
-    (<a href="{{ src(ex, 115, 127) }}">L115–127</a>).</li>
+    (<a href="{{ src(ex, 117, 128) }}">L117–128</a>). Every call shares one <code>PackedWeights</code> cache
+    (<a href="{{ src(ex, 75, 75) }}">L75</a>), so <code>matmul</code> nodes that read the same constant weight,
+    such as the 64 recurrent steps of an unrolled LSTM, share one packed copy that stays in cache.</li>
   <li><strong>Plan releases.</strong> While building, each step overwrites <code>last_reader</code> for
     every value it reads. Afterwards each value that is read and not pinned is added to the
-    <code>release</code> list of its last reader (<a href="{{ src(ex, 129, 133) }}">L129–133</a>).</li>
+    <code>release</code> list of its last reader (<a href="{{ src(ex, 130, 134) }}">L130–134</a>).</li>
 </ol>
 
 <h2 id="run">A run</h2>
 
 <p>
-  <a href="{{ src(ex, 154, 198) }}"><code>RunImpl</code></a>, behind both <code>Run</code> and
+  <a href="{{ src(ex, 155, 199) }}"><code>RunImpl</code></a>, behind both <code>Run</code> and
   <code>RunProfiled</code>:
 </p>
 
 <ol>
   <li>Installs the executor's pool with a <code>ScopedBufferPool</code> for the length of the run
-    (<a href="{{ src(ex, 156, 156) }}">L156</a>). From here every <code>Tensor::Empty</code> on this thread
+    (<a href="{{ src(ex, 157, 157) }}">L157</a>). From here every <code>Tensor::Empty</code> on this thread
     draws from that pool ({{ link('runtime', 'BufferPool', '#buffer-pool') }}).</li>
   <li>Checks the input count and each input's dtype and shape, naming the value on a mismatch, and binds
     the inputs and constants into a vector indexed by value id
-    (<a href="{{ src(ex, 157, 171) }}">L157–171</a>).</li>
+    (<a href="{{ src(ex, 158, 172) }}">L158–172</a>).</li>
   <li>For each step: gathers its inputs, calls the kernel, stores its outputs, then resets every value in its
-    <code>release</code> list to an empty tensor (<a href="{{ src(ex, 175, 185) }}">L175–185</a>). A
+    <code>release</code> list to an empty tensor (<a href="{{ src(ex, 176, 186) }}">L176–186</a>). A
     kernel error returns at once. With profiling on, the step's wall time is added to its slot
-    (<a href="{{ src(ex, 186, 190) }}">L186–190</a>).</li>
-  <li>Returns each graph output made contiguous (<a href="{{ src(ex, 194, 197) }}">L194–197</a>), so a
+    (<a href="{{ src(ex, 187, 191) }}">L187–191</a>).</li>
+  <li>Returns each graph output made contiguous (<a href="{{ src(ex, 195, 198) }}">L195–198</a>), so a
     view never leaks out of the executor.</li>
 </ol>
 
@@ -162,8 +165,8 @@
     <text class="d-muted" x="20" y="326" font-size="12">x·W never leaves the executor; the add, relu and add between it and y</text>
     <text class="d-muted" x="20" y="344" font-size="12">run inside one fused step, so their intermediates are tile buffers, not tensors</text>
   </svg>
-  <figcaption>The graph is the one in <a href="{{ src(g ~ 'executor_test.cc', 449, 477) }}">executor_test.cc
-    L449–477</a>, run twice to check that a second run over reused buffers gives the same answer.</figcaption>
+  <figcaption>The graph is the one in <a href="{{ src(g ~ 'executor_test.cc', 548, 576) }}">executor_test.cc
+    L548–576</a>, run twice to check that a second run over reused buffers gives the same answer.</figcaption>
 </figure>
 
 <h2 id="ops">How ops map onto kernels</h2>
@@ -180,21 +183,21 @@
   <table>
     <thead><tr><th>Ops</th><th>Kernel</th><th>Notes</th><th>Source</th></tr></thead>
     <tbody>
-      <tr><td>13 unary ops, <code>gelu</code></td><td><code>kernels::UnaryFast</code></td><td>Vectorized and threaded; <code>gelu</code> picks its tanh or erf form at compile time.</td><td><a href="{{ src(ops, 127, 137) }}">L127–137</a>, <a href="{{ src(ops, 368, 377) }}">L368</a></td></tr>
-      <tr><td><code>pow</code></td><td><code>UnaryFast</code> or <code>rml::Pow</code></td><td>Exponents 2, 3, 0.5, −0.5 and −1 map to square, cube, sqrt, rsqrt and reciprocal; 1 returns the input; anything else uses the core op.</td><td><a href="{{ src(ops, 379, 394) }}">L379–394</a></td></tr>
-      <tr><td><code>add</code> <code>sub</code> <code>mul</code> <code>div</code> <code>maximum</code> <code>minimum</code></td><td><code>kernels::BinaryFast</code></td><td>When each operand is the full output, a row repeated per row (a bias), one value per row, or a scalar (<code>FastOperandLayout</code>). Any other broadcast falls back to the core op.</td><td><a href="{{ src(ops, 1056, 1081) }}">L1056–1081</a>, <a href="{{ src(ops, 986, 1002) }}">L986</a></td></tr>
-      <tr><td>comparisons, <code>where</code>, <code>clamp</code>, <code>argmax</code></td><td><code>rml/core/ops.h</code></td><td>The readable reference ops, which broadcast and stride generally.</td><td><a href="{{ src(ops, 342, 352) }}">L342</a>, <a href="{{ src(ops, 396, 409) }}">L396–409</a></td></tr>
-      <tr><td><code>reduce_*</code></td><td><code>kernels::ReduceRowsFast</code> or core reductions</td><td>Reducing a trailing block of axes is a row reduction; otherwise one axis at a time with <code>keep_dim</code>, then a reshape.</td><td><a href="{{ src(ops, 437, 481) }}">L437–481</a></td></tr>
-      <tr><td><code>softmax</code>, <code>log_softmax</code></td><td><code>kernels::SoftmaxFast</code> or core</td><td>Fast along the last axis only.</td><td><a href="{{ src(ops, 502, 515) }}">L502–515</a></td></tr>
-      <tr><td><code>layer_norm</code></td><td><code>kernels::LayerNormFast</code></td><td>Rows of the product of the last <code>num_axes</code> dimensions.</td><td><a href="{{ src(ops, 698, 724) }}">L698–724</a></td></tr>
-      <tr><td><code>rms_norm</code></td><td>an inline loop</td><td>Accumulates the squares in double per row.</td><td><a href="{{ src(ops, 794, 821) }}">L794–821</a></td></tr>
-      <tr><td><code>matmul</code></td><td><code>linalg::MatMul</code>, or <code>MatMulPacked</code></td><td>NumPy semantics through the GEMM. A constant 2-D f32 weight with enough rows that the GEMM would pack it every call is packed once at compile time.</td><td><a href="{{ src(ops, 517, 538) }}">L517–538</a>, <a href="{{ src(ops, 1021, 1036) }}">L1021–1036</a></td></tr>
-      <tr><td><code>conv2d</code></td><td><code>ShiftedConv2d</code>, or <code>Im2ColPositions</code> + <code>linalg::Gemm</code></td><td>A stride-1 convolution with a kernel wider than 1, at least 8 channels and output rows at least 4(k − 1) wide (<code>UseShiftedConv</code>) builds no patch matrix: with the input padded to H<sub>p</sub> × W<sub>p</sub>, tap (i, j) reads the padded image shifted by i·W<sub>p</sub> + j, so the conv is k·k GEMMs of one tap's filters <code>[O, C]</code> (a strided view of w) against the padded image read in place, accumulated into <code>[O, rows·W<sub>p</sub>]</code>; the k − 1 wrapped columns per row are dropped and the bias added when the result is compacted. Filters go in groups of at most 32 rows so the GEMM streams the image instead of packing it, and each task pads one band of output rows sized for L2. Every other convolution is one product per image: filters <code>[O, C k k]</code> times patch columns gives <code>[O, OH OW]</code>, already NCHW, with patches built in runs of output positions that fit in 1 MB (half a typical L2); a 1×1, stride-1, unpadded convolution reads the image directly. Units run in parallel when there are enough for every thread.</td><td><a href="{{ src(ops, 157, 239) }}">L157–239</a>, <a href="{{ src(ops, 241, 311) }}">L241–311</a></td></tr>
-      <tr><td><code>max_pool2d</code>, <code>avg_pool2d</code></td><td><code>kernels::Pool2dFast</code></td><td>Each N·C plane independently.</td><td><a href="{{ src(ops, 313, 321) }}">L313–321</a></td></tr>
-      <tr><td><code>sdpa</code></td><td><code>MatMul</code>, <code>SoftmaxFast</code>, <code>MatMul</code></td><td>Scores <code>q kᵀ · scale</code> (+ mask) are materialized; a causal mask sets <code>j &gt; i + (Tk − Tq)</code> to −∞, aligned to the last query.</td><td><a href="{{ src(ops, 872, 892) }}">L872–892</a></td></tr>
-      <tr><td><code>top_k</code></td><td>an inline sort per row</td><td>Descending, ties to the lower index; values and i32 indices.</td><td><a href="{{ src(ops, 894, 931) }}">L894–931</a></td></tr>
-      <tr><td><code>gather</code></td><td><code>rml::IndexSelect</code></td><td>Checks every index first and returns <code>OutOfRange</code> rather than reading out of bounds.</td><td><a href="{{ src(ops, 767, 792) }}">L767–792</a></td></tr>
-      <tr><td><code>concat</code>, <code>iota</code>, <code>convert</code></td><td><code>rml::Concat</code>, a fill loop, <code>Tensor::To</code></td><td>Copies.</td><td><a href="{{ src(ops, 620, 641) }}">L620</a>, <a href="{{ src(ops, 668, 696) }}">L668</a></td></tr>
+      <tr><td>13 unary ops, <code>gelu</code></td><td><code>kernels::UnaryFast</code></td><td>Vectorized and threaded; <code>gelu</code> picks its tanh or erf form at compile time.</td><td><a href="{{ src(ops, 127, 137) }}">L127–137</a>, <a href="{{ src(ops, 391, 400) }}">L391</a></td></tr>
+      <tr><td><code>pow</code></td><td><code>UnaryFast</code> or <code>rml::Pow</code></td><td>Exponents 2, 3, 0.5, −0.5 and −1 map to square, cube, sqrt, rsqrt and reciprocal; 1 returns the input; anything else uses the core op.</td><td><a href="{{ src(ops, 402, 417) }}">L402–417</a></td></tr>
+      <tr><td><code>add</code> <code>sub</code> <code>mul</code> <code>div</code> <code>maximum</code> <code>minimum</code></td><td><code>kernels::BinaryFast</code></td><td>When each operand is the full output, a row repeated per row (a bias), one value per row, or a scalar (<code>FastOperandLayout</code>). Any other broadcast falls back to the core op.</td><td><a href="{{ src(ops, 1150, 1175) }}">L1150–1175</a>, <a href="{{ src(ops, 1054, 1070) }}">L1054</a></td></tr>
+      <tr><td>comparisons, <code>where</code>, <code>clamp</code>, <code>argmax</code></td><td><code>rml/core/ops.h</code></td><td>The readable reference ops, which broadcast and stride generally.</td><td><a href="{{ src(ops, 365, 375) }}">L365</a>, <a href="{{ src(ops, 419, 432) }}">L419–432</a></td></tr>
+      <tr><td><code>reduce_*</code></td><td><code>kernels::ReduceRowsFast</code> or core reductions</td><td>Reducing a trailing block of axes is a row reduction; otherwise one axis at a time with <code>keep_dim</code>, then a reshape.</td><td><a href="{{ src(ops, 460, 504) }}">L460–504</a></td></tr>
+      <tr><td><code>softmax</code>, <code>log_softmax</code></td><td><code>kernels::SoftmaxFast</code> or core</td><td>Fast along the last axis only.</td><td><a href="{{ src(ops, 525, 538) }}">L525–538</a></td></tr>
+      <tr><td><code>layer_norm</code></td><td><code>kernels::LayerNormFast</code></td><td>Rows of the product of the last <code>num_axes</code> dimensions.</td><td><a href="{{ src(ops, 766, 792) }}">L766–792</a></td></tr>
+      <tr><td><code>rms_norm</code></td><td>an inline loop</td><td>Accumulates the squares in double per row.</td><td><a href="{{ src(ops, 862, 889) }}">L862–889</a></td></tr>
+      <tr><td><code>matmul</code></td><td><code>linalg::MatMul</code>, or <code>MatMulPacked</code></td><td>NumPy semantics through the GEMM. A constant 2-D f32 weight with enough rows that the GEMM would pack it every call is packed once at compile time, and nodes reading the same weight share that packed copy through the executor's <code>PackedWeights</code> map.</td><td><a href="{{ src(ops, 540, 561) }}">L540–561</a>, <a href="{{ src(ops, 1089, 1110) }}">L1089–1110</a></td></tr>
+      <tr><td><code>conv2d</code></td><td><code>ShiftedConv2d</code>, or <code>Im2ColPositions</code> + <code>linalg::Gemm</code></td><td>A stride-1 convolution with a kernel wider than 1, at least 8 channels and output rows at least 4(k − 1) wide (<code>UseShiftedConv</code>) builds no patch matrix: with the input padded to H<sub>p</sub> × W<sub>p</sub>, tap (i, j) reads the padded image shifted by i·W<sub>p</sub> + j, so the conv is k·k GEMMs of one tap's filters <code>[O, C]</code> (a dense block of the filters laid out tap-major, <code>[k·k][O][C]</code>, by <code>TapMajorFilters</code>) against the padded image read in place, accumulated into <code>[O, rows·W<sub>p</sub>]</code> (constant filters are laid out once when the graph loads, others on each call); the k − 1 wrapped columns per row are dropped and the bias added when the result is compacted. Filters go in groups of at most 32 rows so the GEMM streams the image instead of packing it, and each task pads one band of output rows sized for L2. Every other convolution is one product per image: filters <code>[O, C k k]</code> times patch columns gives <code>[O, OH OW]</code>, already NCHW, with patches built in runs of output positions that fit in 1 MB (half a typical L2); a 1×1, stride-1, unpadded convolution reads the image directly. Units run in parallel when there are enough for every thread.</td><td><a href="{{ src(ops, 157, 255) }}">L157–255</a>, <a href="{{ src(ops, 257, 334) }}">L257–334</a>, <a href="{{ src(ops, 1111, 1130) }}">L1111–1130</a></td></tr>
+      <tr><td><code>max_pool2d</code>, <code>avg_pool2d</code></td><td><code>kernels::Pool2dFast</code></td><td>Each N·C plane independently.</td><td><a href="{{ src(ops, 336, 344) }}">L336–344</a></td></tr>
+      <tr><td><code>sdpa</code></td><td><code>MatMul</code>, <code>SoftmaxFast</code>, <code>MatMul</code></td><td>Scores <code>q kᵀ · scale</code> (+ mask) are materialized; a causal mask sets <code>j &gt; i + (Tk − Tq)</code> to −∞, aligned to the last query.</td><td><a href="{{ src(ops, 940, 960) }}">L940–960</a></td></tr>
+      <tr><td><code>top_k</code></td><td>an inline sort per row</td><td>Descending, ties to the lower index; values and i32 indices.</td><td><a href="{{ src(ops, 962, 999) }}">L962–999</a></td></tr>
+      <tr><td><code>gather</code></td><td><code>rml::IndexSelect</code></td><td>Checks every index first and returns <code>OutOfRange</code> rather than reading out of bounds.</td><td><a href="{{ src(ops, 835, 860) }}">L835–860</a></td></tr>
+      <tr><td><code>concat</code>, <code>iota</code>, <code>convert</code></td><td><code>ConcatBlocks</code> (f32) or <code>rml::Concat</code>, a fill loop, <code>Tensor::To</code></td><td>Copies. An f32 concat is viewed as <code>[outer, dim(axis)·inner]</code>, so each part adds one contiguous block per outer index, split across the pool from 64K floats; other dtypes use the core op.</td><td><a href="{{ src(ops, 643, 709) }}">L643–709</a>, <a href="{{ src(ops, 736, 764) }}">L736</a></td></tr>
     </tbody>
   </table>
 </div>
@@ -211,11 +214,11 @@
   <table>
     <thead><tr><th>Op</th><th>Tensor call</th><th>Copies when</th><th>Source</th></tr></thead>
     <tbody>
-      <tr><td><code>reshape</code></td><td><code>Reshape(out)</code></td><td>The input is not contiguous (<a href="{{ src('rml/core/tensor.cc', 364, 366) }}">tensor.cc L364–366</a>).</td><td><a href="{{ src(ops, 540, 551) }}">L540</a></td></tr>
-      <tr><td><code>transpose</code></td><td><code>Permute(perm)</code></td><td>Never.</td><td><a href="{{ src(ops, 553, 571) }}">L553</a></td></tr>
-      <tr><td><code>broadcast_to</code></td><td><code>Expand(out)</code></td><td>Never; broadcast axes get stride 0.</td><td><a href="{{ src(ops, 573, 582) }}">L573</a></td></tr>
-      <tr><td><code>slice</code></td><td><code>Slice(axis, start, end, step)</code> per cut</td><td>Never; starts and ends are clamped to the axis at compile time.</td><td><a href="{{ src(ops, 584, 618) }}">L584</a></td></tr>
-      <tr><td><code>squeeze</code>, <code>unsqueeze</code></td><td><code>Squeeze</code>, <code>Unsqueeze</code></td><td>Never.</td><td><a href="{{ src(ops, 643, 665) }}">L643–665</a></td></tr>
+      <tr><td><code>reshape</code></td><td><code>Reshape(out)</code></td><td>The input is not contiguous (<a href="{{ src('rml/core/tensor.cc', 364, 366) }}">tensor.cc L364–366</a>).</td><td><a href="{{ src(ops, 563, 574) }}">L563</a></td></tr>
+      <tr><td><code>transpose</code></td><td><code>Permute(perm)</code></td><td>Never.</td><td><a href="{{ src(ops, 576, 594) }}">L576</a></td></tr>
+      <tr><td><code>broadcast_to</code></td><td><code>Expand(out)</code></td><td>Never; broadcast axes get stride 0.</td><td><a href="{{ src(ops, 596, 605) }}">L596</a></td></tr>
+      <tr><td><code>slice</code></td><td><code>Slice(axis, start, end, step)</code> per cut</td><td>Never; starts and ends are clamped to the axis at compile time.</td><td><a href="{{ src(ops, 607, 641) }}">L607</a></td></tr>
+      <tr><td><code>squeeze</code>, <code>unsqueeze</code></td><td><code>Squeeze</code>, <code>Unsqueeze</code></td><td>Never.</td><td><a href="{{ src(ops, 711, 733) }}">L711–733</a></td></tr>
     </tbody>
   </table>
 </div>
@@ -294,7 +297,7 @@
   <table>
     <thead><tr><th>File</th><th>Tests</th><th>What they pin down</th></tr></thead>
     <tbody>
-      <tr><td><a href="{{ src(g ~ 'executor_test.cc') }}"><code>executor_test.cc</code></a></td><td>29</td><td>Every op against the core reference ops or a direct loop: unary and broadcasting binary sweeps, both GELU forms, pow and clamp, where, multi-axis reductions, argmax as i32, softmax and log-softmax, matmul batch and vector broadcasting, a constant weight packed once, shape ops, Python slicing, concat, iota, conv2d against a direct loop, and the shifted-product path against it for padding 0, 1 and 2, filter groups and a single image, pools, gather and its out-of-range error, layer norm over trailing axes, RMS norm, sdpa against its composition, top-k against a stable sort; a chain run twice that releases intermediates; and the <code>Create</code> and input-type errors listed on {{ link('graph-ir', 'The rml-graph IR', '#tests') }}.</td></tr>
+      <tr><td><a href="{{ src(g ~ 'executor_test.cc') }}"><code>executor_test.cc</code></a></td><td>32</td><td>Every op against the core reference ops or a direct loop: unary and broadcasting binary sweeps, both GELU forms, pow and clamp, where, multi-axis reductions, argmax as i32, softmax and log-softmax, matmul batch and vector broadcasting, a constant weight packed once and two matmuls sharing one packed copy, shape ops, Python slicing, concat and the f32 block copy against core <code>Concat</code> exactly on every axis, a transposed input and the threaded size, iota, conv2d against a direct loop, and the shifted-product path against it for padding 0, 1 and 2, filter groups and a single image, constant tap-major filters with and without a bias over two runs, pools, gather and its out-of-range error, layer norm over trailing axes, RMS norm, sdpa against its composition, top-k against a stable sort; a chain run twice that releases intermediates; and the <code>Create</code> and input-type errors listed on {{ link('graph-ir', 'The rml-graph IR', '#tests') }}.</td></tr>
       <tr><td><a href="{{ src(gr ~ 'graph_run_test.cc') }}"><code>graph_run_test.cc</code></a></td><td>7</td><td>A fixture checks against its golden outputs; written outputs read back as their own reference; the profile covers every node; inputs default to zeros; a missing reference is an error; nearest-rank quantiles; timing and the JSON report.</td></tr>
       <tr><td><a href="{{ src(g ~ 'golden_test.cc') }}"><code>golden_test.cc</code></a>, <a href="{{ src(g ~ 'cross_framework_test.cc') }}"><code>cross_framework_test.cc</code></a></td><td>2 + 2</td><td>Every committed fixture through the executor against its framework, and every route of a model against the others; see {{ link('exporters', 'Exporters and the model zoo') }}.</td></tr>
     </tbody>
