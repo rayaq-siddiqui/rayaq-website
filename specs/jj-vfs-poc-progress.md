@@ -3,14 +3,14 @@
 Running log for the daily jj-vfs-poc architecture Routine. Read this first, update it last.
 The contract is `specs/jj-vfs-poc.md` (spec v1); this file records where the build actually stands.
 
-**Last updated:** 2026-12-07 (twelfth run, weekly maintenance). Upstream added
-`src/core_vfs/`; a new `core-vfs` page covers it (deliberate addition under §5 "New code
-upstream") and the pin moved to `a26afed`. Every §5 page is live; the Routine is maintenance only.
+**Last updated:** 2026-12-14 (thirteenth run, weekly maintenance). Upstream became a Cargo
+workspace under `crates/`; every page was re-pointed and the pin moved to `d7b0262`. Every §5
+page is live; the Routine is maintenance only.
 
 ## Upstream pin
 
-`jj-vcs/jj-vfs-poc@a26afedf9e6cbaffae89cd4f8f3edefae0addb55` (committed 2026-12-04, crate
-`jjfsd` 0.1.0, `jj-lib` 0.43.0), analyzed 2026-12-07. Held in `jj_vfs_docs.UPSTREAM`.
+`jj-vcs/jj-vfs-poc@d7b0262cc709c08a60c9d6a911ed1129ad407ce0` (committed 2026-12-11; the pages
+describe the prototype crate `crates/jjfsd-prototype`; `jj-lib` 0.43.0), analyzed 2026-12-14. Held in `jj_vfs_docs.UPSTREAM`.
 jj-lib links point at the `v0.43.0` tag of `jj-vcs/jj`.
 
 ## §10 acceptance criteria
@@ -27,7 +27,22 @@ jj-lib links point at the `v0.43.0` tag of `jj-vcs/jj`.
 - [x] Mobile at 390px: no horizontal page scroll on `/jj-vfs-poc` and every ready page (checked
       in headless Chromium this run).
 - [x] The Routine has run in maintenance mode (second, third, fifth to tenth runs: no upstream
-      change; eleventh run: header-only change, links remapped; twelfth run: new module, new page).
+      change; eleventh run: header-only change, links remapped; twelfth run: new module, new page;
+      thirteenth run: workspace split, every page re-pointed).
+
+## Thirteenth run (2026-12-14)
+
+- Upstream moved `a26afed..d7b0262` (62 commits, 2026-12-11). The repo is now a workspace:
+  `crates/jjfsd-prototype` (the old `jjfsd`, which these pages describe), `crates/core_vfs_reimpl`
+  (the old `src/core_vfs`, now with all five README layers: directory backend, inodes and
+  locking, file handles, reusable directories, FUSE adapter), a new `crates/jjfsd` daemon that
+  implements those traits, `crates/jjfsd-proto`, and an independent `crates/core_vfs` nothing
+  uses. CI now runs a conformance job and installs `fuse3` with `JJ_VFS_REQUIRE_E2E=1`.
+- `057161c`: every source link re-pointed to `crates/` with lines re-checked; `core-vfs`
+  rewritten around the five layers (new SVG, `as_any` rows, `RenameFlags` and `INodeNo` types,
+  a tests section); index module row updated. Pin bumped in the same commit. `FUSE_OPS` and
+  jj-lib (0.43.0) hold.
+- Suite green (1098 tests); `/health`, `/`, `/jj`, `/jj-vfs-poc` and all 8 pages returned 200.
 
 ## Twelfth run (2026-12-07)
 
@@ -158,16 +173,18 @@ The queue is empty. Later runs diff upstream against the pin and update affected
 - **`load_at_head` can write an operation.** If the op heads have diverged, jj-lib merges them
   and writes the merged operation without publishing it, so starting `jjfsd` is not strictly
   read-only on the repo store. `mounting` says so.
-- **Mounted test on CI unverified.** `test_vfs_mount` needs `/dev/fuse` and mount permission.
-  `ci.yml` installs nothing for FUSE, and whether GitHub's hosted runners allow the mount
-  wasn't checked. It passes locally here.
+- **Mounted test on CI unverified.** `ci.yml` now installs `fuse3` and sets
+  `JJ_VFS_REQUIRE_E2E=1`, so mounted tests must run there; whether they pass on hosted runners
+  wasn't checked.
 - **CI only on PRs and merge groups.** `ci.yml` has no `push` trigger, so direct pushes to the
   default branch are never checked. `testing` states it.
 - **`core-vfs` is outside spec §5.** It was added under "New code upstream"; fold it into §5
   (and the §6 diagram, which doesn't show it) if you want it kept.
-- **`core_vfs` isn't wired in.** No `JjFuse` handler or `jjfsd` code calls the new traits. The
-  directory backend, inode store, hydration, FUSE adapter and writes in its README and the
-  top-level README are planned only; `core-vfs` marks them so.
-- **`flags.rs` doc mentions rename flags.** Its module doc (line 14) says "open and rename flag
-  types", but only open flags exist. The page states what exists.
+- **New crates not covered (§5 proposal, owner's call).** `core-vfs` lists layers 2–5 of
+  `core_vfs_reimpl` (inodes, the 4-rule lock hierarchy and 7 rename topologies, file handles,
+  hydrating directories, the FUSE adapter) with links but doesn't cover them in depth. The new
+  `crates/jjfsd` daemon, `jjfsd-proto`, the independent `crates/core_vfs` (its Cargo.toml pins
+  it as in jj-vcs/jj-vfs#117) and the CI conformance job have no page. Each is too large for a
+  maintenance run; say which you want and whether the section should move from the prototype
+  to the new daemon.
 - **README mentions hydrating from jj-server.** Nothing in source does this; no page claims it.
