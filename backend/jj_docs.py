@@ -2,10 +2,10 @@ import re
 
 UPSTREAM = {
     "repo": "https://github.com/jj-vcs/jj",
-    "commit": "9892c679f72cdd468fb2489eceff0d32435b68a8",
-    "commit_date": "2026-12-14",
+    "commit": "378290710f1d6c6527856e941065faa60d11aff6",
+    "commit_date": "2026-12-15",
     "version": "0.48.0",
-    "analyzed_on": "2026-12-14",
+    "analyzed_on": "2026-12-15",
 }
 
 TOPICS = [
@@ -717,7 +717,7 @@ COMMANDS = [
         "category": 'Git and remotes',
         "tier": 'A',
         "summary": 'Create a new repo backed by a clone of a Git repo',
-        "source": ('cli/src/commands/git/clone.rs', 60),
+        "source": ('cli/src/commands/git/clone.rs', 61),
     },
     {
         "command": 'git colocation',
@@ -752,7 +752,7 @@ COMMANDS = [
         "category": 'Git and remotes',
         "tier": 'A',
         "summary": 'Create a new Git backed repo.',
-        "source": ('cli/src/commands/git/init.rs', 67),
+        "source": ('cli/src/commands/git/init.rs', 68),
     },
     {
         "command": 'git push',
