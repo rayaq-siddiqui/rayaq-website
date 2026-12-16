@@ -3,9 +3,9 @@
 Running log for the daily jj-commit-cloud-poc architecture Routine. Read this first, update it last.
 The contract is `specs/jj-commit-cloud-poc.md` (spec v1); this file records where the build actually stands.
 
-**Last updated:** 2026-12-09 (fourteenth run). Upstream moved 47 more commits to `389e1b7` and
-renamed the project to jj-server. The pin is still **held** at `0428ba5` while the owner question
-below is open. The pages stay correct for that commit.
+**Last updated:** 2026-12-16 (fifteenth run). Upstream moved 79 more commits to `268eae0`
+(jj-lib 0.48.0). The pin is still **held** at `0428ba5` while the owner question below is open.
+The pages stay correct for that commit.
 
 ## Upstream pin
 
@@ -28,6 +28,25 @@ at the `v0.43.0` tag of `jj-vcs/jj`.
       Chromium, fourth run; no page changed since).
 - [x] The daily Routine has run in maintenance mode (runs two to eleven: no upstream
       change; run twelve followed upstream to `0428ba5`).
+
+## Fifteenth run (2026-12-16): upstream kept moving, pin held
+
+Upstream `HEAD` is `268eae05d5a2f0802080a5ef73d63e8bc38d19aa` (2026-12-16). That is 79 commits
+past `389e1b7` and 200 past the pin: 169 files, +21,750/−2,690. `jj-lib`/`jj-cli` went
+0.47.1 → 0.48.0. Highlights, taken from commit subjects and the proto diff (not read in depth):
+
+- Protos: `admin.proto` gains `GetServerInfo` (5 RPCs, 11 messages: protocol version, limits,
+  schema, build commit). `op_store.proto` gains `WorkspaceUpdate` (26 messages):
+  `PublishOperation` can move a workspace record in the same transaction.
+- Client lib: ranged file reads and tree file sizes; a bounded flush at exit; batched-write
+  fixes; views stored with sorted, deduplicated `head_ids`.
+- Server: jj-lib 0.48 file-conflict classification, upload memory budget and per-file cap flags,
+  a minimum `--grpc-max-message-bytes` of 64 MiB, request receipts, and stale Postgres
+  statement retries.
+- Observability: metrics by service, method and status; OpenTelemetry trace context over gRPC;
+  Grafana panels; GKE tracing in `deploy/gcp/`.
+
+No page changed and `UPSTREAM` stays put. Suite green. Only this file changed.
 
 ## Fourteenth run (2026-12-09): upstream kept moving, pin held
 
@@ -54,30 +73,11 @@ file changed.
 
 ## Thirteenth run (2026-12-02): upstream outgrew the pages, pin held
 
-Upstream `HEAD` is `f8a96f9000102a7ffb8065767ecc46e6d849f321` (2026-12-02), 70 commits past the pin:
-258 files, about 215k lines added. `jj-lib`/`jj-cli` went 0.43.0 → 0.47.1 (`e1f04c7`). Highlights,
-from the commit subjects and file list (not yet read in depth):
-
-- New crates `daemon` (binary `jj-cc-daemon`: L1/L2 cache, upstream pool, UDS proxies) and
-  `xtask` (local, GKE and k8s deploy, bench, smoke); `deploy/`, `Dockerfile`, `compose.yaml`.
-- Protos: a third file, `workspace.proto` (`WorkspaceService`, 5 RPCs); `BackendService` now has
-  15 RPCs (projects, `DeleteRepository`, prefix resolution, streaming files, symlinks) and
-  `OpStoreService` 9 (`GetOpHeads`, `ReconcileOpHeads`, `PublishOperation`, …); 72 messages.
-- Server: `Store` split into `MetadataStore` and `BlobStore`. Metadata engines: memory, SQLite
-  (WAL), PostgreSQL, Spanner. Blob engines: local, GCS, S3 (SigV4), replicated. Also `auth/`
-  (bearer, OIDC, TokenReview, ServiceAccount allowlist), `reconcile_op_heads/` (with a kill
-  switch), `jj_lib_adapters/`, `workspace/`, `resilience/`, `metrics.rs`, `--migrate-only`.
-- Client: `cc_backend/` and `cc_op_store/` became directories, plus `cc_index_store`,
-  `cc_working_copy`, `daemon_client` and `git_bridge` (import and export). The CLI adds
-  `clone`, `workspace`, `daemon`, `import-git` and `export-git`.
-- `hash_utils.rs` became `hash_utils/` (740 lines); `compute_git_commit_hash` now follows
-  `GitBackend` (`0d3939c`). The `object-ids` worked example and collisions need redoing.
-
-Every §5 source set changed, so all eight pages are stale against `HEAD`, and every line link
-would move. Rebuilding them to the spec's bar (for example, every field of 72 messages) plus the
-new code is many runs of work. §9.3 forbids bumping the pin while a page is half-built, and
-moving it without re-checking every page would make the live pages wrong. So this run changed
-no page and kept `UPSTREAM`. Suite green (1092 tests). Only this file changed.
+`HEAD` was `f8a96f9` (70 commits, about 215k lines, jj-lib 0.43.0 → 0.47.1): new `daemon` and
+`xtask` crates, `workspace.proto`, `Store` split into metadata engines (memory, SQLite,
+PostgreSQL, Spanner) and blob engines (local, GCS, S3, replicated), `auth/`, client stores became
+directories, new CLI commands, and `hash_utils/` follows `GitBackend`. Every §5 source set
+changed. §9.3 forbids moving the pin while pages are half-built, so no page changed.
 
 ## Twelfth run (2026-11-25)
 
