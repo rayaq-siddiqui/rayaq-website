@@ -4,7 +4,8 @@ This is the running log for the daily ml-models Routine. Read it first and updat
 The contract is `specs/ml-models.md` (spec v2, read-only without the owner's say-so). This file
 records where the build actually stands.
 
-**Last updated:** 2026-12-10 (eighth weekly audit: the scikit-learn pin moved to 1.10.0). Spec
+**Last updated:** 2026-12-17 (ninth weekly audit: the PyTorch pin moved to v2.16.0, and the
+worked examples no longer depend on the Python version). Spec
 v2 widens the section from model architectures to all of machine learning: 12 areas, 100
 pages, a seven-step learning path and a fixed page format. Every queue item is ready (1-100;
 audits added `matrix-decompositions`, `iterative-solvers`, `numerical-stability`,
@@ -15,18 +16,18 @@ Nothing is queued, so the next run is the next weekly audit (spec §8.1).
 
 | Key | Library | Tag | Commit | Committed | License (file) | Analyzed |
 |---|---|---|---|---|---|---|
-| `pytorch` | PyTorch | `v2.15.0` | `31a77fc9c0a7c6fff15a1ff58c743f53b1a9d457` | 2026-10-27 | BSD-3-Clause (`LICENSE`) | 2026-10-29 |
+| `pytorch` | PyTorch | `v2.16.0` | `27e20e8715c941909a0fabc8d9efb408936a04b1` | 2026-12-11 | BSD-3-Clause (`LICENSE`) | 2026-12-17 |
 | `sklearn` | scikit-learn | `1.10.0` | `6bc0bbcca5e0d30fec68ec4be8363e5a1a787516` | 2026-12-09 | BSD-3-Clause (`COPYING`) | 2026-12-10 |
 | `xgboost` | XGBoost | `v3.4.2` | `fdf0888bedddbd444d72994d845c59b3ca182c5b` | 2026-09-15 | Apache-2.0 (`LICENSE`) | 2026-10-08 |
 
 The pins live in `ml_models_docs.PINS`. Each tag was the latest stable release on the analysis
-date. PyTorch moved from `v2.14.1` to `v2.15.0` in the 2026-10-29 audit (`361aea4`); scikit-learn moved from `1.9.1` to `1.10.0` in the 2026-12-10 audit (`6f365a2`..`d6afb14`). Every `pin:path` source in the spec's
+date. PyTorch moved from `v2.14.1` to `v2.15.0` in the 2026-10-29 audit (`361aea4`); scikit-learn moved from `1.9.1` to `1.10.0` in the 2026-12-10 audit (`6f365a2`..`d6afb14`); PyTorch moved from `v2.15.0` to `v2.16.0` in the 2026-12-17 audit (see its row). Every `pin:path` source in the spec's
 page tables was checked to exist at its pin with `git cat-file -e`.
 
 To verify line ranges, clone each pin shallow and sparse at its tag, in a scratch directory:
 
 ```bash
-git clone --depth 1 --branch v2.15.0 --filter=blob:none --sparse https://github.com/pytorch/pytorch pt
+git clone --depth 1 --branch v2.16.0 --filter=blob:none --sparse https://github.com/pytorch/pytorch pt
 git clone --depth 1 --branch 1.10.0 --filter=blob:none --sparse https://github.com/scikit-learn/scikit-learn skl
 git clone --depth 1 --branch v3.4.2 --filter=blob:none --sparse https://github.com/dmlc/xgboost xgb
 git -C pt sparse-checkout set --no-cone torch/nn torch/optim torch/amp   # plus what the page needs
@@ -44,7 +45,7 @@ pull, clone the pins, build the `← next` page to §6, maintain the pins, recor
 and push small commits to `main`. The phone check before each push is
 `NODE_PATH=$(npm root -g) node tools/ml_models/check_mobile.js / /ml-models <ready pages>`.
 
-No audit so far (2026-10-15 through 2026-12-10) had a tool to change a trigger's schedule, so
+No audit so far (2026-10-15 through 2026-12-17) had a tool to change a trigger's schedule, so
 the trigger still fires every 5 hours. Until the owner switches it to weekly, a run that finds the last audit row less than
 seven days old should record nothing and stop.
 
@@ -87,7 +88,7 @@ None yet. Record each script here as script · command · output · seed · libr
 
 ## Verified line ranges at the pins (for upcoming pages)
 
-### PyTorch v2.14.1 (recheck at v2.15.0 before linking)
+### PyTorch v2.14.1 (recheck at v2.16.0 before linking)
 
 Ranges already cited by built pages live in their templates (and in `git log -p` on this
 file); this list keeps ranges checked but not yet linked, for audits and new §5 rows.
@@ -145,8 +146,12 @@ each range lies inside its file.
 - Every index map box links to its page.
 - The index map still covers only the architecture area. Widen it to all 12 areas once a
   page in each of the first few areas is ready.
-- Run the suite under Python 3.11 (as CI does). From 3.12, `sum()` uses compensated
-  summation, so ten `numerical-stability` tests that show naive float rounding fail locally.
+- From Python 3.12 the built-in `sum()` compensates float rounding, which broke ten
+  `numerical-stability` tests and made `/ml-models/numerical-stability` return 500 (a
+  `log10` of an exact zero). Since the 2026-12-17 audit `ml_models_docs.py` defines its own
+  left-to-right `sum`, so the suite and every page render identically on 3.11 and 3.13. CI
+  runs 3.11; the production VM's Python version is not recorded here, so whether the live page
+  was failing before that fix is unknown.
 
 ## First to forty-third runs (2026-10-08 to 2026-10-15) — condensed
 
@@ -191,7 +196,7 @@ Findings worth keeping:
   built in `Dataset.__init__`. A HiPPO-LegS SSM gives the same outputs as a recurrence and
   a convolution to 1e-16. A six-kernel step reads 7.0 ms synced, 0.03 ms unsynced.
 - The CLIP logit gradient is (P_row + P_colᵀ − 2I)/(2N). `cross_entropy` ends at 3569 and
-  `F.scaled_dot_product_attention` is 6367-6540 at the PyTorch pin.
+  `F.scaled_dot_product_attention` is 6493-6671 at v2.16.0.
 
 Open gaps from these runs:
 
@@ -227,6 +232,7 @@ Open gaps from these runs:
 
 | Date | Checked | Found | Added |
 |---|---|---|---|
+| 2026-12-17 | Pins (`git ls-remote --tags`) and a diff of every linked PyTorch file between v2.15.0 and v2.16.0; the Hugging Face models API (by 7-day likes) and model cards; the suite under Python 3.13 | PyTorch `v2.16.0` is final (2026-12-11); scikit-learn 1.10.0 and XGBoost v3.4.2 are still the latest stable. All 718 PyTorch ranges on 65 pages were remapped (340 moved, 58 of them with changed content, reviewed by hand). No open-weight release since 2026-12-10 qualified: DeepSeek-V4.1-Flash-1214 is a checkpoint refresh with no new report; NemoChonk-Nano-95B-A7B-Preview, ACE Music v1 Flash (a looped transformer for music), clef-2, Inkling-2-Mini-Base and realtime1-mini-thinker have no arXiv report. Under Python ≥ 3.12 the worked examples changed and `numerical-stability` returned 500 | `54eacb4` a version-independent `sum` for the helpers, with a test; the seven `remap pytorch links to v2.16.0` commits; the pin commit; this record. No page added (the remap was this audit's work) |
 | 2026-12-10 | Pins (`git ls-remote --tags`); the scikit-learn 1.10.0 changelog and a diff of every linked file; the Hugging Face models API (by 7-day likes), model cards and the Hugging Face papers API | scikit-learn 1.10.0 is final (2026-12-09); PyTorch v2.15.0 and XGBoost v3.4.2 are still the latest stable. All 453 scikit-learn links on 38 pages were remapped and the 1.10 API changes written in. FLUNG 8B qualified (open weights and an arXiv paper): a language flow model trained with variational flow matching. Nanbeige4.3-3B and Qwen4-35B-A3B have no linkable arXiv report | `6f365a2`, `106bd5f`, `f83aaf1`, `39f188d` the remapped templates; `d6afb14` the pin; `a6f6797` the FLUNG 8B `UPCOMING_MODELS` entry; this record |
 | 2026-12-03 | Pins (`git ls-remote --tags`); the Hugging Face models API (by likes, created since the last audit), model cards, `config.json` files and the Hugging Face papers API; the specialized area against topics pages name but do not cover | No pin moved: PyTorch v2.15.0 (v2.16.0-rc2 is the newest tag), scikit-learn 1.9.1 (1.10.0rc1 is the newest) and XGBoost v3.4.2 are still the latest stable. Xing4.1-Preview qualified (open weights and a technical report, arXiv 2611.22115): 285B total, about 17B active, 256 routed experts with 8 chosen plus one shared, MLA with DeepSeek Sparse Attention, a 1M-token YaRN context, one MTP layer, pretrained on 8,192 Ascend 910C cards. Ergo has no technical report. InfoNCE, MoCo and collapse were named on `loss-functions`, `multimodal-models` and `two-tower-models` with no page of their own (logged as a gap since spec v2) | `bd7fcaa` contrastive-learning helpers and tests; `e15bebb` the `contrastive-learning` page (§5 row, registry, queue 100) plus the Xing4.1-Preview `UPCOMING_MODELS` entry |
 | 2026-11-26 | Pins (`git ls-remote --tags`); Hugging Face model cards and the Hugging Face papers API for recent open-weight releases; the architectures area against hybrid linear-attention models | No pin moved: PyTorch v2.15.0, scikit-learn 1.9.1 and XGBoost v3.4.2 are still the latest stable. GigaChat 4 (open weights and a technical report: 48 Gated DeltaNet and 16 MLA layers, DSA in the MLA layers, a 1M-token context) and Ternary Bonsai 2 27B (open weights and a whitepaper: ternary weights at about 1.71 bits per weight with a Walsh-Hadamard rotation) qualified. ERNIE 5.5 Flash Preview and Kimi K3.1 Pro have no report of their own; Raon-1 mini's report could not be confirmed; Kolibri-1.1's site was unreachable. No page covered linear attention, the delta rule or hybrid GDN stacks, though `state-space-models` and several models already relied on them | `09d8468` linear-attention helpers and tests; `5d52625` the `linear-attention` page (§5 row, registry, queue 99) plus the GigaChat 4 and Ternary Bonsai 2 27B `UPCOMING_MODELS` entries |
@@ -236,59 +242,47 @@ Open gaps from these runs:
 | 2026-10-22 | Pins (`git ls-remote --tags`); Hugging Face model cards and reports for recent open-weight releases; the foundations area for numerical linear algebra beyond factorizations | No pin moved (PyTorch v2.15.0 is still rc7). DeepSeek-V4.1-Flash has weights and a report (cross-layer KV sharing, FP4 KV cache); Muse Spark Open, Reflection Beam and Mistral Large 4 have no report or open weights yet, so they were skipped. Foundations had no iterative solvers (CG, Krylov, preconditioning) | `15c05d9` a cross-layer sharing and FP4 section on `kv-cache` plus its `UPCOMING_MODELS` entry; `ab96a0f` the `iterative-solvers` page (§5 row, registry, queue 95) |
 | 2026-10-15 | Pins (`git ls-remote --tags`); the Kimi K2, DeepSeek-V3.2-Exp and MiMo-V2-Flash reports; `torch/optim/_muon.py`; the foundations area against `torch.linalg` | No pin moved (PyTorch v2.15.0 is still rc only). Muon and QK-Clip had no coverage; foundations stopped at eigen/SVD with no LU, QR, Cholesky, least squares or matrix norms | `063d6ab` three `UPCOMING_MODELS` entries; `045a59f` a Muon/QK-Clip section on `optimizers`; `736023a` the `matrix-decompositions` page (§5 row, registry, queue 94) |
 
-Notes from the 2026-12-03 audit:
-
-- Xing4.1-Preview's architecture comes from its `config.json` on Hugging Face (45 layers, the
-  first 3 dense; hidden size 4096; YaRN factor 32 on a 32,768-token base). The active count is
-  computed from that config, not taken from the card; the pretraining scale is from the
-  report's abstract. The card's reasons for choosing DSA over linear-attention hybrids are
-  not repeated, because the report itself could not be read.
-- `contrastive-learning` links PyTorch v2.15.0 ranges (`normalize`, `cosine_similarity`,
-  `cross_entropy`, `triplet_margin_loss`, `cosine_embedding_loss`, `CrossEntropyLoss`,
-  `TripletMarginLoss`); the ranges live in its template. Its worked values come from stdlib
-  helpers, and the InfoNCE gradient is checked against finite differences.
-- Candidates: supervised contrastive loss and DINO-style self-distillation (on this page or a
-  new one); masked image modelling next to `autoencoders`.
-- Gaps: arxiv.org is unreachable, so paper titles and authors came from the Hugging Face
-  papers API, and venues are given from memory. The page's PyTorch snippet was not run (the
-  wheel download is blocked). There is still no tool to change the trigger's schedule, so it
-  fires every 5 hours and each run under 7 days after the last audit should stop at step 0.
-
-Notes from the 2026-10-15 to 2026-11-26 audits (condensed; `git log -p` on this file has
+Notes from the 2026-10-15 to 2026-12-10 audits (condensed; `git log -p` on this file has
 the full notes):
 
-- Reports were read from Hugging Face or GitHub, pinned to commits where possible
-  (DeepSeek-V4.1-Flash HF `314113f8`, Mistral Large 4 `af26e786`, GigaChat 4 `81b0dd84`);
-  arxiv.org and WebFetch were unreachable. Ranges each audit linked live in its templates.
-- Many classic references on the audit pages (numerical analysis, Krylov methods, speculative
-  decoding, model comparison tests, Widrow–Hoff) are cited from memory without links. No
-  PyTorch snippet ran (the wheel download is blocked).
+- Reports were read from Hugging Face or GitHub, pinned to commits where possible; arxiv.org
+  and WebFetch were unreachable. Several classic references on audit pages are cited from
+  memory without links. No PyTorch snippet ran (the wheel download is blocked).
 - Candidates: NVFP4/MXFP4, ternary weights and Hadamard rotation on `quantization`;
   prefill–decode disaggregation and context parallelism on `model-serving`; GDN replay for MTP
   drafting and DSpark on `speculative-decoding`; Gated DSA, IndexPool and LatentMoE once
-  reports exist; new PyTorch v2.15.0 APIs (FSDP2 `param_dtype_override_fn`, DDP
-  `lazy_bucket_allocation`, profiler `graph_lanes`).
+  reports exist; supervised contrastive loss, DINO-style self-distillation and masked image
+  modelling.
+- scikit-learn 1.10 (2026-12-10): `LogisticRegression` takes `alpha` (= 1/C), `solver="auto"`
+  with `newton-cd`/`newton-cd-gram`, and deprecates liblinear, `dual` and
+  `intercept_scaling`; trees split natively on categorical features; `IterativeImputer` is
+  stable; `stable_cumsum` is gone. Not yet described: k-means++ probability accumulation,
+  `n_bins="cube_root"` in `calibration_curve`, the new logistic solvers' internals.
+  Missing-data's cross-checks still name scikit-learn 1.9.1, the version they ran under.
+- Nanbeige4.3-3B (report only as a PDF on Hugging Face) and Qwen4-35B-A3B (cites an
+  unpublished report) were not added: the `UPCOMING_MODELS` test requires an arXiv link.
 
-Notes from the 2026-12-10 audit:
+Notes from the 2026-12-17 audit:
 
-- The scikit-learn 1.10 diff changed claims as well as ranges. `LogisticRegression` now takes
-  `alpha` (= 1/C; `C` deprecated until 1.14), `solver="auto"` with new `newton-cd` and
-  `newton-cd-gram`, and deprecates liblinear, `dual` and `intercept_scaling` (removed in
-  1.12); `penalty` is gone. Trees and forests split natively on categorical features
-  (`categorical_features`). `IterativeImputer` is stable. `CalibratedClassifierCV` prefers
-  `predict_proba` and fits Platt on its logits. `stable_cumsum` is removed (the ROC counts use
-  exact integer sums). The pages say so; worked examples written with C stay as math.
-- Remaps done by hand: `_utils.pyx` 64-65 to `_utils.pxd` 138-139; `extmath.py` 1289-1334
-  to `metrics/_ranking.py` 1057-1082; `_kmeans_plusplus` 198-444 (now includes
-  `_kmeans_plusplus_trials`); `Lasso` 1359-1685; `_solve_cholesky` 247-268.
-- Not yet described: k-means++ probability accumulation, `n_bins="cube_root"` in
-  `calibration_curve`, and the new logistic solvers' internals on `iterative-solvers`.
-- Gaps: arxiv.org is still blocked (WebFetch too), so FLUNG 8B's paper was read through the
-  Hugging Face papers API. Nanbeige4.3-3B (Looped Transformer, on-policy distillation) has a
-  report only as a PDF on Hugging Face, and the `UPCOMING_MODELS` test requires an arXiv link,
-  so it was not added. Qwen4-35B-A3B (open weights, Gated DeltaNet plus sparse attention) cites
-  a Qwen3.8-Next tech report with no public link. Missing-data's cross-checks still name
-  scikit-learn 1.9.1, the version they ran under.
+- The remap mapped each range through difflib's equal blocks; all 282 moved-only ranges were
+  checked to have identical content at the new lines. Remaps done by hand: the `SDPBackend`
+  docstring left `torch/nn/attention/__init__.py` for `torch/csrc/Module.cpp` 3471-3496;
+  `nn.ModuleList` now ends at `container.py` 506; `ProfilerAction` widened to 1020-1036 for
+  the new `PENDING_FINALIZE`.
+- v2.16.0 changes now on the pages: `GradScaler`'s `device` defaults to `None` (the current
+  accelerator, else `"cuda"`); FSDP1's `NO_SHARD` is deprecated in favour of DDP.
+- v2.16.0 changes in linked code not yet described: `backward`/`autograd.grad` take
+  `disallow_implicit_grad_accumulation` and any `Mapping` for `inputs`; `torch.load` no
+  longer hands TorchScript archives to `torch.jit.load` and `weights_only=True` needs the zip
+  format; `Optimizer.load_state_dict` warns about dtype casting
+  (`torch.optim.preserve_state_dtype_on_load`); `clip_grad` norms take a `dtype`; SDPA's
+  docstring names fused kernels on CUDA, XPU, CPU and MPS; `fully_shard` allows uneven
+  sharding on any dim; `export_chrome_trace` writes `.zst`; the CPU `cascade_sum` is now
+  templated on a load map.
+- Gaps: no tool to change the trigger's schedule was available, so it still fires every 5
+  hours. WebSearch/WebFetch were not used; models were found through the Hugging Face API.
+  No foundations page was added this week; eigen/SVD, decompositions, norms and conditioning
+  already have pages.
 
 ## Queue
 
