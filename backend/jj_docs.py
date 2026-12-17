@@ -2,10 +2,10 @@ import re
 
 UPSTREAM = {
     "repo": "https://github.com/jj-vcs/jj",
-    "commit": "8a4c280dc739174c4fbb35dd6a9fd90918cecc48",
+    "commit": "fcc66730f63476d316c3251766cd1c1730e33e53",
     "commit_date": "2026-12-16",
     "version": "0.48.0",
-    "analyzed_on": "2026-12-16",
+    "analyzed_on": "2026-12-17",
 }
 
 TOPICS = [
@@ -829,7 +829,7 @@ COMMANDS = [
         "category": 'Workspaces',
         "tier": 'A',
         "summary": 'Update a workspace that has become stale',
-        "source": ('cli/src/commands/workspace/update_stale.rs', 29),
+        "source": ('cli/src/commands/workspace/update_stale.rs', 30),
     },
     {
         "command": 'sign',
