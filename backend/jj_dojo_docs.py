@@ -2,10 +2,10 @@ import re
 
 UPSTREAM = {
     "repo": "https://github.com/jj-vcs/jj-dojo",
-    "commit": "36dd0988d917476c7ec9d3ff531f1ceeff23adbb",
-    "commit_date": "2026-12-09",
+    "commit": "513c8d63544508783bdeb0c9e6db5c6723dfff92",
+    "commit_date": "2026-12-16",
     "version": "0.0.1",
-    "analyzed_on": "2026-12-10",
+    "analyzed_on": "2026-12-17",
 }
 
 PAGES = [
