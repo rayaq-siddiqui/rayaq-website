@@ -3,13 +3,13 @@
 Running log for the rml build loop and the daily Routine. Read this first, update it last.
 The contract is `specs/rml.md` (spec v2); this file records where the build actually stands.
 
-**Last updated:** 2026-12-16 (daily run). rml build complete; maintaining daily. rml's origin/main unchanged at `a9b6f38` (2026-12-14); no page changed, `analyzed_on` moved. The next run follows upstream: when rml's origin/main moves, re-check every affected page and move the pin.
+**Last updated:** 2026-12-17 (daily run). rml build complete; maintaining daily. rml's origin/main unchanged at `a9b6f38` (2026-12-14); no page changed, `analyzed_on` moved. The next run follows upstream: when rml's origin/main moves, re-check every affected page and move the pin.
 
 ## Upstream pin
 
 `rayaq-siddiqui/rml@a9b6f38af659d9e78e792ec15da19ae7f22420c3` (committed 2026-12-14,
 "perf: lay out shifted-conv filters tap-major once at compile time"), rml 0.1.0, Apache-2.0,
-analyzed 2026-12-16. Moved on 2026-12-14 from `b5c2fb9` (5 commits: `ConcatBlocks` for f32
+analyzed 2026-12-17. Moved on 2026-12-14 from `b5c2fb9` (5 commits: `ConcatBlocks` for f32
 concat, batched `MatMul` split by batch when there are ≥ 4 products per thread,
 `kMinStreamTaskMacs` = 2^16 for `GemvRows`/`SmallM`, `PackedWeights` shared across matmul nodes in
 `CompileOp`/`Executor::Create`, and `TapMajorFilters` for constant shifted-conv filters;
@@ -315,6 +315,11 @@ session-only `/loop` jobs that built pages earlier are retired.
   math domain error); outside /rml, not touched. Open gaps unchanged (no upstream change).
 - 2026-12-16 — daily run. rml's origin/main unchanged at `a9b6f38` (2026-12-14); no page
   changed, `analyzed_on` moved to today (`5a8a9ed`). rml and app tests pass (60); `/rml` and all 25
+  ready pages return 200 and pass the 390px check. The same ten `ml_models_docs_tests` still fail
+  locally (`/ml-models/numerical-stability` returns 500); outside /rml, not touched. Open gaps
+  unchanged (no upstream change).
+- 2026-12-17 — daily run. rml's origin/main unchanged at `a9b6f38` (2026-12-14); no page
+  changed, `analyzed_on` moved to today (`92b1b54`). rml and app tests pass (60); `/rml` and all 25
   ready pages return 200 and pass the 390px check. The same ten `ml_models_docs_tests` still fail
   locally (`/ml-models/numerical-stability` returns 500); outside /rml, not touched. Open gaps
   unchanged (no upstream change).
