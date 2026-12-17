@@ -3,13 +3,13 @@
 Running log for the weekly jj-dojo maintenance Routine. Read this first, update it last.
 The contract is `specs/jj-dojo.md` (spec v1); this file records where the build actually stands.
 
-**Last updated:** 2026-12-10 (fifteenth run, weekly maintenance). **The build is complete:** all nine §5 pages are
+**Last updated:** 2026-12-17 (sixteenth run, weekly maintenance). **The build is complete:** all nine §5 pages are
 ready and every §10 criterion is met. From here the Routine runs weekly in maintenance mode only.
 
 ## Upstream pin
 
-`jj-vcs/jj-dojo@36dd0988d917476c7ec9d3ff531f1ceeff23adbb` (committed 2026-12-09, after `935b5a9`), analyzed
-2026-12-10. `package.json` version still 0.0.1. Held in `jj_dojo_docs.UPSTREAM`.
+`jj-vcs/jj-dojo@513c8d63544508783bdeb0c9e6db5c6723dfff92` (committed 2026-12-16, after `36dd098`), analyzed
+2026-12-17. `package.json` version still 0.0.1. Held in `jj_dojo_docs.UPSTREAM`.
 
 ## §10 acceptance criteria
 
@@ -20,24 +20,27 @@ ready and every §10 criterion is met. From here the Routine runs weekly in main
 - [x] `graph-layout` meets all eight §8 items with at least two SVG diagrams (two deviations below).
 - [x] Planned components are visibly marked as planned everywhere they appear.
 - [x] Every source link is pinned to `UPSTREAM.commit` (tested).
-- [x] §7.5 tests exist and pass (148 tests in the suite, all sections).
+- [x] §7.5 tests exist and pass (1098 tests in the suite, all sections).
 - [x] Homepage card links to `/jj-dojo`.
 - [x] Mobile at 390px: no horizontal page scroll on `/jj-dojo` and every ready page (checked in
       headless Chromium this run).
 - [x] The Routine has run in maintenance mode (second to fourth runs: no upstream change;
-      fifth and eighth to fifteenth runs: pin bumped; sixth and seventh runs: no upstream change). It now runs weekly.
+      fifth and eighth to sixteenth runs: pin bumped; sixth and seventh runs: no upstream change). It now runs weekly.
 
-## Fifteenth run (2026-12-10): maintenance
+## Sixteenth run (2026-12-17): maintenance
 
 | Commit | What |
 |---|---|
-| `aa690b4` | Pin bump `935b5a9` → `36dd098`. Activation builds a `LocalFileSystemWatcher` and passes it to `ApiImpl`, which owns a new `ApiStateManager` (refetches through a new `WorkspaceStateManager`, overlays the `OptimisticStateEstimator`, fires `onStateChanged`). `SequentialExecutor` is now versioned and commit-gated (11 tests). Per-platform vsix targets bundle `watcher.node`. `roadmap` (new `#state-managers` section, diagram, API table, gaps), index (table, diagram, map), `utils` (`SequentialExecutor`), `graph-protocol` (`getSelectedCommit`), `activation`, `build-and-test`; line remaps |
+| `8e3e066` | Pin bump `36dd098` → `513c8d6`: opt-in `Chip.truncateToFit` and the chips' CSS `background` shorthand. `graph-protocol` (new Chip row, types.ts anchors +6, stale "lines X–Y" labels fixed), `graph-layout` (anchors +6), `graph-webview` (title/group/chip remaps, no-title rows, how a `truncateToFit` chip shrinks) |
 | `record progress` | This log |
 
-Moved from planned to implemented: the file-system watcher (wired), `ApiStateManager` and
-`WorkspaceStateManager`, the estimator (the plan's PendingSnapshotsManager, now constructed), and
-the working-copy-parent provider's refresh. `PROTOCOL_TYPES` unchanged (`api/` untouched). Suite
-green (1098 tests); smoke test passes.
+Nothing moved from planned to implemented. `PROTOCOL_TYPES` unchanged (no new type). Nothing in
+the extension sets `truncateToFit` yet; the page says so. Suite green (1098 tests); smoke test passes.
+
+## Fifteenth run (2026-12-10): maintenance
+
+`aa690b4` (`935b5a9` → `36dd098`): file-system watcher wired, `ApiStateManager`/`WorkspaceStateManager`
+and the estimator (moved to implemented), versioned commit-gated `SequentialExecutor`, per-platform vsix.
 
 ## Thirteenth and fourteenth runs (2026-11-26, 12-03)
 
