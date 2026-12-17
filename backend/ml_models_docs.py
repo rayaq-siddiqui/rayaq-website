@@ -13,6 +13,16 @@ import re
 import statistics
 import struct
 
+
+# Python 3.12 made the built-in sum() compensate float rounding. The worked examples show
+# plain left-to-right rounding (and the numbers on every page were computed that way), so this
+# module keeps the 3.11 behaviour on every Python version.
+def sum(iterable, start=0):
+    total = start
+    for value in iterable:
+        total = total + value
+    return total
+
 PINS = {
     "pytorch": {
         "name": "PyTorch",

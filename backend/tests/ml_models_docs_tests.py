@@ -6306,3 +6306,8 @@ def test_triplet_and_moco_numbers():
     assert steps == sorted(steps)
     assert abs(ml_models_docs.momentum_half_life(0.5) - 1.0) < 1e-12
     assert abs(result["queue_bound"] - math.log(65537)) < 1e-12
+
+
+def test_helpers_sum_left_to_right_on_every_python_version():
+    assert ml_models_docs.sum([1e16, 1.0, -1e16]) == 0.0
+    assert ml_models_docs.sum([[1], [2]], []) == [1, 2]
