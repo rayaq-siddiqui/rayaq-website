@@ -2,10 +2,10 @@ import re
 
 UPSTREAM = {
     "repo": "https://github.com/jj-vcs/jj",
-    "commit": "fcc66730f63476d316c3251766cd1c1730e33e53",
-    "commit_date": "2026-12-16",
+    "commit": "c92199d3ce1da1fb07dfb80995bcbc35a3a4f43d",
+    "commit_date": "2026-12-18",
     "version": "0.48.0",
-    "analyzed_on": "2026-12-17",
+    "analyzed_on": "2026-12-18",
 }
 
 TOPICS = [
@@ -514,7 +514,7 @@ COMMANDS = [
         "category": 'Inspecting history',
         "tier": 'B',
         "summary": 'Show differences between the diffs of two revsets',
-        "source": ('cli/src/commands/interdiff.rs', 81),
+        "source": ('cli/src/commands/interdiff.rs', 99),
     },
     {
         "command": 'status',
