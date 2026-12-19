@@ -2,10 +2,10 @@ import re
 
 UPSTREAM = {
     "repo": "https://github.com/jj-vcs/jj",
-    "commit": "c92199d3ce1da1fb07dfb80995bcbc35a3a4f43d",
-    "commit_date": "2026-12-18",
+    "commit": "f3a14215c30d39effeb9139a879460e00b8cb031",
+    "commit_date": "2026-12-19",
     "version": "0.48.0",
-    "analyzed_on": "2026-12-18",
+    "analyzed_on": "2026-12-19",
 }
 
 TOPICS = [
@@ -458,7 +458,7 @@ COMMANDS = [
         "category": 'Content and conflicts',
         "tier": 'A',
         "summary": 'Stop tracking specified paths in the working copy',
-        "source": ('cli/src/commands/file/untrack.rs', 33),
+        "source": ('cli/src/commands/file/untrack.rs', 32),
     },
     {
         "command": 'sparse edit',
