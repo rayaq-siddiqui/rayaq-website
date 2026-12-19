@@ -755,9 +755,9 @@ def test_heap_helpers_match_the_page():
     layout = leetcode_docs.heap_layout([1, 3, 2, 7, 5, 9])
     assert layout["levels"] == 3 and layout["edges"][-1] == [2, 5]
     assert [n["depth"] for n in layout["nodes"]] == [0, 1, 1, 2, 2, 2]
-    smash = leetcode_docs.last_stone_trace([2, 7, 4, 1, 8, 1])
+    smash = leetcode_docs.last_stone_trace([5, 9, 3, 6, 2])
     assert smash["last"] == 1 and len(smash["rounds"]) == 4
-    assert smash["rounds"][0] == {"first": 8, "second": 7, "rest": 1, "left": [4, 2, 1, 1, 1]}
+    assert smash["rounds"][0] == {"first": 9, "second": 6, "rest": 3, "left": [5, 3, 3, 2]}
     assert leetcode_docs.last_stone_trace([3, 3])["last"] == 0
     body = re.sub(r"\s+", " ", app_module.app.test_client().get("/leetcode/heaps").get_data(as_text=True))
     assert "After 4 rounds the last stone weighs 1." in body
@@ -1677,7 +1677,7 @@ def test_number_math_helpers_match_the_page():
     pw = leetcode_docs.binary_power_trace(3, 13)
     assert [(r["position"], r["bit"], r["power"], r["result"]) for r in pw["rows"]] == [(0, 1, 3, 3), (1, 0, 9, 3), (2, 1, 81, 243), (3, 1, 6561, 1594323)]
     assert (pw["value"], pw["multiplications"]) == (3 ** 13, 6)
-    assert leetcode_docs.binary_power_trace(2.0, -2)["value"] == 0.25
+    assert leetcode_docs.binary_power_trace(4.0, -3)["value"] == 0.015625
     for base in [-3, 2, 5]:
         for exponent in range(40):
             assert leetcode_docs.binary_power_trace(base, exponent)["value"] == base ** exponent
@@ -1689,8 +1689,8 @@ def test_number_math_helpers_match_the_page():
         for b in ["0", "1", "45", "999", "123456789"]:
             assert leetcode_docs.multiply_strings_trace(a, b)["product"] == str(int(a) * int(b))
 
-    col = leetcode_docs.column_title_trace(701)
-    assert col["title"] == "ZY" and [(r["shifted"], r["next"], r["remainder"], r["letter"]) for r in col["rows"]] == [(700, 26, 24, "Y"), (25, 0, 25, "Z")]
+    col = leetcode_docs.column_title_trace(1000)
+    assert col["title"] == "ALL" and [(r["shifted"], r["next"], r["remainder"], r["letter"]) for r in col["rows"]] == [(999, 38, 11, "L"), (37, 1, 11, "L"), (0, 0, 0, "A")]
 
     def column_number(title):
         n = 0
@@ -1702,24 +1702,24 @@ def test_number_math_helpers_match_the_page():
         assert column_number(leetcode_docs.column_title_trace(n)["title"]) == n
     assert leetcode_docs.column_title_trace(26)["title"] == "Z"
 
-    eu = leetcode_docs.euclid_trace(6, 4)
-    assert eu["gcd"] == 2 and [(r["a"], r["b"], r["remainder"]) for r in eu["rows"]] == [(6, 4, 2), (4, 2, 0)]
+    eu = leetcode_docs.euclid_trace(9, 6)
+    assert eu["gcd"] == 3 and [(r["a"], r["b"], r["remainder"]) for r in eu["rows"]] == [(9, 6, 3), (6, 3, 0)]
     for a in range(1, 60):
         for b in range(1, 60):
             assert leetcode_docs.euclid_trace(a, b)["gcd"] == math.gcd(a, b)
-    assert leetcode_docs.gcd_of_strings_of("ABABAB", "ABAB") == "AB"
+    assert leetcode_docs.gcd_of_strings_of("XYZXYZXYZ", "XYZXYZ") == "XYZ"
     assert leetcode_docs.gcd_of_strings_of("ABC", "AB") == ""
 
-    atoi = leetcode_docs.atoi_trace("   -042x7")
-    assert [r["state"] for r in atoi["rows"]] == ["space"] * 3 + ["sign", "digit", "digit", "digit", "stop"]
-    assert atoi["value"] == -42
-    clamp = leetcode_docs.atoi_trace("91283472332")
+    atoi = leetcode_docs.atoi_trace("  -0315k9")
+    assert [r["state"] for r in atoi["rows"]] == ["space"] * 2 + ["sign"] + ["digit"] * 4 + ["stop"]
+    assert atoi["value"] == -315
+    clamp = leetcode_docs.atoi_trace("58302917746")
     assert clamp["rows"][-1]["state"] == "clamp" and clamp["value"] == 2 ** 31 - 1
-    for text, expected in [("", 0), ("+", 0), ("+-1", 0), ("  12 3", 12), ("-91283472332", -2 ** 31), ("words 9", 0), ("2147483647", 2 ** 31 - 1), ("-2147483648", -2 ** 31)]:
+    for text, expected in [("", 0), ("+", 0), ("+-1", 0), ("  12 3", 12), ("-58302917746", -2 ** 31), ("words 9", 0), ("2147483647", 2 ** 31 - 1), ("-2147483648", -2 ** 31)]:
         assert leetcode_docs.atoi_trace(text)["value"] == expected
 
-    assert leetcode_docs.roman_trace("MCMXCIV")["value"] == 1994
-    assert [r["signed"] for r in leetcode_docs.roman_trace("MCMXCIV")["rows"]] == [1000, -100, 1000, -10, 100, -1, 5]
+    assert leetcode_docs.roman_trace("MMXLIX")["value"] == 2049
+    assert [r["signed"] for r in leetcode_docs.roman_trace("MMXLIX")["rows"]] == [1000, 1000, -10, 50, -1, 10]
 
     def to_roman(n):
         out = ""
@@ -1743,14 +1743,15 @@ def test_number_math_helpers_match_the_page():
     assert "<td class=\"num\">3</td><td class=\"num\">1</td><td class=\"num\">6561</td><td class=\"num\">1594323</td>" in body
     assert "6 multiplications give 3<sup>13</sup> = 1594323" in body
     assert "<td class=\"num\">0 5 5 3 5</td>" in body and "<strong>5535</strong>" in body
-    assert "<td>ZY</td>" in body and "<td class=\"num\">1994</td>" in body
-    assert "<code>\"AB\"</code>" in body and "1 3 0 and 1 0 0" in body
-    assert "<td class=\"num\">-42</td>" in body and "<td class=\"num\">2147483647</td>" in body
+    assert "4<sup>&minus;3</sup> runs the same loop on 0.25 and returns 0.015625" in body
+    assert "<td>ALL</td>" in body and "<td class=\"num\">2049</td>" in body
+    assert "<code>\"XYZ\"</code>" in body and "1 3 0 and 1 0 0" in body
+    assert "<td class=\"num\">-315</td>" in body and "<td class=\"num\">2147483647</td>" in body
 
 
 def test_bit_manipulation_helpers_match_the_page():
-    single = leetcode_docs.xor_fold_trace([4, 1, 2, 1, 2])
-    assert [r["acc"] for r in single["rows"]] == [4, 5, 7, 6, 4] and single["value"] == 4
+    single = leetcode_docs.xor_fold_trace([6, 3, 9, 3, 9])
+    assert [r["acc"] for r in single["rows"]] == [6, 5, 12, 15, 6] and single["value"] == 6
 
     pop = leetcode_docs.popcount_trace(44)
     assert [(r["n"], r["lowest"], r["next"]) for r in pop["rows"]] == [(44, 4, 40), (40, 8, 32), (32, 32, 0)]
@@ -1794,20 +1795,21 @@ def test_bit_manipulation_helpers_match_the_page():
     for a in range(0, 40):
         for b in range(0, 40):
             assert leetcode_docs.add_binary_of(bin(a)[2:], bin(b)[2:]) == bin(a + b)[2:]
-    assert leetcode_docs.missing_number_xor([3, 0, 1]) == 2
+    assert leetcode_docs.missing_number_xor([4, 0, 2, 1]) == 3
     for n in range(1, 30):
         for gone in range(n + 1):
             assert leetcode_docs.missing_number_xor([v for v in range(n + 1) if v != gone][::-1]) == gone
     assert leetcode_docs.binary_of(44, 6) == "101100" and leetcode_docs.binary_of(-1, 4) == "1111"
 
     body = re.sub(r"\s+", " ", app_module.app.test_client().get("/leetcode/bit-manipulation").get_data(as_text=True))
-    assert "the accumulator ends at <strong>4</strong>" in body
+    assert "the accumulator ends at <strong>6</strong>" in body
+    assert "The 3s and 9s cancel" in body
     assert "<td class=\"num\">44</td><td class=\"num\">101100</td><td class=\"num\">4</td><td class=\"num\">40</td>" in body
     assert "<td class=\"num\">7</td><td class=\"num\">0111</td><td class=\"num\">3</td><td class=\"num\">1</td><td class=\"num\">3</td>" in body
     assert "<td class=\"num\">3</td><td class=\"num\">4</td><td class=\"num\">4</td><td class=\"num\">0</td><td class=\"num\">8</td>" in body
     assert "reads back as <strong>1</strong>" in body
     assert "= <strong>8</strong>" in body and "<strong>6</strong>, so the array is 4, 5, 6" in body
-    assert "gives 2, and Add Binary on \"1011\" and \"111\" gives \"10010\"" in body
+    assert "Missing Number on [4, 0, 2, 1] gives 3, and Add Binary on \"1011\" and \"111\" gives \"10010\"" in body
 
 
 def test_interview_approach_helpers_match_the_page():
