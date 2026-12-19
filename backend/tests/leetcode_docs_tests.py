@@ -431,17 +431,18 @@ def test_two_pointer_helpers_match_the_page():
     assert [s["action"] for s in pair["steps"]] == ["move right", "move left", "found"]
     assert pair["pair"] == (1, 5)
     assert leetcode_docs.converging_pair_trace([1, 2], 10)["pair"] is None
-    box = leetcode_docs.container_trace([1, 8, 6, 2, 5, 4, 8, 3, 7])
-    assert box["best"] == 49 and [s["area"] for s in box["steps"]] == [8, 49, 18, 40, 24, 6, 10, 4]
+    box = leetcode_docs.container_trace([3, 7, 2, 6, 4, 8, 1, 5, 6])
+    assert box["best"] == 42 and [s["area"] for s in box["steps"]] == [24, 42, 30, 5, 28, 6, 12, 4]
     assert leetcode_docs.container_trace([5])["best"] == 0
-    three = leetcode_docs.three_sum_triples([-1, 0, 1, 2, -1, -4, -1])
-    assert three["sorted"] == [-4, -1, -1, -1, 0, 1, 2]
-    assert three["triples"] == [(-1, -1, 2), (-1, 0, 1)]
+    three = leetcode_docs.three_sum_triples([2, -3, 1, -1, 0, -3, 1])
+    assert three["sorted"] == [-3, -3, -1, 0, 1, 1, 2]
+    assert three["triples"] == [(-3, 1, 2), (-1, 0, 1)]
     assert leetcode_docs.three_sum_triples([0, 0, 0, 0])["triples"] == [(0, 0, 0)]
     body = re.sub(r"\s+", " ", app_module.app.test_client().get("/leetcode/two-pointers").get_data(as_text=True))
     assert "3 comparisons instead of 21 pairs" in body
-    assert "The answer is 49." in body
-    assert "<code>[-1, -1, 2]</code>, <code>[-1, 0, 1]</code>" in body
+    assert "The answer is 42." in body
+    assert "left wall (height 3) is the shorter" in body
+    assert "<code>[-3, 1, 2]</code>, <code>[-1, 0, 1]</code>" in body
 
 
 def test_fixed_window_helpers_match_the_page():
