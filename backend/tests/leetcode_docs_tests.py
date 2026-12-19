@@ -1498,7 +1498,7 @@ def test_kadane_helpers_match_the_page():
     circular = leetcode_docs.circular_max_subarray(row)
     assert (circular["total"], circular["straight"], circular["lowest"], circular["wrapped"], circular["answer"]) == (4, 6, -6, 10, 10)
     assert leetcode_docs.min_subarray_sum(row) == -6 and leetcode_docs.kadane_trace([-x for x in row])["span"] == (5, 5)
-    assert leetcode_docs.circular_max_subarray([-3, -2, -5])["answer"] == -2
+    assert leetcode_docs.circular_max_subarray([-4, -7, -1, -6])["answer"] == -1
     assert leetcode_docs.circular_max_subarray([5, -3, 5])["answer"] == 10
     for sample in ([1], [-1], [-2, -1], [1, 2, 3], [5, -2, 5], [4, -1, -1, 4], [-3, 2, -3, 2], [2, -5, 3, 1, -2, 2]):
         assert leetcode_docs.kadane_trace(sample)["best"] == brute_best(sample)
