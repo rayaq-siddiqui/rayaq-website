@@ -692,26 +692,28 @@ def test_bst_helpers_match_the_page():
 
 
 def test_tree_construction_helpers_match_the_page():
-    built = leetcode_docs.build_from_traversals([3, 9, 20, 15, 7], [9, 3, 15, 20, 7])
-    assert built["tree"] == [3, [9, None, None], [20, [15, None, None], [7, None, None]]]
-    assert built["steps"][0] == {"root": 3, "left": [9], "right": [15, 20, 7]}
-    assert [s["root"] for s in built["steps"]] == [3, 9, 20, 15, 7]
+    built = leetcode_docs.build_from_traversals([5, 1, 7, 3, 9, 8], [7, 1, 5, 9, 3, 8])
+    assert built["tree"] == [5, [1, [7, None, None], None], [3, [9, None, None], [8, None, None]]]
+    assert built["steps"][0] == {"root": 5, "left": [7, 1], "right": [9, 3, 8]}
+    assert [s["root"] for s in built["steps"]] == [5, 1, 7, 3, 9, 8]
     orders = leetcode_docs.tree_orders(built["tree"])
-    assert orders["preorder"] == [3, 9, 20, 15, 7] and orders["inorder"] == [9, 3, 15, 20, 7]
+    assert orders["preorder"] == [5, 1, 7, 3, 9, 8] and orders["inorder"] == [7, 1, 5, 9, 3, 8]
     tokens = leetcode_docs.tree_serialize(built["tree"])
-    assert tokens == ["3", "9", "#", "#", "20", "15", "#", "#", "7", "#", "#"]
+    assert tokens == ["5", "1", "7", "#", "#", "#", "3", "9", "#", "#", "8", "#", "#"]
     assert leetcode_docs.tree_deserialize(tokens) == built["tree"]
     assert leetcode_docs.tree_serialize(None) == ["#"] and leetcode_docs.tree_deserialize(["#"]) is None
     negative = [-1, [-2, None, None], None]
     assert leetcode_docs.tree_deserialize(leetcode_docs.tree_serialize(negative)) == negative
-    balanced = leetcode_docs.sorted_array_to_tree([-10, -3, 0, 5, 9])
-    assert balanced == [0, [-3, [-10, None, None], None], [9, [5, None, None], None]]
-    assert leetcode_docs.tree_orders(balanced)["inorder"] == [-10, -3, 0, 5, 9]
+    balanced = leetcode_docs.sorted_array_to_tree([-6, -2, 1, 4, 8])
+    assert balanced == [1, [-2, [-6, None, None], None], [8, [4, None, None], None]]
+    assert leetcode_docs.tree_orders(balanced)["inorder"] == [-6, -2, 1, 4, 8]
     assert leetcode_docs.tree_height_trace(balanced)["depth"] == 3
     assert leetcode_docs.sorted_array_to_tree([]) is None
     body = re.sub(r"\s+", " ", app_module.app.test_client().get("/leetcode/tree-construction").get_data(as_text=True))
-    assert "The serialized string has 11 tokens for 5 nodes" in body
-    assert "middle element 0 becomes the root" in body
+    assert "The serialized string has 13 tokens for 6 nodes" in body
+    assert "middle element 1 becomes the root" in body
+    assert "next 2 preorder values (1, 7) build the left subtree" in body
+    assert "starts with the preorder value after them, 3" in body
 
 
 def test_trie_helpers_match_the_page():
@@ -1079,7 +1081,7 @@ def test_minimum_spanning_tree_helpers_match_the_page():
     assert leetcode_docs.kruskal_trace(3, [(0, 1, 1)])["connected"] is False
     assert leetcode_docs.prim_trace(3, [(0, 1, 1)])["connected"] is False
     assert leetcode_docs.kruskal_trace(1, [])["connected"] is True
-    assert leetcode_docs.connect_points_cost_of([[0, 0], [2, 2], [3, 10], [5, 2], [7, 0]]) == 20
+    assert leetcode_docs.connect_points_cost_of([[1, 1], [4, 0], [2, 6], [6, 4], [9, 9]]) == 24
     assert leetcode_docs.connect_points_cost_of([[1, 1]]) == 0
     assert leetcode_docs.critical_edges_of(6, edges) == ([1, 2, 3, 5], [7, 8])
     body = re.sub(r"\s+", " ", app_module.app.test_client().get("/leetcode/minimum-spanning-trees").get_data(as_text=True))
@@ -1180,12 +1182,12 @@ def test_knapsack_dp_helpers_match_the_page():
     assert leetcode_docs.coin_change_trace([5], 0)["answer"] == 0
     assert leetcode_docs.greedy_coin_count([1, 4, 5], 13) == [5, 5, 1, 1, 1]
     assert leetcode_docs.greedy_coin_count([4], 6) is None
-    ways = leetcode_docs.coin_ways_of([1, 2, 5], 7)
-    assert ways["combinations"] == [1, 1, 2, 2, 3, 4, 5, 6] and ways["orders"][7] == 26
+    ways = leetcode_docs.coin_ways_of([2, 3, 5], 10)
+    assert ways["combinations"] == [1, 0, 1, 1, 1, 2, 2, 2, 3, 3, 4] and ways["orders"][10] == 14
     assert leetcode_docs.coin_ways_of([1, 2, 5], 11)["combinations"][11] == 11
     assert leetcode_docs.coin_ways_of([3], 2)["combinations"][2] == 0
-    word_break = leetcode_docs.word_break_table("applepen", ["apple", "pen"])
-    assert word_break["reach"] == [True, False, False, False, False, True, False, False, True]
+    word_break = leetcode_docs.word_break_table("seashell", ["sea", "shell", "she", "sell"])
+    assert word_break["reach"] == [True, False, False, True, False, False, True, False, True]
     assert leetcode_docs.word_break_table("catsandog", ["cats", "dog", "sand", "and", "cat"])["answer"] is False
     target = leetcode_docs.target_sum_of([1, 1, 2, 3, 1], 2)
     assert target == {"subset_target": 5, "table": [1, 3, 4, 5, 6, 5], "answer": 5}
@@ -1194,10 +1196,10 @@ def test_knapsack_dp_helpers_match_the_page():
     assert leetcode_docs.target_sum_of([0, 0, 1], 1)["answer"] == 4
     body = re.sub(r"\s+", " ", app_module.app.test_client().get("/leetcode/knapsack-dp").get_data(as_text=True))
     assert "<code>0, 1, 2, 3, 1, 1, 2, 3, 2, 2, 2, 3, 3, 3</code>, so 13 needs 3 coins" in body
-    assert "counts 6 combinations" in body and "26 ordered sequences" in body
+    assert "counts 4 combinations" in body and "14 ordered sequences" in body
     assert "largest-first uses 5 coins (5 + 5 + 1 + 1 + 1)" in body
     assert "so there are 5 sign assignments" in body
-    assert "so the string splits as apple + pen" in body
+    assert "reachable prefix lengths are 0, 3, 6, 8, so the string splits as sea + shell" in body
 
 
 def test_palindrome_dp_helpers_match_the_page():
