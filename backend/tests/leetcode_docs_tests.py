@@ -356,24 +356,25 @@ def test_hash_helpers_match_the_page():
 def test_counting_helpers_match_the_page():
     anagram = leetcode_docs.letter_count_rows("listen", "silent")
     assert anagram["anagram"] and len(anagram["rows"]) == 6
-    rows = leetcode_docs.letter_count_rows("rat", "car")
+    rows = leetcode_docs.letter_count_rows("tone", "tune")
     assert not rows["anagram"]
-    assert [r["letter"] for r in rows["rows"] if not r["equal"]] == ["c", "t"]
-    vote = leetcode_docs.majority_vote_trace([2, 2, 1, 1, 1, 2, 2])
+    assert [r["letter"] for r in rows["rows"] if not r["equal"]] == ["o", "u"]
+    vote = leetcode_docs.majority_vote_trace([4, 6, 6, 6, 4, 4, 4])
     assert [(s["candidate"], s["count"]) for s in vote["steps"]] == [
-        (2, 1), (2, 2), (2, 1), (2, 0), (1, 1), (1, 0), (2, 1)]
-    assert vote["candidate"] == 2 and vote["occurrences"] == 4 and vote["is_majority"]
+        (4, 1), (4, 0), (6, 1), (6, 2), (6, 1), (6, 0), (4, 1)]
+    assert vote["candidate"] == 4 and vote["occurrences"] == 4 and vote["is_majority"]
     assert not leetcode_docs.majority_vote_trace([1, 2, 3])["is_majority"]
     freq = leetcode_docs.frequency_buckets([4, 1, 2, 1, 4, 3, 4, 2, 4, 1, 5], 2)
     assert freq["counts"] == {4: 4, 1: 3, 2: 2, 3: 1, 5: 1}
     assert freq["buckets"][1:5] == [[3, 5], [2], [1], [4]] and freq["top"] == [4, 1]
-    assert leetcode_docs.anagram_groups(["eat", "tea", "tan", "ate", "nat", "bat"]) == {
-        "aet": ["eat", "tea", "ate"], "ant": ["tan", "nat"], "abt": ["bat"]}
+    assert leetcode_docs.anagram_groups(["pets", "note", "step", "dog", "tone", "pest", "god"]) == {
+        "epst": ["pets", "step", "pest"], "enot": ["note", "tone"], "dgo": ["dog", "god"]}
     body = re.sub(r"\s+", " ", app_module.app.test_client().get("/leetcode/counting-and-bucketing").get_data(as_text=True))
     assert "they are anagrams" in body
-    assert "differ for 2 of 4 letters" in body
+    assert "differ for 2 of 5 letters" in body
+    assert "Boyer-Moore voting on [4, 6, 6, 6, 4, 4, 4]" in body
     assert "counts 4 occurrences in 7 elements, a majority" in body
-    assert "<code>aet</code></td><td>eat, tea, ate</td>" in body
+    assert "<code>epst</code></td><td>pets, step, pest</td>" in body
     assert "4 and 1. The scan stops" in body
 
 
