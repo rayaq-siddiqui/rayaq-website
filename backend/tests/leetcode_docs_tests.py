@@ -342,14 +342,14 @@ def test_hash_helpers_match_the_page():
     assert leetcode_docs.two_sum_trace([3, 3], 6)["pair"] == (0, 1)
     buckets = leetcode_docs.bucket_layout([15, 22, 8, 31, 7, 14, 29, 15], 7)
     assert buckets == [[7, 14], [15, 22, 8, 29], [], [31], [], [], []]
-    runs = leetcode_docs.consecutive_runs([100, 4, 200, 1, 3, 2, 101, 5, 102])
-    assert runs["runs"] == [{"start": 1, "length": 5}, {"start": 100, "length": 3}, {"start": 200, "length": 1}]
-    assert (runs["best"], runs["lookups"], runs["unique"]) == (5, 18, 9)
+    runs = leetcode_docs.consecutive_runs([50, 7, 300, 9, 8, 51, 6, 10, 52, 49])
+    assert runs["runs"] == [{"start": 6, "length": 5}, {"start": 49, "length": 4}, {"start": 300, "length": 1}]
+    assert (runs["best"], runs["lookups"], runs["unique"]) == (5, 20, 10)
     assert leetcode_docs.consecutive_runs([])["best"] == 0
     body = re.sub(r"\s+", " ", app_module.app.test_client().get("/leetcode/hash-maps-and-sets").get_data(as_text=True))
     assert "returns indices 4 and 5, after 6 lookups" in body
     assert "up to 15 pairs" in body
-    assert "18 set lookups for 9 distinct numbers" in body
+    assert "20 set lookups for 10 distinct numbers" in body
     assert "one chain of 4 keys" in body
 
 
@@ -1439,12 +1439,12 @@ def test_greedy_helpers_match_the_page():
                 del rest[value]
         return brute_straights(rest, size)
 
-    jumps = [2, 3, 1, 1, 4, 2, 1, 1]
-    assert leetcode_docs.jump_reach_trace(jumps) == {"trace": [2, 4, 4, 4, 8, 8, 8, 8], "can_finish": True}
-    assert leetcode_docs.jump_reach_trace([3, 2, 1, 0, 4, 1])["can_finish"] is False
-    assert leetcode_docs.jump_reach_trace([3, 2, 1, 0, 4, 1])["trace"] == [3, 3, 3, 3, None, None]
+    jumps = [2, 1, 4, 1, 2, 1, 3, 1]
+    assert leetcode_docs.jump_reach_trace(jumps) == {"trace": [2, 2, 6, 6, 6, 6, 9, 9], "can_finish": True}
+    assert leetcode_docs.jump_reach_trace([1, 2, 1, 0, 3, 1])["can_finish"] is False
+    assert leetcode_docs.jump_reach_trace([1, 2, 1, 0, 3, 1])["trace"] == [1, 3, 3, 3, None, None]
     levels = leetcode_docs.min_jumps_levels(jumps)
-    assert levels["levels"] == [(0, 0), (1, 2), (3, 4), (5, 7)] and levels["jumps"] == 3
+    assert levels["levels"] == [(0, 0), (1, 2), (3, 6), (7, 7)] and levels["jumps"] == 3
     assert leetcode_docs.min_jumps_levels([0, 1])["jumps"] is None
     assert leetcode_docs.min_jumps_levels([5])["jumps"] == 0
     for row in ([2, 3, 1, 1, 4], [1, 1, 1, 1], [4, 0, 0, 0, 1], [1, 2, 0, 1], [0], [2, 0, 0]):
@@ -1466,7 +1466,8 @@ def test_greedy_helpers_match_the_page():
         got = leetcode_docs.straights_groups(sample, 3) is not None
         assert got == (len(sample) % 3 == 0 and brute_straights(counts, 3))
     body = re.sub(r"\s+", " ", app_module.app.test_client().get("/leetcode/greedy").get_data(as_text=True))
-    assert "<code>2, 4, 4, 4, 8, 8, 8, 8</code>" in body
+    assert "<code>2, 2, 6, 6, 6, 6, 9, 9</code>" in body
+    assert "<code>1, 2, 1, 0, 3, 1</code> the reach after index 3 is 3" in body
     assert "the fewest jumps is 3" in body
     assert "<code>-1, -1, 0, 2, 3, 2</code>" in body
     assert "the starting station is 2" in body
@@ -1502,18 +1503,18 @@ def test_kadane_helpers_match_the_page():
     for sample in ([1], [-1], [-2, -1], [1, 2, 3], [5, -2, 5], [4, -1, -1, 4], [-3, 2, -3, 2], [2, -5, 3, 1, -2, 2]):
         assert leetcode_docs.kadane_trace(sample)["best"] == brute_best(sample)
         assert leetcode_docs.circular_max_subarray(sample)["answer"] == brute_circular(sample)
-    product = [2, 3, -2, 4, -1, 5, 0, 2]
+    product = [3, 1, -2, 5, -2, 2, 0, 3]
     result = leetcode_docs.max_product_pairs(product)
-    assert result["best"] == 240 == brute_product(product)
-    assert result["rows"][3] == (4, -48) and result["rows"][4] == (48, -4)
+    assert result["best"] == 120 == brute_product(product)
+    assert result["rows"][3] == (5, -30) and result["rows"][4] == (60, -10)
     for sample in ([-2], [-2, 3, -4], [0, 2], [-1, -1, -1], [2, -5, -2, -4, 3]):
         assert leetcode_docs.max_product_pairs(sample)["best"] == brute_product(sample)
     body = re.sub(r"\s+", " ", app_module.app.test_client().get("/leetcode/kadanes-algorithm").get_data(as_text=True))
     assert "<code>3, -1, 2, 1, 6, 0, 1, 5</code>" in body
     assert "from index 2 to index 4" in body
     assert "4 &minus; (-6) = 10" in body
-    assert "The best product is 240" in body
-    assert "the smallest product -48 at index 3 becomes the largest, 48" in body
+    assert "The best product is 120" in body
+    assert "the smallest product -30 at index 3 becomes the largest, 60" in body
 
 
 def test_interval_merging_helpers_match_the_page():
