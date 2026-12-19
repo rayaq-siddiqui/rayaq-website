@@ -1026,12 +1026,12 @@ def test_dijkstra_helpers_match_the_page():
     assert leetcode_docs.dijkstra_trace(3, [(0, 1, 1)], 0)["dist"] == [0, 1, None]
     assert leetcode_docs.shortest_path_to(leetcode_docs.dijkstra_trace(3, [(0, 1, 1)], 0), 2) is None
     assert leetcode_docs.dijkstra_trace(1, [], 0)["dist"] == [0]
-    assert leetcode_docs.network_delay_of([(2, 1, 1), (2, 3, 1), (3, 4, 1)], 4, 2) == 2
+    assert leetcode_docs.network_delay_of([(1, 2, 3), (1, 3, 1), (3, 2, 1), (2, 4, 2)], 4, 1) == 4
     assert leetcode_docs.network_delay_of([(1, 2, 1)], 3, 1) == -1
-    assert leetcode_docs.minimum_effort_of([[1, 2, 2], [3, 8, 2], [5, 3, 5]]) == 2
+    assert leetcode_docs.minimum_effort_of([[1, 4, 3], [2, 9, 5], [3, 6, 4]]) == 3
     assert leetcode_docs.minimum_effort_of([[7]]) == 0
-    assert leetcode_docs.swim_in_water_of([[0, 2], [1, 3]]) == 3
-    assert leetcode_docs.swim_in_water_of([[0, 1, 2, 3, 4], [24, 23, 22, 21, 5], [12, 13, 14, 15, 16], [11, 17, 18, 19, 20], [10, 9, 8, 7, 6]]) == 16
+    assert leetcode_docs.swim_in_water_of([[0, 4, 1], [2, 3, 5], [6, 1, 2]]) == 3
+    assert leetcode_docs.swim_in_water_of([[0, 6, 5, 4], [1, 9, 12, 3], [2, 10, 11, 7], [8, 13, 14, 15]]) == 15
     assert leetcode_docs.negative_edge_counterexample() == (1, -3)
     body = re.sub(r"\s+", " ", app_module.app.test_client().get("/leetcode/dijkstra").get_data(as_text=True))
     assert "node 0 at 0; node 2 at 1; node 1 at 3; node 3 at 4; node 4 at 7; node 5 at 8" in body
