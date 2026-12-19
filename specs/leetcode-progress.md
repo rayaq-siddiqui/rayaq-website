@@ -4,7 +4,7 @@ This is the running log for the leetcode Routine. Read it first and update it la
 contract is `specs/leetcode.md` (spec v1, read-only without the owner's say-so). This file
 records where the build actually stands.
 
-**Last updated:** 2026-12-12 (seventeenth audit run). All 58 pages are ready and the queue is empty. This audit found and fixed one gap (two false statements, on the eulerian-paths and union-find pages), so **the next run is another audit run** (spec §8.1). This session had no `update_trigger` tool either (see Known gaps). Before any other work, the next run moves this Routine to weekly: `update_trigger` on `trig_01XkmtUwbN1iL5esk5KeGRPa` with `CRON_TZ=America/Los_Angeles 14 4 * * 2`.
+**Last updated:** 2026-12-19 (eighteenth audit run). All 58 pages are ready and the queue is empty. This audit found and fixed one gap: LeetCode's own example inputs reused in worked examples on 17 pages. So **the next run is another audit run** (spec §8.1). This session had no `update_trigger` tool either (see Known gaps). Before any other work, the next run moves this Routine to weekly: `update_trigger` on `trig_01XkmtUwbN1iL5esk5KeGRPa` with `CRON_TZ=America/Los_Angeles 14 4 * * 2`.
 
 ## The Routine
 
@@ -200,13 +200,20 @@ build once research is done.
   `test_footer_text_is_readable` enforces it, and audit runs measure every text node in a browser
   at 1280px and 390px.
 
+- **Worked examples use original inputs (2026-12-19).** Spec §3.2 bans copying LeetCode's
+  examples, and that covers the inputs too. No worked example, diagram, caption or quiz may reuse
+  one of a problem's own example inputs, and a copy with values appended, reordered or changed
+  slightly still counts. Pick fresh values, check that the helper output still shows the point
+  being taught (for example, a greedy trap still traps), and bind every count, index and value in
+  the prose to the helper. Textbook instances (CLRS, Skiena) and trivial 1..n runs are fine.
+
 ## Known gaps and questions for the owner
 
 - **Schedule not yet weekly (2026-10-13).** The owner asked for weekly audits, but the session that
   recorded the request had no `update_trigger` tool. The next run calls `update_trigger` on
   `trig_01XkmtUwbN1iL5esk5KeGRPa` with `CRON_TZ=America/Los_Angeles 14 4 * * 2` and clears this
   gap. If it can't, the owner can change the schedule by hand under the Routine's settings at
-  claude.ai/code. The seventh through seventeenth audits' sessions had no `update_trigger` tool either. The build is
+  claude.ai/code. The seventh through eighteenth audits' sessions had no `update_trigger` tool either. The build is
   complete (tenth audit), so the 5-hour schedule now only re-runs audits; please move it to weekly by hand. The tenth through thirteenth audits ran exactly a week apart (all Saturdays), so the schedule may already be weekly, but on Saturdays rather than the Tuesdays 04:14 the owner asked for; please confirm it under the Routine's settings.
 
 - **Light mode (2026-12-12).** Spec §3.1 asks for diagrams that work in light and dark mode, but
@@ -682,3 +689,21 @@ under Python 3.11, CI's version (1098 passed); under the sandbox's Python 3.13 t
 200 and the phone check passed on `/`, `/leetcode` and every ready page. This session had no
 `update_trigger` tool, so the schedule could not be moved. Next: another audit run, which moves
 the schedule first.
+
+### 2026-12-19 — audit run (eighteenth)
+
+Gap fixed: worked examples copied LeetCode's own example inputs, which spec §3.2 forbids.
+Some were verbatim and some had values appended or changed. Every input was replaced with
+original values, and each helper test and page test was updated to pin the new outputs. Pages:
+`dijkstra`, `bellman-ford`, `two-pointers`, `fixed-size-window`, `binary-search-on-answer`,
+`constraint-backtracking`, `counting-and-bucketing`, `heaps`, `number-math`, `bit-manipulation`,
+`knapsack-dp`, `minimum-spanning-trees`, `tree-construction`, `hash-maps-and-sets`, `greedy`,
+`kadanes-algorithm` and `in-place-array-tricks`. Wherever the old prose had counts, indices or
+walkthrough steps typed in by hand, they are now bound to the helper output. The
+tree-construction rebuild walkthrough and the bit-manipulation binary column (now 4 bits wide)
+were rewritten to fit the new values. New Decision recorded: worked examples use original
+inputs. Some test-only inputs still match LeetCode examples (for example in the word-break and
+word-ladder helper tests). They are never published, so they were left alone. Coverage is
+unchanged at 100% (Blind 75 75/75, Grind 169 169/169, NeetCode 150 150/150, NeetCode 250
+250/250). This session had no `update_trigger` tool, so the schedule could not be moved. Next:
+another audit run, which moves the schedule first.
