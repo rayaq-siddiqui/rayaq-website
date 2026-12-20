@@ -3,13 +3,13 @@
 Running log for the daily jj architecture Routine. Read this first, update it last.
 The contract is `specs/jj.md` (spec v2); this file records where the build actually stands.
 
-**Last updated:** 2026-12-19 (118th run): pin moved `c92199d..f3a1421` (0.48.0). **The
+**Last updated:** 2026-12-20 (119th run): pin moved `f3a1421..3b1106c` (0.48.0). **The
 build is complete: every §8A.1 command and every §5 topic has a page.** Later runs are maintenance only.
 
 ## Upstream pin
 
-`jj-vcs/jj@f3a14215c30d39effeb9139a879460e00b8cb031` (committed 2026-12-19, version
-0.48.0), analyzed 2026-12-19. Held in `jj_docs.UPSTREAM`. Previous pin: `c92199d`.
+`jj-vcs/jj@3b1106cd2fae15caa303cff0640ddaacf8d77fab` (committed 2026-12-20, version
+0.48.0), analyzed 2026-12-20. Held in `jj_docs.UPSTREAM`. Previous pin: `f3a1421`.
 
 ## §10 acceptance criteria
 
@@ -31,10 +31,12 @@ build is complete: every §8A.1 command and every §5 topic has a page.** Later 
       `util completion`/`config-schema`/`exec`/`gc`/`install-man-pages`/`markdown-help`/`snapshot`/
       `diff`/`backend`, `debug`, `bench`). Per-command lists are in the registry and `git log`.
 - [x] The daily Routine has run in maintenance mode (second and third runs: no change; fourth
-      run: pin bumped; fiftieth to 118th runs: pin bumped or re-checked).
+      run: pin bumped; fiftieth to 119th runs: pin bumped or re-checked).
 
-## Sixty-fourth to 118th runs (2026-10-20 to 2026-12-19)
+## Sixty-fourth to 119th runs (2026-10-20 to 2026-12-20)
 
+- `28e0173` `f3a1421..3b1106c`: `:builtin` shows binary conflicts as one binary section and skips them
+  (resolve gains a paragraph, links 799-828); diffedit and workspace-list relinked. No proto changes.
 - `627d114` `c92199d..f3a1421`: `file untrack` now keeps matched paths that aren't ignored tracked,
   warns, and succeeds (file-untrack rewritten: flow, algorithm, errors, worked example); diff_working_copies
   refactor relinks diffedit; file-track test links shifted; COMMANDS untrack line 32. No proto changes.
