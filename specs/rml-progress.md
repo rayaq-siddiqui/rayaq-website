@@ -3,17 +3,16 @@
 Running log for the rml build loop and the daily Routine. Read this first, update it last.
 The contract is `specs/rml.md` (spec v2); this file records where the build actually stands.
 
-**Last updated:** 2026-12-19 (daily run). rml build complete; maintaining daily. rml's origin/main unchanged at `a9b6f38` (2026-12-14); no page changed, `analyzed_on` moved. The next run follows upstream: when rml's origin/main moves, re-check every affected page and move the pin.
+**Last updated:** 2026-12-20 (daily run). rml build complete; maintaining daily. Followed rml's origin/main from `a9b6f38` to `1aaea48` (2026-12-19): reshape views (`Tensor::TryView` / `ViewStrides`) and the 1 MB concat threshold are described on `executor`, `lowering`, `tensors` and `benchmarks`, and every shifted link moved. The next run follows upstream: when rml's origin/main moves, re-check every affected page and move the pin.
 
 ## Upstream pin
 
-`rayaq-siddiqui/rml@a9b6f38af659d9e78e792ec15da19ae7f22420c3` (committed 2026-12-14,
-"perf: lay out shifted-conv filters tap-major once at compile time"), rml 0.1.0, Apache-2.0,
-analyzed 2026-12-19. Moved on 2026-12-14 from `b5c2fb9` (5 commits: `ConcatBlocks` for f32
-concat, batched `MatMul` split by batch when there are ≥ 4 products per thread,
-`kMinStreamTaskMacs` = 2^16 for `GemvRows`/`SmallM`, `PackedWeights` shared across matmul nodes in
-`CompileOp`/`Executor::Create`, and `TapMajorFilters` for constant shifted-conv filters;
-`docs/progress.md` L173–177 record A/B ratios only; `docs/bench/frameworks.md` unchanged). Held in
+`rayaq-siddiqui/rml@1aaea48f768f4df9151897a92d9beb1122e1fcac` (committed 2026-12-19,
+"perf: reshape strided slices as views in the graph runtime"), rml 0.1.0, Apache-2.0,
+analyzed 2026-12-20. Moved on 2026-12-20 from `a9b6f38` (2 commits: the f32 `ConcatBlocks`
+threads only from 2^18 floats, and the graph `reshape` returns a strided view through
+`Tensor::TryView` / `ViewStrides` when the axes split or merged sit together; `docs/progress.md`
+L178–179 record A/B ratios only; `docs/bench/frameworks.md` unchanged). Held in
 `rml_docs.UPSTREAM`. The repository is private, so pinned links 404 until it is public.
 
 ## §10 acceptance criteria
@@ -327,6 +326,16 @@ session-only `/loop` jobs that built pages earlier are retired.
   changed, `analyzed_on` moved to today (`3f80872`). The full suite passes (1099), so the
   earlier `ml_models_docs_tests` failures are gone; `/rml` and all 25 ready pages return 200 and
   pass the 390px check. Open gaps unchanged (no upstream change).
+- 2026-12-20 — daily run. `c7acdfd` follows rml from `a9b6f38` to `1aaea48` (2 commits, 9 files).
+  `executor`: the reshape row now names `TryView` and when it copies, the concat row the 1 MB
+  threshold; `lowering`: two new gap rows and two new "After the report" rows (L178–179), the
+  concat grain 2^18, the SSM no longer "none yet"; `tensors`: `ViewStrides` and `TryView` rows,
+  `shape_test` 8→10 and `tensor_test` 24→25; `benchmarks`: eight post-report changes, L173–179;
+  `testing`: 845 `TEST`/`TEST_F`/`TEST_P` definitions (the page said 837, stale since October; 842
+  at `a9b6f38`). About 90 line-ranged links into `tensor.h/.cc`, `ops.cc` and `docs/progress.md`
+  shifted on 13 pages; a link check against the new commit finds every file and range. No new
+  modules or examples. Full suite passes (1099); `/rml` and all 25 ready pages return 200 and pass
+  the 390px check; no SVG changed.
 
 ## Deliberate deviations
 
