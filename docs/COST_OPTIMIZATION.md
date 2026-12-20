@@ -4,24 +4,24 @@ Maintained by the weekly "rayaq.ca — weekly server cost optimization" Routine.
 each run; **Considered and rejected** carries forward. Scope is application code only —
 server configuration (Caddy, gunicorn, systemd, the VM) is out of scope by the owner's choice.
 
-## 2026-12-13
+## 2026-12-20
 
-**Verdict:** nothing landed. Since 2026-12-06 the code changes are pin and link moves in
-`/jj`, `/jj-dojo`, `/rml` and `/ml-models` (scikit-learn 1.10.0) and two `/leetcode` text
-fixes; none adds a per-request cost. `/assembly-agents` and `showcase.json` still don't exist
-in the app.
+**Verdict:** nothing landed. Since 2026-12-13 the code changes are pin and link moves in
+`/jj`, `/jj-dojo`, `/jj-vfs-poc` and `/rml`, plus one new helper: `ml_models_docs.py` now
+shadows `sum()` with a left-to-right Python loop so worked examples keep 3.11 rounding on
+newer Pythons.
+`/assembly-agents` and `showcase.json` still don't exist in the app.
 
 ### Landed
 
 Nothing. Measured in a fresh process across all 339 routes (all 200, `/weather` stubbed):
 
-- Rendering every page cold takes 17.1 s in total (15.9 s last run; same code paths, the
-  difference is machine noise). The slowest are still the `/ml-models` simulation pages
-  (item 3 below): random-forests 1388 ms, distillation 1188 ms, vector-indexes 1014 ms,
-  diffusion-models 790 ms, online-learning 656 ms.
-- Warm requests: `/` 0.21 ms, `/resume` 0.42 ms, `/weather` 0.21 ms (stubbed), `/health`
-  0.13 ms; all 339 cached pages re-served in 75 ms. Peak RSS after the warm pass: 41 MB.
-- `import app` is 160 ms, mostly Flask, in line with earlier runs.
+- Rendering every page cold takes 21.3 s in total (17.1 s last run). The slowest are still
+  the `/ml-models` simulation pages (item 3 below): random-forests 1737 ms, distillation
+  1550 ms, vector-indexes 1413 ms, diffusion-models 1017 ms, online-learning 736 ms.
+  Repeated runs of `/ml-models` alone ranged 16.7–20.1 s on unchanged code, so most of the
+  rise is machine noise; the new `sum()` adds at most ~0.2 s of CPU (see rejected list).
+- Warm: all 339 cached pages re-served in 81 ms. `import app` is 169 ms, mostly Flask.
 
 ### Needs the owner
 
@@ -37,14 +37,21 @@ Nothing. Measured in a fresh process across all 339 routes (all 200, `/weather` 
    serve `backend/`, so they cost nothing at runtime, only clone and pull size. They came
    from another Routine's commit, so they're left for the owner to delete.
 3. **Slow first renders of simulation pages in `/ml-models`.** The slowest pages run real
-   simulations at render time: random-forests 1388 ms, distillation 1188 ms,
-   vector-indexes 1014 ms, diffusion-models 790 ms, measured 2026-12-13 (about 1M
-   `random.gauss` calls); online-learning is next at 656 ms. Each costs that once per worker start. Making them faster means precomputing their figures offline
+   simulations at render time: random-forests 1737 ms, distillation 1550 ms,
+   vector-indexes 1413 ms, diffusion-models 1017 ms, measured 2026-12-20 (about 1M
+   `random.gauss` calls); online-learning is next at 736 ms. Each costs that once per
+   worker start. Making them faster means precomputing their figures offline
    into committed data, the way torch figures already are, or changing the simulations,
    and either risks float-level changes to the pages. That is the ml-models Routine's call.
 
 ### Considered and rejected
 
+- **Faster `sum()` in `ml_models_docs.py`** (2026-12-20). It is called ~1.3M times while
+  the slowest pages render. `functools.reduce(operator.add, ...)` keeps the same
+  left-to-right rounding and identical output, but it is slower than the loop on 3.11
+  (0.15 vs 0.10 µs for 2 items, 3.07 vs 2.71 µs for 200). Using the builtin when
+  `sys.version_info < (3, 12)` saved ≤0.2 s of CPU across the seven slowest pages, within
+  noise, paid once per worker start, and adds version branching to another Routine's file.
 - **Caching the formatted weather rows.** On a warm cache, `get_weather_for_cities`
   re-parses and re-formats 4 × 24 hourly timestamps on every view: 125 µs of `/weather`'s
   0.44 ms p50. Caching the rows next to the raw fetch would save ~0.12 ms per view, but it
