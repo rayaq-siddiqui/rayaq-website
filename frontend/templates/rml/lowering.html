@@ -38,7 +38,7 @@
   (<a href="{{ src(prog, 128, 133) }}">progress.md L128–133</a>): rml beat every framework only on the
   batch-1 CNN, and was 2–20× slower wherever GEMM dominated. Only GEMM was threaded, and the JAX and
   TensorFlow graphs arrived with layer norm, softmax and GELU decomposed. The plan that followed
-  (<a href="{{ src(prog, 157, 179) }}">L157–179</a>) has one item per gap:
+  (<a href="{{ src(prog, 157, 181) }}">L157–181</a>) has one item per gap:
 </p>
 
 <div class="jj-table-wrap">
@@ -53,15 +53,17 @@
       <tr><td>Layer norm and GELU still decomposed</td><td><code>fuse_layer_norm</code> and <code>fuse_gelu</code> in <code>passes.py</code> (<a href="{{ src(prog, 163, 163) }}">L163</a>)</td><td>Built</td><td><a href="#export-fusion">At export</a></td></tr>
       <tr><td>Threads idle on few-task GEMMs (an RNN step at batch 64)</td><td>GEMM column chunks balanced across threads, <code>torch_rnn_b64</code> about 15 to 8.5 ms on 4 threads; folding the recurrence adds into the step GEMM gave nothing and was dropped (<a href="{{ src(prog, 166, 166) }}">L166</a>)</td><td>Built</td><td><a href="#gemm">SIMD GEMM</a></td></tr>
       <tr><td>Slow view copies and separate conv bias adds (the U-Net)</td><td>A coalesced, blocked, threaded strided copy, and a per-channel constant add folded into the conv before it, <code>tf</code>/<code>jax</code> <code>unet_b64</code> about 46 to 37 ms on 4 threads (<a href="{{ src(prog, 167, 167) }}">L167</a>)</td><td>Built</td><td><a href="#conv-bias">Conv bias</a>, <a href="#buffers">Buffers</a></td></tr>
-      <tr><td>Four threads slower than one on small cells</td><td>Larger grains so small ops stay on the calling thread; the checklist item is open, now at 32 of 171 cells (<a href="{{ src(prog, 178, 178) }}">L178</a>)</td><td>In progress</td><td><a href="#threads">Threads</a></td></tr>
+      <tr><td>Four threads slower than one on small cells</td><td>Larger grains so small ops stay on the calling thread; the checklist item is open, now at 32 of 171 cells (<a href="{{ src(prog, 180, 180) }}">L180</a>)</td><td>In progress</td><td><a href="#threads">Threads</a></td></tr>
       <tr><td>JAX and TensorFlow RNNs project their input once per step</td><td><code>hoist_step_projections</code> makes the per-step <code>x[:, t] @ W</code> one product sliced per step, as PyTorch's export has it: <code>lstm_b64</code> from 128 to 65 matmuls, <code>jax</code>/<code>tf</code> <code>lstm_b64</code> about 1.15–1.2× faster on 4 threads (<a href="{{ src(prog, 169, 169) }}">L169</a>)</td><td>Built</td><td><a href="#lstm">An LSTM step</a></td></tr>
       <tr><td>im2col as slow as the conv's GEMM</td><td><code>Im2ColPositions</code> copies and zero-fills each output-row segment with plain cloned loops instead of <code>std::copy</code> / <code>std::fill</code>, about 2.3× faster; <code>unet_b64</code> about 1.25–1.5× faster on 4 threads (<a href="{{ src(prog, 170, 170) }}">L170</a>)</td><td>Built</td><td><a href="#conv-bias">Conv bias</a></td></tr>
       <tr><td>A patch matrix built for every convolution</td><td><code>ShiftedConv2d</code> runs a stride-1 convolution with at least 8 channels as one GEMM per tap against the padded image read in place; <code>unet_b64</code> 1.2–1.4× and <code>cnn_b64</code> about 1.15–1.2× faster on 4 threads (<a href="{{ src(prog, 172, 172) }}">L172</a>)</td><td>Built</td><td><a href="#conv-bias">Conv bias</a></td></tr>
-      <tr><td>U-Net skip connections copied element by element</td><td>f32 <code>concat</code> as contiguous block copies (<code>ConcatBlocks</code>), threaded above 64K floats; <code>torch_unet_b64</code> 1.15× faster on 4 threads (<a href="{{ src(prog, 173, 173) }}">L173</a>)</td><td>Built</td><td><a href="#after-report">After the report</a></td></tr>
+      <tr><td>U-Net skip connections copied element by element</td><td>f32 <code>concat</code> as contiguous block copies (<code>ConcatBlocks</code>), threaded from 256K floats (raised from 64K, <a href="{{ src(prog, 178, 178) }}">L178</a>); <code>torch_unet_b64</code> 1.15× faster on 4 threads (<a href="{{ src(prog, 173, 173) }}">L173</a>)</td><td>Built</td><td><a href="#after-report">After the report</a></td></tr>
       <tr><td>GCN's 64 adjacency products each a thinly parallel GEMM</td><td>Batched <code>MatMul</code> splits by batch whenever there are at least four products per thread; <code>torch_gcn_b64</code> and <code>tf_gcn_b64</code> 1.95× faster, 10.8 to 5.5 ms (<a href="{{ src(prog, 174, 174) }}">L174</a>)</td><td>Built</td><td><a href="#after-report">After the report</a></td></tr>
       <tr><td>A batch-1 LSTM step on one thread</td><td>The few-row GEMM paths thread from 64K multiply-adds per task instead of 1M; <code>torch_lstm_b1</code> 1.74× faster on 4 threads (<a href="{{ src(prog, 175, 175) }}">L175</a>)</td><td>Built</td><td><a href="#after-report">After the report</a></td></tr>
       <tr><td>Each unrolled LSTM step packing its own copy of W<sub>hh</sub></td><td>Matmul nodes reading one constant weight share one packed copy (<code>PackedWeights</code>); <code>lstm_b64</code> 1.20–1.28× faster on 4 threads (<a href="{{ src(prog, 176, 176) }}">L176</a>)</td><td>Built</td><td><a href="#after-report">After the report</a></td></tr>
       <tr><td>Shifted-conv filters read with a stride of k·k floats</td><td>Filters laid out tap-major once at load (<code>TapMajorFilters</code>); <code>torch_unet_b8</code> 1.16× faster on 4 threads (<a href="{{ src(prog, 177, 177) }}">L177</a>)</td><td>Built</td><td><a href="#conv-bias">Conv bias</a></td></tr>
+      <tr><td>The SSM's final concat waking idle workers</td><td>The block concat threads only from 1 MB of output; <code>torch_ssm_b1</code> 1.14× faster on 4 threads (<a href="{{ src(prog, 178, 178) }}">L178</a>)</td><td>Built</td><td><a href="#after-report">After the report</a></td></tr>
+      <tr><td>Attention heads split from a fused qkv projection by copying</td><td>Graph reshapes return a strided view when the axes split or merged sit together (<code>Tensor::TryView</code>); <code>torch_vit_b64</code> 1.13× faster on 4 threads (<a href="{{ src(prog, 179, 179) }}">L179</a>)</td><td>Built</td><td><a href="#after-report">After the report</a></td></tr>
     </tbody>
   </table>
 </div>
@@ -311,7 +313,7 @@
   portable vector-extension kernel; a single-row product skips packing and streams B once as axpys; products
   of at most 32 rows also skip packing and keep an 8 × 48 or 4 × 24 tile of C in registers. In the graph, a
   constant <code>matmul</code> weight is packed once when the executor is built rather than on every call
-  (<a href="{{ src('rml/graph/ops.cc', 1089, 1110) }}">ops.cc L1089–1110</a>). In two interleaved runs on four
+  (<a href="{{ src('rml/graph/ops.cc', 1094, 1115) }}">ops.cc L1094–1115</a>). In two interleaved runs on four
   threads that took <code>torch_lstm_b64</code> from 53 / 45 ms to 33 / 37 ms and <code>torch_mlp_b64</code>
   from 1.05 / 1.39 ms to 0.82 / 0.82 ms (<a href="{{ src(kd, 75, 78) }}">kernels.md L75–78</a>). When a
   product has fewer than four (row block, column chunk) units per thread, the driver widens each task's
@@ -414,7 +416,7 @@
   the shifted image. <code>TapMajorFilters</code> rewrites them as k·k dense <code>[O, C]</code> blocks
   (<a href="{{ src('rml/graph/ops.cc', 168, 182) }}">ops.cc L168–182</a>). For a constant filter,
   <code>CompileOp</code> does that once when the graph loads and hands the result to <code>FastConv2d</code>
-  on every call (<a href="{{ src('rml/graph/ops.cc', 1111, 1130) }}">L1111–1130</a>); a filter that is not a
+  on every call (<a href="{{ src('rml/graph/ops.cc', 1116, 1135) }}">L1116–1135</a>); a filter that is not a
   graph constant is rearranged on each call (<a href="{{ src('rml/graph/ops.cc', 261, 283) }}">L261–283</a>).
   rml first tried the per-call rearrangement for every filter: it won on a small 64 → 64 conv (1.24×) but
   cost <code>unet_b8</code> 10% on 4 threads, hence the move to compile time. Over nine interleaved rounds the
@@ -427,8 +429,8 @@
 <h2 id="after-report">After the benchmark report</h2>
 
 <p>
-  Five more fast-CPU items landed after the latest benchmark report, each aimed at a model the report names as
-  furthest behind. rml measured them only as interleaved A/B ratios against the previous commit on the
+  Seven more fast-CPU items landed after the latest benchmark report, each aimed at a model the report names as
+  furthest behind or at a cost its profile showed. rml measured them only as interleaved A/B ratios against the previous commit on the
   4-thread Linux container, three rounds unless noted; none is in {{ link('benchmarks', 'the benchmark tables') }}.
 </p>
 
@@ -436,11 +438,13 @@
   <table>
     <thead><tr><th>Change</th><th>Mechanism</th><th>Measured</th><th>Source</th></tr></thead>
     <tbody>
-      <tr><td>Block-copy concat</td><td>An f32 <code>concat</code> is viewed as <code>[outer, dim(axis)·inner]</code>: each part adds one contiguous block per outer index, so the op is outer × parts copies, split across the pool from 2<sup>16</sup> output floats. Strided parts are made contiguous first; other dtypes keep core <code>Concat</code>, the reference.</td><td><code>torch_unet_b64</code> 1.15×, <code>tf_unet_b64</code> 1.08×, <code>torch_unet_b8</code> 1.08× (<a href="{{ src(prog, 173, 173) }}">progress.md L173</a>)</td><td><a href="{{ src('rml/graph/ops.cc', 643, 709) }}">ops.cc L643–709</a></td></tr>
+      <tr><td>Block-copy concat</td><td>An f32 <code>concat</code> is viewed as <code>[outer, dim(axis)·inner]</code>: each part adds one contiguous block per outer index, so the op is outer × parts copies, split across the pool from 2<sup>18</sup> output floats (1 MB; it was 2<sup>16</sup> when this landed, see the concat threshold below). Strided parts are made contiguous first; other dtypes keep core <code>Concat</code>, the reference.</td><td><code>torch_unet_b64</code> 1.15×, <code>tf_unet_b64</code> 1.08×, <code>torch_unet_b8</code> 1.08× (<a href="{{ src(prog, 173, 173) }}">progress.md L173</a>)</td><td><a href="{{ src('rml/graph/ops.cc', 646, 714) }}">ops.cc L646–714</a></td></tr>
       <tr><td>Batched matmul by batch</td><td><code>BatchedMatMul</code> splits across threads by batch when each product is under 2<sup>22</sup> multiply-adds or when there are at least four products per pool thread, so each product runs whole on one thread instead of each being a thinly parallel GEMM. gcn's 64 × [256 × 256] adjacency products are the case.</td><td><code>torch_gcn_b64</code> and <code>tf_gcn_b64</code> 1.95× (10.8 to 5.5 ms; PyTorch eager 4.2 ms); <code>gcn_b8</code> and <code>vit_b64</code> level (<a href="{{ src(prog, 174, 174) }}">L174</a>)</td><td><a href="{{ src('rml/linalg/matmul.cc', 101, 114) }}">matmul.cc L101–114</a></td></tr>
       <tr><td>Threaded few-row GEMM</td><td><code>GemvRows</code> and <code>SmallM</code> (at most 32 rows, B streamed in place) size their tasks from <code>kMinStreamTaskMacs</code> = 2<sup>16</sup> instead of <code>kMinTaskMacs</code> = 2<sup>20</sup>. They are bound by reading B and each core's cache adds bandwidth, so a 1 × 256 × 1024 LSTM step uses every thread. 2<sup>15</sup> was level with 2<sup>16</sup>; 2<sup>17</sup> lost <code>lstm_b1</code>.</td><td><code>torch_lstm_b1</code> 1.74× (1.56 to 0.89 ms; PyTorch eager 0.75), <code>lstm_b8</code> 1.41×, <code>mlp_b1</code> 1.6×, <code>vae_b8</code> 1.33×; <code>transformer_block</code>, <code>vit</code>, <code>encoder</code>, <code>clip</code>, <code>moe</code>, <code>ssm</code> and <code>gcn</code> at b1/b8 within 0.93–1.06× (<a href="{{ src(prog, 175, 175) }}">L175</a>)</td><td><a href="{{ src('rml/linalg/gemm.cc', 80, 89) }}">gemm.cc L80–89</a></td></tr>
-      <tr><td>One packed copy per weight</td><td><code>Executor::Create</code> passes one <code>PackedWeights</code> map, keyed by the constant tensor, to every <code>CompileOp</code> call, so matmul nodes that read the same weight share one <code>PackedB</code>. Each of an unrolled LSTM's 64 recurrent steps used to pack its own 1 MB copy of the 256 × 1024 W<sub>hh</sub> (64 MB in all); one copy now stays in L2, and a 64 × 256 × 1024 step drops from about 340 µs to the 235 µs of <code>gemm_benchmark</code>.</td><td><code>lstm_b64</code> on 4 threads 1.20× (torch, 12.2 to 10.1 ms), 1.28× (tf), 1.20× (jax); on 1 thread 1.25× (torch, 38.9 to 31.2 ms); <code>rnn_b64</code> 1.05–1.11× (<a href="{{ src(prog, 176, 176) }}">L176</a>)</td><td><a href="{{ src('rml/graph/ops.h', 35, 45) }}">ops.h L35–45</a>, <a href="{{ src('rml/graph/ops.cc', 1089, 1110) }}">ops.cc L1089–1110</a>, <a href="{{ src('rml/graph/executor.cc', 75, 75) }}">executor.cc L75</a></td></tr>
+      <tr><td>One packed copy per weight</td><td><code>Executor::Create</code> passes one <code>PackedWeights</code> map, keyed by the constant tensor, to every <code>CompileOp</code> call, so matmul nodes that read the same weight share one <code>PackedB</code>. Each of an unrolled LSTM's 64 recurrent steps used to pack its own 1 MB copy of the 256 × 1024 W<sub>hh</sub> (64 MB in all); one copy now stays in L2, and a 64 × 256 × 1024 step drops from about 340 µs to the 235 µs of <code>gemm_benchmark</code>.</td><td><code>lstm_b64</code> on 4 threads 1.20× (torch, 12.2 to 10.1 ms), 1.28× (tf), 1.20× (jax); on 1 thread 1.25× (torch, 38.9 to 31.2 ms); <code>rnn_b64</code> 1.05–1.11× (<a href="{{ src(prog, 176, 176) }}">L176</a>)</td><td><a href="{{ src('rml/graph/ops.h', 35, 45) }}">ops.h L35–45</a>, <a href="{{ src('rml/graph/ops.cc', 1094, 1115) }}">ops.cc L1094–1115</a>, <a href="{{ src('rml/graph/executor.cc', 75, 75) }}">executor.cc L75</a></td></tr>
       <tr><td>Tap-major filters</td><td>Shifted-conv filters rearranged once at load; see <a href="#conv-bias">Conv bias</a>.</td><td><code>torch_unet_b8</code> 1.16× (9 rounds) (<a href="{{ src(prog, 177, 177) }}">L177</a>)</td><td><a href="{{ src('rml/graph/ops.cc', 168, 182) }}">ops.cc L168–182</a></td></tr>
+      <tr><td>Concat threshold</td><td><code>kParallelFloats</code> raised from 2<sup>16</sup> to 2<sup>18</sup> floats. <code>ssm_b1</code> ends in one 64K-float concat of 256 tiny blocks after a serial chain of 510 small ops; by then the pool workers had gone to sleep, and waking them cost more than the copy (0.116 ms on 4 threads against 0.024 ms on 1).</td><td><code>torch_ssm_b1</code> 1.14× (0.580 to 0.508 ms), <code>jax_ssm_b1</code> 1.07×, <code>ssm_b8</code> and <code>unet_b8</code> 1.02× (9 rounds); <code>unet_b1</code> 1.00× (15 rounds) (<a href="{{ src(prog, 178, 178) }}">L178</a>)</td><td><a href="{{ src('rml/graph/ops.cc', 675, 677) }}">ops.cc L675–677</a></td></tr>
+      <tr><td>Reshape as a strided view</td><td>The graph's <code>reshape</code> calls <code>Tensor::TryView</code> and copies only when it returns <code>nullopt</code>. <code>ViewStrides</code> finds strides whenever the axes being split or merged sit together in memory, so the attention models' <code>reshape [B, S, H, D]</code> of each q/k/v column slice of the fused qkv projection is now free; those were three full copies per block (5.2 of 51 ms of <code>vit_b64</code> on 4 threads). See {{ link('tensors', 'Tensors and dtypes', '#views-copies') }}.</td><td><code>torch_vit_b64</code> 1.13×, <code>torch_tiny_gpt_b64</code> 1.14×, <code>jax_vit_b64</code> 1.12×, <code>tf_transformer_block_b64</code> 1.13×, <code>torch_vit_b1</code> 1.00× (9 rounds); all 114 b64 graphs still match their goldens, max error 3.6e-6 (<a href="{{ src(prog, 179, 179) }}">L179</a>)</td><td><a href="{{ src('rml/graph/ops.cc', 563, 577) }}">ops.cc L563–577</a>, <a href="{{ src('rml/core/shape.cc', 108, 134) }}">shape.cc L108–134</a></td></tr>
     </tbody>
   </table>
 </div>
@@ -449,8 +453,9 @@
   Each has an exact or tolerance test: <code>ConcatBlocksMatchesCoreConcat</code> (every axis, a transposed
   input and the threaded size, bit for bit), <code>ManyLargeBatchesWithSharedLeftMatchReference</code>,
   <code>MatMulsSharingAConstantWeightShareOnePackedCopy</code> (two nodes, one map entry) and
-  <code>ShiftedConv2dWithConstantFiltersMatchesDirectLoop</code> (with and without a bias, two runs);
-  see {{ link('executor', 'Executing a graph', '#tests') }} and {{ link('linalg', 'Linear algebra', '#tests') }}.
+  <code>ShiftedConv2dWithConstantFiltersMatchesDirectLoop</code> (with and without a bias, two runs), and
+  <code>ViewStridesTest</code> and <code>TryViewSplitsASliceWithoutCopying</code> for the reshape view;
+  see {{ link('executor', 'Executing a graph', '#tests') }}, {{ link('linalg', 'Linear algebra', '#tests') }} and {{ link('tensors', 'Tensors and dtypes', '#tests') }}.
 </p>
 
 <h2 id="buffers">Buffers</h2>
@@ -503,12 +508,12 @@
 
 <p>
   A pool wake costs more than a few microseconds of work, so every parallel loop now has a grain sized to pay
-  for one: 2<sup>16</sup> elements in the graph kernels, about 64K element-steps in fused programs, and larger
+  for one: 2<sup>16</sup> elements in the graph kernels (2<sup>18</sup> floats for the f32 concat), about 64K element-steps in fused programs, and larger
   grains in the GEMM ({{ link('runtime', 'Errors, memory and threads', '#users') }} lists each). Pool
   workers also spin briefly before sleeping. The open item is the result: on the latest run, four threads is
   slower than one in 32 of 171 rml cells, almost all at batch 1 with sub-millisecond times
   (<a href="{{ src(bench, 375, 376) }}">frameworks.md L375–376</a>,
-  <a href="{{ src(prog, 178, 178) }}">progress.md L178</a>).
+  <a href="{{ src(prog, 180, 180) }}">progress.md L180</a>).
 </p>
 
 <h2 id="results">Where it stands</h2>
@@ -542,7 +547,7 @@
   (<a href="{{ src(bench, 344, 347) }}">L344–347</a>). The models furthest behind are named in the findings
   (<a href="{{ src(bench, 371, 374) }}">L371–374</a>): the U-Net (0.48×, against torch.compile's
   convolutions), the GCN (0.6×, against PyTorch eager on four threads), the LSTM (0.64×), the SSM, the CNN and
-  the RNN, with the attention models at 0.9–0.96×. Items that landed after this report aim at four of them: the shifted-product convolution, its tap-major filters and block-copy concat at the U-Net and the CNN, batch-split matmul at the GCN, and shared packed weights and threaded few-row GEMMs at the LSTM and RNN (<a href="#after-report">After the report</a>); the SSM has none yet.
+  the RNN, with the attention models at 0.9–0.96×. Items that landed after this report aim at five of them: the shifted-product convolution, its tap-major filters and block-copy concat at the U-Net and the CNN, batch-split matmul at the GCN, shared packed weights and threaded few-row GEMMs at the LSTM and RNN, and a single-threaded small concat at the SSM; reshape views speed up the attention models at batch 64 (<a href="#after-report">After the report</a>).
   Cell by cell results and the method are on
   {{ link('benchmarks', 'Benchmarks against the frameworks') }}. Apple Silicon numbers (NEON, Accelerate) have
   not been produced (<a href="{{ src(bench, 349, 349) }}">L349</a>).
