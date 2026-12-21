@@ -3,13 +3,13 @@
 Running log for the rml build loop and the daily Routine. Read this first, update it last.
 The contract is `specs/rml.md` (spec v2); this file records where the build actually stands.
 
-**Last updated:** 2026-12-20 (daily run). rml build complete; maintaining daily. Followed rml's origin/main from `a9b6f38` to `1aaea48` (2026-12-19): reshape views (`Tensor::TryView` / `ViewStrides`) and the 1 MB concat threshold are described on `executor`, `lowering`, `tensors` and `benchmarks`, and every shifted link moved. The next run follows upstream: when rml's origin/main moves, re-check every affected page and move the pin.
+**Last updated:** 2026-12-21 (daily run). rml build complete; maintaining daily. rml's origin/main is still `1aaea48` (2026-12-19), so no page changed; `analyzed_on` moved to today. The next run follows upstream: when rml's origin/main moves, re-check every affected page and move the pin.
 
 ## Upstream pin
 
 `rayaq-siddiqui/rml@1aaea48f768f4df9151897a92d9beb1122e1fcac` (committed 2026-12-19,
 "perf: reshape strided slices as views in the graph runtime"), rml 0.1.0, Apache-2.0,
-analyzed 2026-12-20. Moved on 2026-12-20 from `a9b6f38` (2 commits: the f32 `ConcatBlocks`
+analyzed 2026-12-21. Moved on 2026-12-20 from `a9b6f38` (2 commits: the f32 `ConcatBlocks`
 threads only from 2^18 floats, and the graph `reshape` returns a strided view through
 `Tensor::TryView` / `ViewStrides` when the axes split or merged sit together; `docs/progress.md`
 L178–179 record A/B ratios only; `docs/bench/frameworks.md` unchanged). Held in
@@ -326,6 +326,9 @@ session-only `/loop` jobs that built pages earlier are retired.
   changed, `analyzed_on` moved to today (`3f80872`). The full suite passes (1099), so the
   earlier `ml_models_docs_tests` failures are gone; `/rml` and all 25 ready pages return 200 and
   pass the 390px check. Open gaps unchanged (no upstream change).
+- 2026-12-19 — daily run. rml's origin/main unchanged at `a9b6f38` (2026-12-14); no page
+  changed, `analyzed_on` moved to today (`543263c`). The full suite passes (1099); `/rml` and all
+  25 ready pages return 200 and pass the 390px check. Open gaps unchanged (no upstream change).
 - 2026-12-20 — daily run. `c7acdfd` follows rml from `a9b6f38` to `1aaea48` (2 commits, 9 files).
   `executor`: the reshape row now names `TryView` and when it copies, the concat row the 1 MB
   threshold; `lowering`: two new gap rows and two new "After the report" rows (L178–179), the
@@ -336,6 +339,11 @@ session-only `/loop` jobs that built pages earlier are retired.
   shifted on 13 pages; a link check against the new commit finds every file and range. No new
   modules or examples. Full suite passes (1099); `/rml` and all 25 ready pages return 200 and pass
   the 390px check; no SVG changed.
+
+- 2026-12-21 — daily run. rml's origin/main unchanged at `1aaea48` (2026-12-19); no page
+  changed, `analyzed_on` moved to today (`4ec4e31`). The full suite passes (1099); `/rml` and all 25 ready
+  pages return 200 and pass the 390px check. Moved the 2026-12-19 entry, which had landed under
+  open gaps, back into the log. Open gaps unchanged (no upstream change).
 
 ## Deliberate deviations
 
@@ -407,6 +415,3 @@ session-only `/loop` jobs that built pages earlier are retired.
   comes from an arena reset each step, but no code outside `rml/core` uses `Arena` at the
   pin (re-checked at `a948ac7`; the graph executor uses a `BufferPool` instead). The
   `runtime` page presents it as available, not wired into decoding.
-- 2026-12-19 — daily run. rml's origin/main unchanged at `a9b6f38` (2026-12-14); no page
-  changed, `analyzed_on` moved to today (`543263c`). The full suite passes (1099); `/rml` and all
-  25 ready pages return 200 and pass the 390px check. Open gaps unchanged (no upstream change).
