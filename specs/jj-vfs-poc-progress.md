@@ -3,15 +3,15 @@
 Running log for the daily jj-vfs-poc architecture Routine. Read this first, update it last.
 The contract is `specs/jj-vfs-poc.md` (spec v1); this file records where the build actually stands.
 
-**Last updated:** 2026-12-14 (thirteenth run, weekly maintenance). Upstream became a Cargo
-workspace under `crates/`; every page was re-pointed and the pin moved to `d7b0262`. Every §5
-page is live; the Routine is maintenance only.
+**Last updated:** 2026-12-21 (fourteenth run, weekly maintenance). Upstream moved 80 commits
+and jj-lib went from 0.43.0 to 0.48.0; every page was re-checked and the pin moved to `6559d10`.
+Every §5 page is live; the Routine is maintenance only.
 
 ## Upstream pin
 
-`jj-vcs/jj-vfs-poc@d7b0262cc709c08a60c9d6a911ed1129ad407ce0` (committed 2026-12-11; the pages
-describe the prototype crate `crates/jjfsd-prototype`; `jj-lib` 0.43.0), analyzed 2026-12-14. Held in `jj_vfs_docs.UPSTREAM`.
-jj-lib links point at the `v0.43.0` tag of `jj-vcs/jj`.
+`jj-vcs/jj-vfs-poc@6559d102c6bf9097c04de5f163699e78ef235941` (committed 2026-12-18; the pages
+describe the prototype crate `crates/jjfsd-prototype`; `jj-lib` 0.48.0), analyzed 2026-12-21. Held in `jj_vfs_docs.UPSTREAM`.
+jj-lib links point at the `v0.48.0` tag of `jj-vcs/jj`.
 
 ## §10 acceptance criteria
 
@@ -28,7 +28,21 @@ jj-lib links point at the `v0.43.0` tag of `jj-vcs/jj`.
       in headless Chromium this run).
 - [x] The Routine has run in maintenance mode (second, third, fifth to tenth runs: no upstream
       change; eleventh run: header-only change, links remapped; twelfth run: new module, new page;
-      thirteenth run: workspace split, every page re-pointed).
+      thirteenth run: workspace split, every page re-pointed; fourteenth run: jj-lib 0.48).
+
+## Fourteenth run (2026-12-21)
+
+- Upstream moved `d7b0262..6559d10` (80 commits, 2026-12-18). jj-lib 0.43.0 → 0.48.0 (its
+  `lib/src` split into `core/`, `config/` and `git-backend/`), rust-toolchain 1.100.1,
+  `scripts/e2e-smoke.sh` deleted (no page linked it). `core_vfs_reimpl` grew passthrough
+  (`BackingFile`, `BackingScope`, `passthrough.rs`), readdirplus, writeback cache, hard links
+  and `fsync`/`fsyncdir`.
+- `9370fc0`: every jj-lib link remapped to the v0.48.0 layout; every crate link and range
+  re-checked against `6559d10` (0 bad); 77 `L<n>` link texts resynced; `core-vfs` gains five
+  `FileBackend` rows, a passthrough paragraph and new test counts (71 unit, 125 integration);
+  `testing` gains the new `setup_test_repo` flow and a third integration test; index deps
+  updated (async-trait 0.1.92). Pin bumped in the same commit. `FUSE_OPS` holds.
+- Suite green (1099 tests); `/health`, `/`, `/jj`, `/jj-vfs-poc` and all 8 pages returned 200.
 
 ## Thirteenth run (2026-12-14)
 
@@ -89,22 +103,14 @@ Maintenance: upstream `HEAD` still at `37b8f86`, so the pin stayed. Upstream's o
 (`cargo test --all-targets`) was run at the pin in a scratch clone: 30 unit and 2 integration
 tests pass, including the mounted `test_vfs_mount` (this container has FUSE).
 
-## Third run (2026-10-04)
+## Second and third runs (2026-10-03 to 2026-10-04)
 
 | Commit | What |
 |---|---|
-| `d4de924` | `fuse` page: `JjFuse`, the six implemented methods, the `fuser` defaults for the rest, the `reply_async!` bridge, a sequence diagram of one `read`, `FileAttr` field by field, `FileType`, and the errno table |
+| `8f5ba16` | `vfs-layer` page: the three traits, the four implementors, the data types, `PathMappedVfs`, the unit tests |
+| `d4de924` | `fuse` page: `JjFuse`, the six methods, `fuser` defaults (read from `fuser` 0.18.0, linked on docs.rs), `reply_async!`, a `read` sequence diagram, `FileAttr`, errno table |
 
-Maintenance: upstream `HEAD` still at `37b8f86`, so the pin stayed. The `fuser` defaults were read
-from the `fuser` 0.18.0 crate source and link to it on docs.rs, like `namespace` does.
-
-## Second run (2026-10-03)
-
-| Commit | What |
-|---|---|
-| `8f5ba16` | `vfs-layer` page: the three traits, the four implementors, the data types, `PathMappedVfs` and how reads at an offset are served, the unit tests |
-
-Maintenance: upstream `HEAD` still at `37b8f86`, so the pin stayed.
+Upstream `HEAD` stayed at `37b8f86` both runs, so the pin stayed.
 
 ## First run (2026-10-03)
 
@@ -187,4 +193,9 @@ The queue is empty. Later runs diff upstream against the pin and update affected
   it as in jj-vcs/jj-vfs#117) and the CI conformance job have no page. Each is too large for a
   maintenance run; say which you want and whether the section should move from the prototype
   to the new daemon.
+- **New `core_vfs_reimpl` features not covered in depth (fourteenth run).** `core-vfs` has a
+  short passthrough note only. Readdirplus and throughput options, the `jjfsd` overlay, hard
+  links, `fsync` durability, `--no-passthrough` and OTel have no coverage, and
+  `DirectoryBackend`'s new methods (`remove_child_to_move`, `restore_child`, `link_child`,
+  `check_move_in`, `fsyncdir`) aren't tabled. Part of the §5 proposal above.
 - **README mentions hydrating from jj-server.** Nothing in source does this; no page claims it.
