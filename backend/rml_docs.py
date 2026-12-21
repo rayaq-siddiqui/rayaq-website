@@ -10,7 +10,7 @@ UPSTREAM = {
     "commit_date": "2026-12-19",
     "version": "0.1.0",
     "license": "Apache-2.0",
-    "analyzed_on": "2026-12-20",
+    "analyzed_on": "2026-12-21",
 }
 
 GROUPS = [
