@@ -3,16 +3,17 @@
 Running log for the rml build loop and the daily Routine. Read this first, update it last.
 The contract is `specs/rml.md` (spec v2); this file records where the build actually stands.
 
-**Last updated:** 2026-12-21 (daily run). rml build complete; maintaining daily. rml's origin/main is still `1aaea48` (2026-12-19), so no page changed; `analyzed_on` moved to today. The next run follows upstream: when rml's origin/main moves, re-check every affected page and move the pin.
+**Last updated:** 2026-12-22 (daily run). rml build complete; maintaining daily. Followed rml to `9048b37` (2026-12-21): elementwise fusion groups now span reshapes that keep the rows, so `lowering`, `benchmarks`, `stack`, `executor` and `testing` changed, and `docs/progress.md` links from L180 on moved down a line. The next run follows upstream: when rml's origin/main moves, re-check every affected page and move the pin.
 
 ## Upstream pin
 
-`rayaq-siddiqui/rml@1aaea48f768f4df9151897a92d9beb1122e1fcac` (committed 2026-12-19,
-"perf: reshape strided slices as views in the graph runtime"), rml 0.1.0, Apache-2.0,
-analyzed 2026-12-21. Moved on 2026-12-20 from `a9b6f38` (2 commits: the f32 `ConcatBlocks`
-threads only from 2^18 floats, and the graph `reshape` returns a strided view through
-`Tensor::TryView` / `ViewStrides` when the axes split or merged sit together; `docs/progress.md`
-L178–179 record A/B ratios only; `docs/bench/frameworks.md` unchanged). Held in
+`rayaq-siddiqui/rml@9048b37165334eefc50c9e4a702af2aa1408d1a2` (committed 2026-12-21,
+"perf: fuse elementwise chains across row-preserving reshapes"), rml 0.1.0, Apache-2.0,
+analyzed 2026-12-22. Moved on 2026-12-22 from `1aaea48` (1 commit: `SameRows` in
+`rml/graph/fusion.cc` lets a fusion group admit any member with the same element count and last
+dimension, operand layouts are taken against each node's own output shape, and
+`FusesAcrossAReshapeThatKeepsTheRows` tests it; `docs/progress.md` L180 records A/B ratios only;
+`docs/bench/frameworks.md` unchanged). Held in
 `rml_docs.UPSTREAM`. The repository is private, so pinned links 404 until it is public.
 
 ## §10 acceptance criteria
@@ -344,6 +345,16 @@ session-only `/loop` jobs that built pages earlier are retired.
   changed, `analyzed_on` moved to today (`4ec4e31`). The full suite passes (1099); `/rml` and all 25 ready
   pages return 200 and pass the 390px check. Moved the 2026-12-19 entry, which had landed under
   open gaps, back into the log. Open gaps unchanged (no upstream change).
+
+- 2026-12-22 — daily run. Followed rml from `1aaea48` to `9048b37` (`89d517f`): `lowering`
+  describes row-based grouping (`SameRows`, layouts per node's own output shape), adds the item to
+  the plan and after-report tables (now eight after the report), and counts six `fusion_test`
+  tests; `stack` and `executor` say "share their rows"; every `fusion.cc` (+9/+11 lines),
+  `fusion.h` (+1 from L20) and `fusion_test.cc` link re-lined; `docs/progress.md` links at L180
+  and later moved down one on 7 pages; `testing` now 846 `TEST` definitions (its prose had still
+  said 837). `e39e86d` `benchmarks` counts nine post-report changes, L173–180. No new modules or
+  examples. Full suite passes (1099); `/rml` and all 25 ready pages return 200 and pass the 390px
+  check; no SVG changed. Open gaps re-checked: none touched by this commit.
 
 ## Deliberate deviations
 
