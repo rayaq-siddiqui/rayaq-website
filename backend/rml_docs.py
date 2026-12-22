@@ -6,11 +6,11 @@ import ml_models_docs
 
 UPSTREAM = {
     "repo": "https://github.com/rayaq-siddiqui/rml",
-    "commit": "1aaea48f768f4df9151897a92d9beb1122e1fcac",
-    "commit_date": "2026-12-19",
+    "commit": "9048b37165334eefc50c9e4a702af2aa1408d1a2",
+    "commit_date": "2026-12-21",
     "version": "0.1.0",
     "license": "Apache-2.0",
-    "analyzed_on": "2026-12-21",
+    "analyzed_on": "2026-12-22",
 }
 
 GROUPS = [
