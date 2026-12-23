@@ -3,13 +3,13 @@
 Running log for the daily jj architecture Routine. Read this first, update it last.
 The contract is `specs/jj.md` (spec v2); this file records where the build actually stands.
 
-**Last updated:** 2026-12-22 (121st run): pin moved `afa1119..49e88bb` (0.48.0). **The
+**Last updated:** 2026-12-23 (122nd run): pin moved `49e88bb..cfad040` (0.48.0). **The
 build is complete: every §8A.1 command and every §5 topic has a page.** Later runs are maintenance only.
 
 ## Upstream pin
 
-`jj-vcs/jj@49e88bbe593855a270047b6aa50df76b8e5f11ac` (committed 2026-12-22, version
-0.48.0), analyzed 2026-12-22. Held in `jj_docs.UPSTREAM`. Previous pin: `afa1119`.
+`jj-vcs/jj@cfad040e32c66ca9cc325de754534841a0958cac` (committed 2026-12-23, version
+0.48.0), analyzed 2026-12-23. Held in `jj_docs.UPSTREAM`. Previous pin: `49e88bb`.
 
 ## §10 acceptance criteria
 
@@ -31,10 +31,14 @@ build is complete: every §8A.1 command and every §5 topic has a page.** Later 
       `util completion`/`config-schema`/`exec`/`gc`/`install-man-pages`/`markdown-help`/`snapshot`/
       `diff`/`backend`, `debug`, `bench`). Per-command lists are in the registry and `git log`.
 - [x] The daily Routine has run in maintenance mode (second and third runs: no change; fourth
-      run: pin bumped; fiftieth to 120th runs: pin bumped or re-checked).
+      run: pin bumped; fiftieth to 122nd runs: pin bumped or re-checked).
 
-## Sixty-fourth to 121st runs (2026-10-20 to 2026-12-22)
+## Sixty-fourth to 122nd runs (2026-10-20 to 2026-12-23)
 
+- `4910b25` `49e88bb..cfad040`: `jj config gc [PATHS]...` filters which configs are collected
+  (config-gc gains the filter, `resolve_filter_path` and the skip check); `jj new --editor` opens the
+  draft description (new gains a row and description prose); COMMANDS `new` line 55, `config gc` 33.
+  Templater refactors only moved links on 9 pages. No proto changes; no new gaps.
 - `366b76e` `afa1119..49e88bb`: `WorkspaceOperationRunner` bodies move to `frontend/src/runner.rs`, messages
   become `RunnerEvent`s printed by cli_util (89 link groups moved, workspace-update-stale prose); 12 pages'
   "Nothing changed."/`tx.finish` links fixed to `finish_transaction`. Templater changes touch no page.
@@ -49,11 +53,7 @@ build is complete: every §8A.1 command and every §5 topic has a page.** Later 
 - `9f7f757` `fcc6673..c92199d`: interdiff help gains P/Q ASCII diagrams and `verbatim_doc_comment`
   (interdiff intro rewritten, links +18); revsets.md rewritten (bisect-run `bisect()` link 607-609);
   COMMANDS interdiff line 99. Install-doc tab sync leaves util-completion as is. No proto changes.
-- `443cded`, `78bfc9d`..`738b09f` `8a4c280..fcc6673`: repo loading moves to `frontend/src/runner.rs`
-  (cli); `workspace update-stale` refuses `--at-op`, checks writability and loads at head first, and
-  auto-update-stale skips `--at-op` (workspace-update-stale, util-snapshot, status); fetch globs allow
-  one `*` (git-fetch). Links shifted on 74 pages. No proto changes; COMMANDS update_stale line 30.
-- Earlier: `9892c67..3782907` (docs to Astro, workspace-add `..` row), `be86ed9..9892c67` (`diff_contains()` and `Operation.tags()` removed, graph cycles error), `3782907..8a4c280` (Email loses its boolean cast, resolve `:builtin`), `41f0db7..be86ed9` (templater List types unified), `8918d84..41f0db7` (commit backend type from `WorkspaceLoader`, util-backend/git-init/git-clone rewritten), `c4ed286..8918d84` (gix 0.91, placeholder `CopyId`), `6012eec..d089f65` (split `--no-editor`), `b402bb7..6012eec` (squash editor headings, Git timestamp range errors), `a270d18..b402bb7` (0.48.0, value-type `Template` refactor), `1cd62c9..c4ed286` (pin only), `f38d302..429cf81` (`git.confirm-before-push`, `revsets.workspace-add`), `24d853f..1cd62c9` (templater refactor, `jj arrange` terminal restore, per-reason push hints), `d089f65..24d853f` (`revsets.private-commits`, run slots honor `snapshot.max-new-file-size`, `jj next 0`), `ea9f774..c92c619` (`--when.commit-backends`, util-backend), `52ecf89..8054d1e` (log graph crossings, renderdag 0.4.0), `429cf81..5680d67` (`jj run --keep-changes`), `8054d1e..a270d18` (git clone trims `/` before `.git`, git init checks `HEAD`), `c92c619..52ecf89` (workspace-list relink), `5680d67..ea9f774` (gerrit upload signs `git-sign-on-push` commits), `63602f4..f38d302` (async `rewrite_commit`/`reparent`), `8f7518a..63602f4` (`jj-config`/working-copy crates split, two-pass revsets), `5b884f7..0f7f4ce` (templater refactors, `git_backend_initializer()`), `3f0353a..5b884f7` (`bookmark move`/`set` backwards warning, `-B` no-op), `52518a6..3f0353a` (`store_factories.rs` init/load, one-transaction Git export), `d822004` (`register_*_methods` tables), `684717f` (type-erased commit templater), `0f64e87` (simple backend/op store moves), `8b640c7` (gerrit upload range, object-format hint), `92a32a9`/`33737b0`/`4be801c` (interdiff revsets, object-format retry), `22fcce5` (tree rewriter dedup), `9bf7238` (`MergedTree::has_dir`, status collapse), `f52b294` (git error types), `83f2bf8` (`lower_bound_bytes`), `fe34bb6` (docs), `2f4d106` (`git-sign-on-push`, `store_factories.rs`), `2440230` (`jj-git-backend`, `jj-local-util` crates), `98975c9` (`jj-frontend` crate), `2c11591` (remote tags as known heads), `211755a` (`jj-default-index`), `ff87734` (converge/next/prev prompts), `ad45a9e`, `91b7044`, `fa45a4c`, `9d37e33`, `e65bbae`, `b70be32` (`CachedLoader`), `ad64adf`, `cdc336a`, `60897df`, `117f376`.
+- Earlier: `8a4c280..fcc6673` (repo loading to `runner.rs`, update-stale refuses `--at-op`, fetch globs), `9892c67..3782907` (docs to Astro, workspace-add `..` row), `be86ed9..9892c67` (`diff_contains()` and `Operation.tags()` removed, graph cycles error), `3782907..8a4c280` (Email loses its boolean cast, resolve `:builtin`), `41f0db7..be86ed9` (templater List types unified), `8918d84..41f0db7` (commit backend type from `WorkspaceLoader`, util-backend/git-init/git-clone rewritten), `c4ed286..8918d84` (gix 0.91, placeholder `CopyId`), `6012eec..d089f65` (split `--no-editor`), `b402bb7..6012eec` (squash editor headings, Git timestamp range errors), `a270d18..b402bb7` (0.48.0, value-type `Template` refactor), `1cd62c9..c4ed286` (pin only), `f38d302..429cf81` (`git.confirm-before-push`, `revsets.workspace-add`), `24d853f..1cd62c9` (templater refactor, `jj arrange` terminal restore, per-reason push hints), `d089f65..24d853f` (`revsets.private-commits`, run slots honor `snapshot.max-new-file-size`, `jj next 0`), `ea9f774..c92c619` (`--when.commit-backends`, util-backend), `52ecf89..8054d1e` (log graph crossings, renderdag 0.4.0), `429cf81..5680d67` (`jj run --keep-changes`), `8054d1e..a270d18` (git clone trims `/` before `.git`, git init checks `HEAD`), `c92c619..52ecf89` (workspace-list relink), `5680d67..ea9f774` (gerrit upload signs `git-sign-on-push` commits), `63602f4..f38d302` (async `rewrite_commit`/`reparent`), `8f7518a..63602f4` (`jj-config`/working-copy crates split, two-pass revsets), `5b884f7..0f7f4ce` (templater refactors, `git_backend_initializer()`), `3f0353a..5b884f7` (`bookmark move`/`set` backwards warning, `-B` no-op), `52518a6..3f0353a` (`store_factories.rs` init/load, one-transaction Git export), `d822004` (`register_*_methods` tables), `684717f` (type-erased commit templater), `0f64e87` (simple backend/op store moves), `8b640c7` (gerrit upload range, object-format hint), `92a32a9`/`33737b0`/`4be801c` (interdiff revsets, object-format retry), `22fcce5` (tree rewriter dedup), `9bf7238` (`MergedTree::has_dir`, status collapse), `f52b294` (git error types), `83f2bf8` (`lower_bound_bytes`), `fe34bb6` (docs), `2f4d106` (`git-sign-on-push`, `store_factories.rs`), `2440230` (`jj-git-backend`, `jj-local-util` crates), `98975c9` (`jj-frontend` crate), `2c11591` (remote tags as known heads), `211755a` (`jj-default-index`), `ff87734` (converge/next/prev prompts), `ad45a9e`, `91b7044`, `fa45a4c`, `9d37e33`, `e65bbae`, `b70be32` (`CachedLoader`), `ad64adf`, `cdc336a`, `60897df`, `117f376`.
 
 ## Thirty-ninth to sixty-third runs (2026-10-05 to 2026-10-19)
 
