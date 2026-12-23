@@ -2,10 +2,10 @@ import re
 
 UPSTREAM = {
     "repo": "https://github.com/jj-vcs/jj",
-    "commit": "49e88bbe593855a270047b6aa50df76b8e5f11ac",
-    "commit_date": "2026-12-22",
+    "commit": "cfad040e32c66ca9cc325de754534841a0958cac",
+    "commit_date": "2026-12-23",
     "version": "0.48.0",
-    "analyzed_on": "2026-12-22",
+    "analyzed_on": "2026-12-23",
 }
 
 TOPICS = [
@@ -241,7 +241,7 @@ COMMANDS = [
         "category": 'Creating and editing changes',
         "tier": 'A',
         "summary": 'Create a new, empty change and (by default) edit it in the working copy',
-        "source": ('cli/src/commands/new.rs', 53),
+        "source": ('cli/src/commands/new.rs', 55),
     },
     {
         "command": 'edit',
@@ -857,7 +857,7 @@ COMMANDS = [
         "category": 'Configuration',
         "tier": 'B',
         "summary": 'Find and optionally delete repo and workspace config directories whose paths no longer exist.',
-        "source": ('cli/src/commands/config/gc.rs', 35),
+        "source": ('cli/src/commands/config/gc.rs', 33),
     },
     {
         "command": 'config get',
