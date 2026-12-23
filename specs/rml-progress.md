@@ -3,17 +3,16 @@
 Running log for the rml build loop and the daily Routine. Read this first, update it last.
 The contract is `specs/rml.md` (spec v2); this file records where the build actually stands.
 
-**Last updated:** 2026-12-22 (daily run). rml build complete; maintaining daily. Followed rml to `9048b37` (2026-12-21): elementwise fusion groups now span reshapes that keep the rows, so `lowering`, `benchmarks`, `stack`, `executor` and `testing` changed, and `docs/progress.md` links from L180 on moved down a line. The next run follows upstream: when rml's origin/main moves, re-check every affected page and move the pin.
+**Last updated:** 2026-12-23 (daily run). rml build complete; maintaining daily. Followed rml to `70b426f` (2026-12-22): per-channel binary broadcasts on the fast kernel (`executor`, `lowering`) and a full benchmark re-sweep on a new host (`benchmarks`, `lowering`, `stack` quote the 2026-12-22 numbers). The next run follows upstream: when rml's origin/main moves, re-check every affected page and move the pin.
 
 ## Upstream pin
 
-`rayaq-siddiqui/rml@9048b37165334eefc50c9e4a702af2aa1408d1a2` (committed 2026-12-21,
-"perf: fuse elementwise chains across row-preserving reshapes"), rml 0.1.0, Apache-2.0,
-analyzed 2026-12-22. Moved on 2026-12-22 from `1aaea48` (1 commit: `SameRows` in
-`rml/graph/fusion.cc` lets a fusion group admit any member with the same element count and last
-dimension, operand layouts are taken against each node's own output shape, and
-`FusesAcrossAReshapeThatKeepsTheRows` tests it; `docs/progress.md` L180 records A/B ratios only;
-`docs/bench/frameworks.md` unchanged). Held in
+`rayaq-siddiqui/rml@70b426f792ce4bb6e56b6e73288575b0dfd5bca6` (committed 2026-12-22,
+"bench: re-sweep every framework and rml cell on the new host"), rml 0.1.0, Apache-2.0,
+analyzed 2026-12-23. Moved on 2026-12-23 from `9048b37` (2 commits: `6070086` adds `ColumnSplit` /
+`SplitLayout` to `rml/graph/ops.cc`/`ops.h` so a `[N, C, 1, 1]` operand runs on the fast binary
+kernel, with two new `executor_test` tests and progress.md L181; `70b426f` rewrites
+`docs/bench/frameworks.md` from a 2026-12-22 sweep on a 2.1 GHz host and adds progress.md L184). Held in
 `rml_docs.UPSTREAM`. The repository is private, so pinned links 404 until it is public.
 
 ## §10 acceptance criteria
@@ -356,6 +355,20 @@ session-only `/loop` jobs that built pages earlier are retired.
   examples. Full suite passes (1099); `/rml` and all 25 ready pages return 200 and pass the 390px
   check; no SVG changed. Open gaps re-checked: none touched by this commit.
 
+- 2026-12-23 — daily run. `776598b` follows rml from `9048b37` to `70b426f` (2 commits, 5
+  files). `executor`: the binary row describes `ColumnSplit`/`SplitLayout`, `executor_test` 32→34
+  with the per-channel sweep; `lowering`: a gap row and a ninth "between the sweeps" row (the
+  section is renamed from "After the benchmark report", same anchor), the tests paragraph, the
+  threads paragraph and "Where it stands" on the new sweep; `benchmarks`: summary, per-model
+  corners, wins, the four trailing models, the LSTM worked example, thread scaling (27 of 171) and
+  the StableHLO outliers all re-read from the 2026-12-22 report, and the "nine changes after the
+  report" paragraph dropped since the sweep includes them; `stack`: status section. `ops.cc` links
+  past L1077 (+26), `executor_test.cc` past L153 (+25) and `docs/progress.md` past L180 (+1/+2)
+  re-lined on 10 pages; a link check against the new commit finds every file and range. No new
+  modules or examples. Full suite passes (1099); `/rml` and all 25 ready pages return 200 and pass
+  the 390px check; no SVG changed.
+
+
 ## Deliberate deviations
 
 - **Commit-message numbers are not quoted.** Several upstream commits carry timings in their
@@ -363,6 +376,10 @@ session-only `/loop` jobs that built pages earlier are retired.
   `docs/kernels.md` and `docs/bench/frameworks.md`.
 
 ## Open gaps / questions for the owner
+
+- **`docs/progress.md` L182 still says 32 of 171.** The open small-ops item quotes the
+  2026-11-03 count; the 2026-12-22 report (`frameworks.md` L377) has 27 of 171. `benchmarks`,
+  `lowering` and `stack` quote 27 from the report and link L182 as the open item.
 
 - **`docs/models.md` L44 rounds the int8 KV cache to half of f16.** It gives 0.54 GB for Llama
   3.1 8B at 8K tokens, but `KvCache`'s int8 rows carry one f32 scale per 32 channels
