@@ -3,13 +3,13 @@
 Running log for the rml build loop and the daily Routine. Read this first, update it last.
 The contract is `specs/rml.md` (spec v2); this file records where the build actually stands.
 
-**Last updated:** 2026-12-23 (daily run). rml build complete; maintaining daily. Followed rml to `70b426f` (2026-12-22): per-channel binary broadcasts on the fast kernel (`executor`, `lowering`) and a full benchmark re-sweep on a new host (`benchmarks`, `lowering`, `stack` quote the 2026-12-22 numbers). The next run follows upstream: when rml's origin/main moves, re-check every affected page and move the pin.
+**Last updated:** 2026-12-24 (daily run). rml build complete; maintaining daily. rml's origin/main unchanged at `70b426f` (2026-12-22); only `analyzed_on` moved. The next run follows upstream: when rml's origin/main moves, re-check every affected page and move the pin.
 
 ## Upstream pin
 
 `rayaq-siddiqui/rml@70b426f792ce4bb6e56b6e73288575b0dfd5bca6` (committed 2026-12-22,
 "bench: re-sweep every framework and rml cell on the new host"), rml 0.1.0, Apache-2.0,
-analyzed 2026-12-23. Moved on 2026-12-23 from `9048b37` (2 commits: `6070086` adds `ColumnSplit` /
+analyzed 2026-12-24. Moved on 2026-12-23 from `9048b37` (2 commits: `6070086` adds `ColumnSplit` /
 `SplitLayout` to `rml/graph/ops.cc`/`ops.h` so a `[N, C, 1, 1]` operand runs on the fast binary
 kernel, with two new `executor_test` tests and progress.md L181; `70b426f` rewrites
 `docs/bench/frameworks.md` from a 2026-12-22 sweep on a 2.1 GHz host and adds progress.md L184). Held in
@@ -374,6 +374,10 @@ session-only `/loop` jobs that built pages earlier are retired.
 - **Commit-message numbers are not quoted.** Several upstream commits carry timings in their
   messages (for example the small-ops grain change); pages quote only `docs/progress.md`,
   `docs/kernels.md` and `docs/bench/frameworks.md`.
+
+- 2026-12-24 — daily run. rml's origin/main unchanged at `70b426f` (2026-12-22); no page
+  changed, `analyzed_on` moved to today. The full suite passes (1099); `/rml` and all 25 ready
+  pages return 200 and pass the 390px check. Open gaps unchanged (no upstream change).
 
 ## Open gaps / questions for the owner
 
