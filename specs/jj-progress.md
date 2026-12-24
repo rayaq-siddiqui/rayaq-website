@@ -3,13 +3,13 @@
 Running log for the daily jj architecture Routine. Read this first, update it last.
 The contract is `specs/jj.md` (spec v2); this file records where the build actually stands.
 
-**Last updated:** 2026-12-23 (122nd run): pin moved `49e88bb..cfad040` (0.48.0). **The
+**Last updated:** 2026-12-24 (123rd run): pin moved `cfad040..4bdf736` (0.48.0). **The
 build is complete: every §8A.1 command and every §5 topic has a page.** Later runs are maintenance only.
 
 ## Upstream pin
 
-`jj-vcs/jj@cfad040e32c66ca9cc325de754534841a0958cac` (committed 2026-12-23, version
-0.48.0), analyzed 2026-12-23. Held in `jj_docs.UPSTREAM`. Previous pin: `49e88bb`.
+`jj-vcs/jj@4bdf736350aa8edacdd213475eb181f43cfa7f7d` (committed 2026-12-24, version
+0.48.0), analyzed 2026-12-24. Held in `jj_docs.UPSTREAM`. Previous pin: `cfad040`.
 
 ## §10 acceptance criteria
 
@@ -33,7 +33,12 @@ build is complete: every §8A.1 command and every §5 topic has a page.** Later 
 - [x] The daily Routine has run in maintenance mode (second and third runs: no change; fourth
       run: pin bumped; fiftieth to 122nd runs: pin bumped or re-checked).
 
-## Sixty-fourth to 122nd runs (2026-10-20 to 2026-12-23)
+## Sixty-fourth to 123rd runs (2026-10-20 to 2026-12-24)
+
+- `7615234`, `7cb3b98` `cfad040..4bdf736`: conflicts covers `SimplificationMapping`; revsets moves
+  `MAX_TREE_DEPTH` to `dsl_util.rs` and notes the depth check during alias expansion; git-export and
+  git-import note unparsable stored refs are skipped; COMMANDS `config list` line 45; line shifts on 17
+  pages. Templater `if()` change is on no page. No proto changes; no new gaps.
 
 - `4910b25` `49e88bb..cfad040`: `jj config gc [PATHS]...` filters which configs are collected
   (config-gc gains the filter, `resolve_filter_path` and the skip check); `jj new --editor` opens the
