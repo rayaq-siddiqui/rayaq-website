@@ -4,8 +4,8 @@ This is the running log for the daily ml-models Routine. Read it first and updat
 The contract is `specs/ml-models.md` (spec v2, read-only without the owner's say-so). This file
 records where the build actually stands.
 
-**Last updated:** 2026-12-17 (ninth weekly audit: the PyTorch pin moved to v2.16.0, and the
-worked examples no longer depend on the Python version). Spec
+**Last updated:** 2026-12-24 (tenth weekly audit: the XGBoost pin moved to v3.5.0, and three
+open models joined the upcoming list). Spec
 v2 widens the section from model architectures to all of machine learning: 12 areas, 100
 pages, a seven-step learning path and a fixed page format. Every queue item is ready (1-100;
 audits added `matrix-decompositions`, `iterative-solvers`, `numerical-stability`,
@@ -18,10 +18,10 @@ Nothing is queued, so the next run is the next weekly audit (spec §8.1).
 |---|---|---|---|---|---|---|
 | `pytorch` | PyTorch | `v2.16.0` | `27e20e8715c941909a0fabc8d9efb408936a04b1` | 2026-12-11 | BSD-3-Clause (`LICENSE`) | 2026-12-17 |
 | `sklearn` | scikit-learn | `1.10.0` | `6bc0bbcca5e0d30fec68ec4be8363e5a1a787516` | 2026-12-09 | BSD-3-Clause (`COPYING`) | 2026-12-10 |
-| `xgboost` | XGBoost | `v3.4.2` | `fdf0888bedddbd444d72994d845c59b3ca182c5b` | 2026-09-15 | Apache-2.0 (`LICENSE`) | 2026-10-08 |
+| `xgboost` | XGBoost | `v3.5.0` | `e7af83f73036892b4f82b08f73efe06b3904e392` | 2026-12-21 | Apache-2.0 (`LICENSE`) | 2026-12-24 |
 
 The pins live in `ml_models_docs.PINS`. Each tag was the latest stable release on the analysis
-date. PyTorch moved from `v2.14.1` to `v2.15.0` in the 2026-10-29 audit (`361aea4`); scikit-learn moved from `1.9.1` to `1.10.0` in the 2026-12-10 audit (`6f365a2`..`d6afb14`); PyTorch moved from `v2.15.0` to `v2.16.0` in the 2026-12-17 audit (see its row). Every `pin:path` source in the spec's
+date. PyTorch moved from `v2.14.1` to `v2.15.0` in the 2026-10-29 audit (`361aea4`); scikit-learn moved from `1.9.1` to `1.10.0` in the 2026-12-10 audit (`6f365a2`..`d6afb14`); PyTorch moved from `v2.15.0` to `v2.16.0` in the 2026-12-17 audit (see its row); XGBoost moved from `v3.4.2` to `v3.5.0` in the 2026-12-24 audit (`5a48713`). Every `pin:path` source in the spec's
 page tables was checked to exist at its pin with `git cat-file -e`.
 
 To verify line ranges, clone each pin shallow and sparse at its tag, in a scratch directory:
@@ -29,7 +29,7 @@ To verify line ranges, clone each pin shallow and sparse at its tag, in a scratc
 ```bash
 git clone --depth 1 --branch v2.16.0 --filter=blob:none --sparse https://github.com/pytorch/pytorch pt
 git clone --depth 1 --branch 1.10.0 --filter=blob:none --sparse https://github.com/scikit-learn/scikit-learn skl
-git clone --depth 1 --branch v3.4.2 --filter=blob:none --sparse https://github.com/dmlc/xgboost xgb
+git clone --depth 1 --branch v3.5.0 --filter=blob:none --sparse https://github.com/dmlc/xgboost xgb
 git -C pt sparse-checkout set --no-cone torch/nn torch/optim torch/amp   # plus what the page needs
 ```
 
@@ -133,10 +133,13 @@ each range lies inside its file.
 - `linear_model/_logistic.py`: `_check_solver` 97-140, `LogisticRegression` docstring
   1152-1338, `__init__` 1462-1491.
 
-### XGBoost v3.4.2 (start lines)
+### XGBoost v3.5.0 (start lines)
 
-- `python-package/xgboost/training.py`: `train` 53.
-- `python-package/xgboost/sklearn.py`: `XGBModel` 866, `XGBClassifier` 1759.
+- `python-package/xgboost/training.py`: `train` 53-212.
+- `python-package/xgboost/sklearn.py`: `XGBModel` 902, `XGBClassifier` 1793.
+- `src/tree/split_gain.h` (new in 3.5): `CalcWeight` 89-102, `CalcGain` 105-120.
+- `src/tree/hist/evaluate_splits.h`: `EnumerateSplitImpl` 47-135.
+- `src/tree/tree_model.cc`: `RegTree::FinalizeLeaves` 951-963.
 
 ## Known gaps and deviations
 
@@ -232,6 +235,7 @@ Open gaps from these runs:
 
 | Date | Checked | Found | Added |
 |---|---|---|---|
+| 2026-12-24 | Pins (`git ls-remote --tags`), the XGBoost v3.5.0 release notes and a diff of every linked XGBoost file against v3.4.2; the Hugging Face models API (by 7-day likes) and papers API | XGBoost `v3.5.0` is final (2026-12-21); PyTorch v2.16.0 and scikit-learn 1.10.0 are still the latest stable. All 44 XGBoost links on 4 pages were remapped: `CalcWeight`/`CalcGain` moved to `split_gain.h`, `EnumerateSplit` became `EnumerateSplitImpl` (skips empty bins, reports missing values from the forward scan), leaves are now scaled by the learning rate in `RegTree::FinalizeLeaves`, `scale_pos_weight` applies only to logistic objectives, `XGBRanker.score` uses `best_iteration`. INTELLECT-4, Hydra-1-Flash and Nemotron-Labs Dory 2.0 (Elastic Latent Recurrence) qualified with arXiv reports; FLiTo and ActionMeshV2 (3D/4D generation) have reports but no page area to link; Muse-Glimmer-1.5, NemoChonk-Flash/Nano, Nemotron-Labs-Cascade-3, Relic-Y2K, Hy4.1-flash, SmolSwarm-9B and several speech models have no report of their own | `5a48713` the XGBoost pin and remapped templates; `459b35d` the three `UPCOMING_MODELS` entries; this record. No page added |
 | 2026-12-17 | Pins (`git ls-remote --tags`) and a diff of every linked PyTorch file between v2.15.0 and v2.16.0; the Hugging Face models API (by 7-day likes) and model cards; the suite under Python 3.13 | PyTorch `v2.16.0` is final (2026-12-11); scikit-learn 1.10.0 and XGBoost v3.4.2 are still the latest stable. All 718 PyTorch ranges on 65 pages were remapped (340 moved, 58 of them with changed content, reviewed by hand). No open-weight release since 2026-12-10 qualified: DeepSeek-V4.1-Flash-1214 is a checkpoint refresh with no new report; NemoChonk-Nano-95B-A7B-Preview, ACE Music v1 Flash (a looped transformer for music), clef-2, Inkling-2-Mini-Base and realtime1-mini-thinker have no arXiv report. Under Python ≥ 3.12 the worked examples changed and `numerical-stability` returned 500 | `54eacb4` a version-independent `sum` for the helpers, with a test; the seven `remap pytorch links to v2.16.0` commits; the pin commit; this record. No page added (the remap was this audit's work) |
 | 2026-12-10 | Pins (`git ls-remote --tags`); the scikit-learn 1.10.0 changelog and a diff of every linked file; the Hugging Face models API (by 7-day likes), model cards and the Hugging Face papers API | scikit-learn 1.10.0 is final (2026-12-09); PyTorch v2.15.0 and XGBoost v3.4.2 are still the latest stable. All 453 scikit-learn links on 38 pages were remapped and the 1.10 API changes written in. FLUNG 8B qualified (open weights and an arXiv paper): a language flow model trained with variational flow matching. Nanbeige4.3-3B and Qwen4-35B-A3B have no linkable arXiv report | `6f365a2`, `106bd5f`, `f83aaf1`, `39f188d` the remapped templates; `d6afb14` the pin; `a6f6797` the FLUNG 8B `UPCOMING_MODELS` entry; this record |
 | 2026-12-03 | Pins (`git ls-remote --tags`); the Hugging Face models API (by likes, created since the last audit), model cards, `config.json` files and the Hugging Face papers API; the specialized area against topics pages name but do not cover | No pin moved: PyTorch v2.15.0 (v2.16.0-rc2 is the newest tag), scikit-learn 1.9.1 (1.10.0rc1 is the newest) and XGBoost v3.4.2 are still the latest stable. Xing4.1-Preview qualified (open weights and a technical report, arXiv 2611.22115): 285B total, about 17B active, 256 routed experts with 8 chosen plus one shared, MLA with DeepSeek Sparse Attention, a 1M-token YaRN context, one MTP layer, pretrained on 8,192 Ascend 910C cards. Ergo has no technical report. InfoNCE, MoCo and collapse were named on `loss-functions`, `multimodal-models` and `two-tower-models` with no page of their own (logged as a gap since spec v2) | `bd7fcaa` contrastive-learning helpers and tests; `e15bebb` the `contrastive-learning` page (§5 row, registry, queue 100) plus the Xing4.1-Preview `UPCOMING_MODELS` entry |
@@ -262,27 +266,26 @@ the full notes):
 - Nanbeige4.3-3B (report only as a PDF on Hugging Face) and Qwen4-35B-A3B (cites an
   unpublished report) were not added: the `UPCOMING_MODELS` test requires an arXiv link.
 
-Notes from the 2026-12-17 audit:
+Notes from the 2026-12-17 audit (condensed): the v2.16.0 remap went through difflib equal
+blocks with hand remaps for `SDPBackend`, `nn.ModuleList` and `ProfilerAction`. Not yet
+described from v2.16.0: `disallow_implicit_grad_accumulation`, `torch.load` no longer
+dispatching TorchScript archives, `preserve_state_dtype_on_load`, `clip_grad` `dtype`,
+uneven `fully_shard`, `.zst` chrome traces.
 
-- The remap mapped each range through difflib's equal blocks; all 282 moved-only ranges were
-  checked to have identical content at the new lines. Remaps done by hand: the `SDPBackend`
-  docstring left `torch/nn/attention/__init__.py` for `torch/csrc/Module.cpp` 3471-3496;
-  `nn.ModuleList` now ends at `container.py` 506; `ProfilerAction` widened to 1020-1036 for
-  the new `PENDING_FINALIZE`.
-- v2.16.0 changes now on the pages: `GradScaler`'s `device` defaults to `None` (the current
-  accelerator, else `"cuda"`); FSDP1's `NO_SHARD` is deprecated in favour of DDP.
-- v2.16.0 changes in linked code not yet described: `backward`/`autograd.grad` take
-  `disallow_implicit_grad_accumulation` and any `Mapping` for `inputs`; `torch.load` no
-  longer hands TorchScript archives to `torch.jit.load` and `weights_only=True` needs the zip
-  format; `Optimizer.load_state_dict` warns about dtype casting
-  (`torch.optim.preserve_state_dtype_on_load`); `clip_grad` norms take a `dtype`; SDPA's
-  docstring names fused kernels on CUDA, XPU, CPU and MPS; `fully_shard` allows uneven
-  sharding on any dim; `export_chrome_trace` writes `.zst`; the CPU `cascade_sum` is now
-  templated on a load map.
-- Gaps: no tool to change the trigger's schedule was available, so it still fires every 5
-  hours. WebSearch/WebFetch were not used; models were found through the Hugging Face API.
-  No foundations page was added this week; eigen/SVD, decompositions, norms and conditioning
-  already have pages.
+Notes from the 2026-12-24 audit:
+
+- XGBoost v3.5.0 changes in linked code not yet described: `max_cat_to_onehot` now defaults to
+  one-hot for every categorical split (UINT32_MAX); new `multi_projection_ratio`;
+  `binary:logitraw` and `reg:squaredlogerror` deprecated (gblinear still deprecated);
+  `base_weights` are serialized before the learning rate; the ranking intercept is zero;
+  `ndcg`/`map` without a cutoff use the full list; `IsValidExpandEntry` tests
+  `!(loss_chg > 0)` instead of `kRtEps`.
+- Candidate page: looped / latent recurrent language models (ELR, ACE Music's looped
+  transformer). Not built this week; the ELR abstract alone is not enough to write the
+  mechanics to §6 depth.
+- Gaps: there is still no tool to change the trigger's schedule, so it fires every 5 hours.
+  arxiv.org returned 403 through the proxy; reports were read through the Hugging Face papers
+  API, and WebSearch/WebFetch were not used. Foundations: no new gap found.
 
 ## Queue
 
