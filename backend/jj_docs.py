@@ -2,10 +2,10 @@ import re
 
 UPSTREAM = {
     "repo": "https://github.com/jj-vcs/jj",
-    "commit": "cfad040e32c66ca9cc325de754534841a0958cac",
-    "commit_date": "2026-12-23",
+    "commit": "4bdf736350aa8edacdd213475eb181f43cfa7f7d",
+    "commit_date": "2026-12-24",
     "version": "0.48.0",
-    "analyzed_on": "2026-12-23",
+    "analyzed_on": "2026-12-24",
 }
 
 TOPICS = [
@@ -871,7 +871,7 @@ COMMANDS = [
         "category": 'Configuration',
         "tier": 'B',
         "summary": 'List variables set in config files, along with their values.',
-        "source": ('cli/src/commands/config/list.rs', 44),
+        "source": ('cli/src/commands/config/list.rs', 45),
     },
     {
         "command": 'config path',
