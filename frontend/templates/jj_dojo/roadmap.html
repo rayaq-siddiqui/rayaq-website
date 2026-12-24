@@ -32,6 +32,10 @@
 {% set apism = "src/state/api_state_manager.ts" %}
 {% set wsm = "src/state/workspace_state_manager.ts" %}
 {% set statebuild = "src/state/BUILD.bazel" %}
+{% set wc = "src/ui/working_copy/working_copy.ts" %}
+{% set wctest = "src/ui/working_copy/working_copy_test.ts" %}
+{% set rs = "src/ui/working_copy/resource_state.ts" %}
+{% set wsuri = "src/utils/workspace_uri.ts" %}
 {% macro page(slug) -%}{{ url_for('jj_dojo', slug=slug) }}{%- endmacro %}
 {% macro box(x, y, w, title, sub, link, planned=False) -%}
   <a href="{{ link }}">
@@ -59,8 +63,9 @@
   <code>ApiImpl</code>. Its repo state comes from an <code>ApiStateManager</code> that refetches through a
   <code>WorkspaceStateManager</code> whenever the watcher reports a change, and overlays an estimate from the
   <code>OptimisticStateEstimator</code>, which takes the place of the plan's PendingSnapshotsManager. So
-  <code>onStateChanged</code> fires, and the <code>jj-working-copy-parent</code> provider refreshes. The
-  graph still gets fake data. The op-head and network-reconnect watchers are interfaces the state manager
+  <code>onStateChanged</code> fires, the <code>jj-working-copy-parent</code> provider refreshes, the
+  commit graph draws the real log, and a Source Control view lists the working copy's changes
+  (<a href="#working-copy">below</a>). The op-head and network-reconnect watchers are interfaces the state manager
   accepts but <code>ApiImpl</code> doesn't pass, and telemetry is a bare interface. Everything else is
   <span class="dojo-planned-badge">planned</span>. The M1–M4 labels on this page come from the four-milestone
   timeline <code>intro.md</code> carried until this pin; it now points to a GitHub project board instead
@@ -127,10 +132,10 @@
     <thead><tr><th>Component</th><th>The plan says</th><th>At this pin</th></tr></thead>
     <tbody>
       <tr><td>VS Code commands</td><td>Mostly shared. Forge commands such as upload, sync and submit are not.</td><td>Two commands, both for merge conflicts: <code>jj.mergeConflict.acceptAllSides</code> and <code>acceptOneSide</code> (<a href="{{ page('activation') }}#package-json">activation</a>). Upstreaming the "Open Diff" commands is part of M1.</td></tr>
-      <tr><td>Commit graph</td><td>Shared.</td><td>Landed, and marked <em>Done</em> in M1. The <a href="{{ page('graph-protocol') }}">protocol</a>, <a href="{{ page('graph-layout') }}">layout</a> and <a href="{{ page('graph-webview') }}">webview</a> pages cover it. The host still feeds it fake data: the client and the state managers are constructed, but the graph doesn't read from them.</td></tr>
+      <tr><td>Commit graph</td><td>Shared.</td><td>Landed, and marked <em>Done</em> in M1. The <a href="{{ page('graph-protocol') }}">protocol</a>, <a href="{{ page('graph-layout') }}">layout</a> and <a href="{{ page('graph-webview') }}">webview</a> pages cover it. It now draws the real repository: the host converts the <code>Api</code>'s repo state into the graph's protocol types and reports the selected commit back.</td></tr>
       <tr><td>Split editor</td><td>Shared.</td><td><span class="dojo-planned-badge">planned</span> Not in the tree.</td></tr>
       <tr><td>Commit dialog</td><td>"Very hard to externalize due to its strong internal ties."</td><td><span class="dojo-planned-badge">planned</span> M3 needs a commit dialog webview for <code>jj describe</code> and <code>jj commit</code>.</td></tr>
-      <tr><td>File system providers</td><td>Shared.</td><td>Landed. <code>JjUiBase</code> registers four read-only providers: <code>CommitIdFileSystemProvider</code> for the <code>jj-commits</code> scheme, <code>EmptyFileSystemProvider</code> for <code>jj-empty-file-system</code>, <code>FileIdFileSystemProvider</code> for <code>jj-file-id</code> and <code>WorkingCopyParentFileSystemProvider</code> for <code>jj-working-copy-parent</code> (<a href="{{ src(ui, 36, 71) }}">source</a>), though nothing opens such a URI yet. See <a href="#fs-providers">below</a>.</td></tr>
+      <tr><td>File system providers</td><td>Shared.</td><td>Landed. <code>JjUiBase</code> registers four read-only providers: <code>CommitIdFileSystemProvider</code> for the <code>jj-commits</code> scheme, <code>EmptyFileSystemProvider</code> for <code>jj-empty-file-system</code>, <code>FileIdFileSystemProvider</code> for <code>jj-file-id</code> and <code>WorkingCopyParentFileSystemProvider</code> for <code>jj-working-copy-parent</code> (<a href="{{ src(ui, 46, 95) }}">source</a>). The Source Control view's quick diff opens <code>jj-working-copy-parent</code> and, behind an undeclared setting, <code>jj-commits</code> URIs (<a href="#working-copy">below</a>). See <a href="#fs-providers">below</a>.</td></tr>
       <tr><td>Conflict marker highlighter</td><td>Shared.</td><td>Landed. See <a href="{{ page('merge-conflicts') }}">merge-conflict support</a>.</td></tr>
       <tr><td><code>package.json</code></td><td>"Hard to share due to very different contents."</td><td>The public manifest is small. See <a href="{{ page('activation') }}#package-json">activation</a>.</td></tr>
     </tbody>
@@ -189,6 +194,41 @@
   provider refreshes as files change (<a href="#state-managers">below</a>).
 </p>
 
+<h3 id="working-copy">The Source Control working copy</h3>
+
+<p>
+  <code>JjUiBase</code> creates a <code>jj</code> source control for the first workspace folder and hands it
+  to a <code>WorkingCopy</code> together with the graph's selected-commit event
+  (<a href="{{ src(ui, 56, 64) }}">source</a>). Each time the <code>Api</code>'s state changes it fetches the
+  repo state and calls <code>WorkingCopy.update</code>, logging any error
+  (<a href="{{ src(ui, 105, 117) }}">source</a>). The commit box is hidden, and four resource groups appear
+  in the Source Control view (<a href="{{ src(wc, 51, 77) }}">source</a>):
+</p>
+
+<ul>
+  <li><strong>Conflicts in Working Copy</strong>, the repo state's conflicted files, with two-sided conflicts
+    tagged <code>twoSidedConflict</code> (<a href="{{ src(wc, 205, 215) }}">source</a>);</li>
+  <li><strong>Changes in Working Copy</strong>, the working-copy commit's files, shown even when empty, with
+    the file count as the view's badge (<a href="{{ src(wc, 142, 163) }}">source</a>);</li>
+  <li><strong>Changes in Parent</strong>, shown only when the working copy has exactly one mutable parent
+    (<a href="{{ src(wc, 165, 203) }}">source</a>);</li>
+  <li><strong>Changes in Selected Commit</strong>, the files of the commit selected in the graph, labelled
+    with its display ID and bookmarks, and followed to its newest version on each update
+    (<a href="{{ src(wc, 120, 139) }}">source</a>).</li>
+</ul>
+
+<p>
+  Group labels add the commit's display ID while <code>jj.graph.showChangeId</code> is on. The
+  <code>WorkingCopy</code> is also the quick-diff provider: the original of a file is its
+  <code>jj-working-copy-parent</code> URI, or, when the undeclared <code>jj.includeParentInWorkingCopyDiffs</code>
+  setting is true (or <code>"auto"</code> and the working copy is empty) and there is one parent, a
+  <code>jj-commits</code> URI for that parent with <code>showParents</code>, so the diff also covers the
+  parent's changes (<a href="{{ src(wc, 92, 115) }}">source</a>). Each row's URI is the file's path under the
+  workspace root (<a href="{{ src(wsuri, 20, 29) }}">source</a>), and clicking it runs
+  <code>jj.openFileIn</code> (<a href="{{ src(rs, 27, 36) }}">source</a>), a command nothing registers at
+  this pin. 24 tests cover the groups, labels and quick diff (<a href="{{ src(wctest) }}">source</a>).
+</p>
+
 <h3 id="api-layer">API layer</h3>
 
 <p>
@@ -207,7 +247,7 @@
       <tr><td>FileSystemWatcher</td><td>Watches for file changes and feeds WorkspaceStateManager and PendingSnapshotsManager.</td><td>Landed. <code>activate</code> builds a <code>LocalFileSystemWatcher</code> on the workspace and hands it to <code>ApiImpl</code>. See <a href="#file-system-watcher">§5</a>.</td></tr>
       <tr><td>JJ PubSub</td><td>Watches for changes to jj's global op head (see <a href="{{ url_for('jj', slug='operations') }}">operations</a>).</td><td><span class="dojo-planned-badge">in progress</span> M2. Only an <code>OpHeadWatcher</code> interface with a <code>subscribe</code> method, and no implementation. <code>ApiStateManager</code> accepts one as an option, but <code>ApiImpl</code> doesn't pass one. See <a href="#interfaces">§4</a>.</td></tr>
       <tr><td>Forge Manager</td><td>Internally <code>ChangelistStateManager</code>, which tracks CL state with one CL per commit and a single remote. Externally it needs one implementation per forge. GitHub pull requests map to many commits, and several remotes may be needed.</td><td><span class="dojo-planned-badge">planned</span> M4.</td></tr>
-      <tr><td><code>Api</code> facade</td><td>Not named in the plan; the "API exposed to the UI layer".</td><td>Landed with an <code>onStateChanged</code> event, <code>waitUntilInitialized</code>, <code>getRepoState</code>, <code>getRepoAndWorkingCopyState</code>, an optional <code>refresh</code>, <code>readFileAtCommit</code> and <code>readFileById</code> (<a href="{{ src(api, 261, 305) }}">source</a>). <code>ApiImpl</code> takes the client and the watcher, delegates state to an <code>ApiStateManager</code> and passes the file reads straight to the client (<a href="{{ src(apiimpl, 33, 119) }}">source</a>); <code>activate</code> hands it to the UI (<a href="{{ src(ext, 39, 42) }}">source</a>).</td></tr>
+      <tr><td><code>Api</code> facade</td><td>Not named in the plan; the "API exposed to the UI layer".</td><td>Landed with an <code>onStateChanged</code> event, <code>waitUntilInitialized</code>, <code>getRepoState</code>, <code>getRepoAndWorkingCopyState</code>, an optional <code>refresh</code>, <code>readFileAtCommit</code> and <code>readFileById</code> (<a href="{{ src(api, 299, 343) }}">source</a>). <code>ApiImpl</code> takes the client and the watcher, delegates state to an <code>ApiStateManager</code> and passes the file reads straight to the client (<a href="{{ src(apiimpl, 33, 126) }}">source</a>); <code>activate</code> hands it to the UI (<a href="{{ src(ext, 40, 43) }}">source</a>).</td></tr>
       <tr><td>NetworkReconnectWatcher, Telemetry</td><td>Not in the plan.</td><td>Interfaces only, with no implementation. <code>ApiStateManager</code> accepts a network-reconnect watcher, but nothing passes one; nothing uses telemetry. See <a href="#interfaces">§4</a>.</td></tr>
     </tbody>
   </table>
@@ -293,7 +333,7 @@
 
 <p class="jj-source">
   <a href="{{ src(client) }}">client.ts</a> (88 lines),
-  <a href="{{ src(sclient) }}">subprocess_client.ts</a> (548 lines),
+  <a href="{{ src(sclient) }}">subprocess_client.ts</a> (574 lines),
   <a href="{{ src(sub) }}">subprocess_util.ts</a> (90 lines), their tests,
   <a href="{{ src(api) }}">src/api/api.ts</a> and <a href="{{ src(subbuild, 21, 63) }}">BUILD.bazel</a>
 </p>
@@ -305,7 +345,7 @@
   which may be that unpublished operation, and <code>conflictedFiles</code>. Unlike a commit's
   <code>files</code>, which only lists what it changed, that holds every conflicted file in the working
   copy, including conflicts inherited from a parent or made by merging several parents
-  (<a href="{{ src(api, 154, 174) }}">source</a>). Its doc comment explains the
+  (<a href="{{ src(api, 192, 212) }}">source</a>). Its doc comment explains the
   optional <code>lastKnownUnpublishedOperation</code> argument. Because an unpublished snapshot is never
   remembered, jj keeps snapshotting the same files again, which caused "resource exhaustion issues
   internally inside Google". The internal extension passes the last unpublished operation to its server as
@@ -323,18 +363,21 @@
 
 <p>
   The types it returns live in the <code>//src/api</code> package. A
-  <a href="{{ src(api, 55, 145) }}"><code>Commit</code></a> carries:
+  <a href="{{ src(api, 55, 183) }}"><code>Commit</code></a> carries:
 </p>
 
 <ul>
   <li>its ID and change ID, <code>parentIds</code> and <code>childIds</code>;</li>
+  <li><code>elidedParentIds</code>, the nearest visible ancestors it reaches only through hidden direct
+    parents, and <code>hasElidedParent</code>, set when a hidden direct parent has no visible ancestor
+    at all, so the graph draws jj's trailing <code>~</code> (<a href="{{ src(api, 61, 91) }}">source</a>);</li>
   <li>whether it is immutable: the root commit or an ancestor of <code>immutable_heads()</code>;</li>
   <li><code>files</code>, the files it modifies, each a <code>CommitFile</code> with a path, a
     modification type (<code>ADDED</code>, <code>MODIFIED</code>, <code>DELETED</code>,
     <code>RENAMED</code>, <code>COPIED</code>, <code>CONFLICTED</code> or <code>UNKNOWN</code>), its
     metadata as a <a href="{{ page('utils') }}#files"><code>Merge</code></a> of optional file IDs that may
     be conflicted, and, for a move or copy, the <code>source</code> path
-    (<a href="{{ src(api, 227, 259) }}">source</a>);</li>
+    (<a href="{{ src(api, 265, 297) }}">source</a>);</li>
   <li>whether it is the working copy (<code>active</code>) or a parent of it
     (<code>isWorkingCopyParentCommit</code>);</li>
   <li>its full description and a <code>descriptionTitle</code>, "usually" the first line;</li>
@@ -342,12 +385,12 @@
   <li>the display ID with how much of it to highlight, and the change offset when the change is
     divergent;</li>
   <li>its <code>bookmarks</code>, each with a name, an optional remote, <code>needsUpload</code> (jj's
-    <code>*</code>) and <code>isConflicted</code> (<a href="{{ src(api, 186, 198) }}">source</a>);</li>
+    <code>*</code>) and <code>isConflicted</code> (<a href="{{ src(api, 224, 236) }}">source</a>);</li>
   <li><code>ancestors</code> and <code>descendants</code>, read-only sets of commit IDs that include the
     commit itself;</li>
   <li><code>workingCopies</code>: the workspaces whose working copy it is, each with a jj workspace name,
     an optional root path, a display name, and <code>currentWorkspace</code>, true for the workspace the
-    client runs in (<a href="{{ src(api, 200, 225) }}">source</a>).</li>
+    client runs in (<a href="{{ src(api, 238, 263) }}">source</a>).</li>
 </ul>
 
 <p>
@@ -355,7 +398,7 @@
   hex string and implement <code>HashMapKey</code>, as does the new <code>FileId</code>, so they can be <a href="{{ page('utils') }}#hashmap">
   <code>HashMap</code></a> keys (<a href="{{ src(api, 23, 53) }}">source</a>). A <code>MutableCommit</code>
   mapped type drops the <code>readonly</code>s and turns the read-only sets into <code>HashSet</code>s, so
-  the client can fill them in (<a href="{{ src(api, 147, 152) }}">source</a>). These are not the commit
+  the client can fill them in (<a href="{{ src(api, 185, 190) }}">source</a>). These are not the commit
   graph's own <a href="{{ page('graph-protocol') }}">protocol types</a>; nothing converts one into the other
   yet.
 </p>
@@ -366,45 +409,52 @@
 </p>
 
 <ol>
-  <li><a href="{{ src(sclient, 250, 269) }}"><code>snapshotWithoutIntegrating</code></a> runs
+  <li><a href="{{ src(sclient, 252, 269) }}"><code>snapshotWithoutIntegrating</code></a> runs
     <code>jj --no-integrate-operation op log -n=1 --no-graph -T=id</code>. Running any command snapshots
     the working copy, and <code>--no-integrate-operation</code> keeps the resulting operation out of the
     op log, so this returns the ID of an unpublished operation (see
-    <a href="{{ url_for('jj', slug='operations') }}">operations</a>). A TODO notes that
-    <code>--no-graph</code> drops jj's elided edges, which the commit graph can't draw either.</li>
-  <li><a href="{{ src(sclient, 271, 402) }}"><code>getCommits</code></a> runs
+    <a href="{{ url_for('jj', slug='operations') }}">operations</a>).</li>
+  <li><a href="{{ src(sclient, 271, 426) }}"><code>getCommits</code></a> runs
     <code>jj --at-op &lt;op&gt; log --no-graph</code> with a template that prints one JSON object per
     commit, including its bookmarks, working copies and modified files, and, for the current working copy only,
-    its conflicted files (<a href="{{ src(sclient, 275, 321) }}">source</a>). Each working copy carries
+    its conflicted files (<a href="{{ src(sclient, 275, 344) }}">source</a>). Each working copy carries
     <code>currentWorkspace</code> from jj's <code>current_workspace()</code>
     (<a href="{{ src(sclient, 284) }}">source</a>).
+    Two fields reproduce the edges <code>jj log</code> draws through hidden commits, reading the user's
+    <code>revsets.log</code> through <code>config()</code>. <code>elidedParents</code> prints
+    <code>[]</code> when every parent is in that revset, and otherwise asks for
+    <code>heads(::(commit_id(X)-) &amp; (&lt;revsets.log&gt;)) ~ (commit_id(X)-)</code>: the nearest visible
+    ancestors, minus the direct parents. <code>hasElidedParent</code> is true when some parent is outside
+    the revset and has no ancestor in it (<a href="{{ src(sclient, 304, 334) }}">source</a>). A comment
+    names the trade-off: checking only direct parents keeps everything in one <code>jj log</code> call, so a
+    hidden merge with one bridged and one dead-end side reports <code>false</code>.
     The template is built field by field by
-    <a href="{{ src(sclient, 223, 248) }}"><code>toJsonObjectTemplate</code></a>. No revset is passed, so it
+    <a href="{{ src(sclient, 225, 250) }}"><code>toJsonObjectTemplate</code></a>. No revset is passed, so it
     shows whatever the user's default <code>log</code> revset selects. It then:
     <ul>
       <li>makes every display ID as long as the longest shortest unique prefix, and at least 4 characters
-        (<a href="{{ src(sclient, 344, 351) }}">source</a>);</li>
+        (<a href="{{ src(sclient, 368, 375) }}">source</a>);</li>
       <li>builds each commit's child list from the parent lists, and marks the working copy's parents
-        (<a href="{{ src(sclient, 353, 369) }}">source</a>);</li>
+        (<a href="{{ src(sclient, 377, 393) }}">source</a>);</li>
       <li>gives the working-copy commit a <code>default</code> workspace rooted at the client's directory
         when jj reports none, which jj does when there is only one workspace. A comment admits this is
         "technically not correct" for a renamed default workspace. That fallback is marked current
-        (<a href="{{ src(sclient, 371, 384) }}">source</a>);</li>
+        (<a href="{{ src(sclient, 395, 408) }}">source</a>);</li>
       <li>fills in every commit's ancestors and descendants with
         <a href="{{ page('utils') }}#commit-topology"><code>commit_topology</code></a>
-        (<a href="{{ src(sclient, 395, 397) }}">source</a>);</li>
+        (<a href="{{ src(sclient, 419, 421) }}">source</a>);</li>
       <li>returns the commits together with the working copy's conflicted files, mapped the same way as
-        a commit's files (<a href="{{ src(sclient, 398, 401) }}">source</a>).</li>
+        a commit's files (<a href="{{ src(sclient, 422, 425) }}">source</a>).</li>
     </ul>
-    <a href="{{ src(sclient, 404, 444) }}"><code>rawCommitToApiCommit</code></a> appends
+    <a href="{{ src(sclient, 428, 470) }}"><code>rawCommitToApiCommit</code></a> appends
     <code>/&lt;offset&gt;</code> to a divergent commit's display ID, takes the first line as the title, and
     sets <code>needsUpload</code> for a local bookmark that is neither synced nor conflicted.
     <code>isImmutable</code> comes straight from the template. <code>files</code> now comes from the
-    template's <code>diff.files()</code> (<a href="{{ src(sclient, 425) }}">source</a>): jj's status maps to
+    template's <code>diff.files()</code> (<a href="{{ src(sclient, 451) }}">source</a>): jj's status maps to
     a modification type, with a conflicted file becoming <code>CONFLICTED</code> and an unknown status
     logged as an internal error and returned as <code>UNKNOWN</code>; <code>source</code> is set when the
     source path differs; and the metadata is a <code>Merge</code> built from the file IDs on each side
-    (<a href="{{ src(sclient, 455, 509) }}">source</a>).</li>
+    (<a href="{{ src(sclient, 481, 535) }}">source</a>).</li>
 </ol>
 
 <p>
@@ -420,7 +470,7 @@
 
 <p>
   <a href="{{ src(sclient, 62, 75) }}"><code>readFileAtCommit</code></a> calls
-  <a href="{{ src(sclient, 511, 548) }}"><code>fileShow</code></a>, which runs
+  <a href="{{ src(sclient, 537, 574) }}"><code>fileShow</code></a>, which runs
   <code>jj --at-op=&lt;op&gt; --color=never file show -r=&lt;id&gt; -- root:"&lt;path&gt;"</code>, adding
   <code>-</code> after the ID for <code>showParent</code>. Without an operation ID it passes
   <code>--ignore-working-copy</code> instead of <code>--at-op</code>. The quoted <code>root:</code> pattern makes the
@@ -447,25 +497,29 @@
 </p>
 
 <p>
-  The 36 <code>SubprocessClient</code> tests run the pinned <code>jj</code> (see
+  The 47 <code>SubprocessClient</code> tests run the pinned <code>jj</code> (see
   <a href="{{ page('build-and-test') }}#rule-jj">the jj rule</a>) in fresh repositories from
-  <a href="{{ page('build-and-test') }}#new-repo"><code>newRepo</code></a>. Fifteen cover a new repository, the
+  <a href="{{ page('build-and-test') }}#new-repo"><code>newRepo</code></a>. Twenty-five cover a new repository, the
   returned <code>opHead</code>, modified files of every kind including a symlink, conflicted files,
   descriptions (including binary data and a multi-line title), divergent commits with their change
   offsets, a conflict, ancestors and descendants across several commits, a second workspace, and a
   workspace path that starts with <code>-</code>, commits beyond <code>immutable_heads()</code> being
-  elided, and every parent of a merge working copy being marked (<a href="{{ src(sctest, 560, 628) }}">source</a>). The snapshot test reads the op log the same unpublished
+  elided, ten elided-parent cases (among them a diamond, merges with visible and elided parents, a bottom
+  missing parent, an unpublished snapshot at the boundary, a <code>revsets.log</code> that includes hidden
+  commits or spans several quoted lines, divergent commits, and <code>hasElidedParent</code> skipping a
+  hidden merge), and every parent of a merge working copy being marked (<a href="{{ src(sctest, 563, 1008) }}">source</a>). The snapshot test reads the op log the same unpublished
   way. A clean working copy adds no operation. A dirty file shows one "snapshot working copy" operation on
   top, and once the file is removed, the op log is back to what it was. Nothing was ever published
-  (<a href="{{ src(sctest, 242, 283) }}">source</a>). Five more run against a local repository with a
-  remote and check local, conflicted, synced, unsynced and diverged remote bookmarks
-  (<a href="{{ src(sctest, 630, 803) }}">source</a>). Eleven read files at a commit: text, text read without
+  (<a href="{{ src(sctest, 245, 286) }}">source</a>). Six more run against a local repository with a
+  remote and check local, conflicted, synced, unsynced and diverged remote bookmarks, and elided
+  parents across immutable history
+  (<a href="{{ src(sctest, 1010, 1236) }}">source</a>). Eleven read files at a commit: text, text read without
   an operation ID, binary data, a missing file, glob characters taken literally, <code>showParent</code> on a normal commit, files
   just under and just over the buffer limit, a file at an older <code>opHead</code> after its commit was rewritten or abandoned, and
   nested paths with spaces. On a merge commit the <code>showParent</code> reads are
-  expected to fail until the TODO above is fixed (<a href="{{ src(sctest, 805, 1065) }}">source</a>). Five
+  expected to fail until the TODO above is fixed (<a href="{{ src(sctest, 1238, 1498) }}">source</a>). Five
   read files by ID, one in a nested directory, which the test gets from <code>jj debug tree</code>
-  (<a href="{{ src(sctest, 1067, 1158) }}">source</a>). The <code>subprocess_util</code> test still runs
+  (<a href="{{ src(sctest, 1500, 1591) }}">source</a>). The <code>subprocess_util</code> test still runs
   <code>jj version</code>, and now checks the output names the <code>JJ_VERSION</code> its test target
   was built for (<a href="{{ src(subtest, 24, 39) }}">source</a>). <code>extension.ts</code>
   constructs the client, and <code>//src</code>'s <code>deps</code> now include
@@ -624,7 +678,7 @@
 
 <p>
   <code>activate</code> creates a <code>LocalFileSystemWatcher</code> on the workspace and passes it to
-  <code>ApiImpl</code> (<a href="{{ src(ext, 39, 42) }}">source</a>), and <code>//src</code> now lists
+  <code>ApiImpl</code> (<a href="{{ src(ext, 40, 43) }}">source</a>), and <code>//src</code> now lists
   both watcher targets in its <code>deps</code> (<a href="{{ src(srcbuild, 27, 49) }}">source</a>).
 </p>
 
@@ -642,7 +696,7 @@
     importing TypeScript libraries into Google. The extension's runtime dependencies at this pin are
     <code>@parcel/watcher</code>, <code>@vscode-elements/elements</code>, <code>@vscode/codicons</code>,
     <code>jsonc-parser</code>, <code>lit</code>, <code>safevalues</code> and <code>vscode-uri</code>
-    (<a href="{{ src('package.json', 115, 123) }}">source</a>).</li>
+    (<a href="{{ src('package.json', 130, 138) }}">source</a>).</li>
   <li><strong>Reads should stay reads.</strong> Read commands will pass
     <code>--no-integrate-operation</code> and <code>--ignore-working-copy</code>, so a read neither causes
     divergence nor adds entries to the user's op log (see <a href="{{ url_for('jj', slug='operations') }}">operations</a>
@@ -668,14 +722,14 @@
     10-second timeout (<a href="{{ src(sub, 25, 36) }}">source</a>). <code>getCommits</code> prints the
     whole log in one call, so a very large repository would still make it reject, and a file over the cap
     can't be read at all.</li>
-  <li><strong>Two commit types.</strong> The client returns <code>//src/api</code> commits, while the graph
-    takes its own protocol types, and the <code>Api</code> facade's <code>getRepoState</code> returns the former; the state managers and the
-    working-copy-parent provider use it. Something still has to convert one into the other before the graph can show real data.</li>
-  <li><strong>Providers nothing opens.</strong> <code>activate</code> now reaches the client, but only
-    through the <code>jj-commits</code>, <code>jj-file-id</code> and <code>jj-working-copy-parent</code>
-    providers and the state managers, and no command or view opens any of the providers' URIs yet. The graph's <code>SelectedCommitManager</code>, the command hooks under
-    <code>src/ui/commands/</code>, the focus-mode setting cache in <code>src/ui/config/</code> (only
-    <code>dispose</code> touches it) and the three watcher and telemetry interfaces are built and
-    mostly tested on every CI run without affecting the shipped extension. They move from "in progress" to implemented once something
-    uses them.</li>
+  <li><strong>Commands nothing registers.</strong> Working-copy rows run <code>jj.openFileIn</code>
+    (<a href="{{ src(rs, 28, 32) }}">source</a>), and the quick diff reads
+    <code>jj.includeParentInWorkingCopyDiffs</code> (<a href="{{ src(wc, 94, 96) }}">source</a>), but
+    <code>package.json</code> declares neither. The command hooks under <code>src/ui/commands/</code>, the
+    <code>CommitOrderManager</code> that <code>ExtensionShapeImpl</code> creates but nothing reads, and the
+    three watcher and telemetry interfaces are built and mostly tested on every CI run without affecting
+    the shipped extension. They move from "in progress" to implemented once something uses them.</li>
+  <li><strong>Elided parents miss hidden merges.</strong> <code>hasElidedParent</code> looks only at direct
+    parents, so a hidden merge with one side bridged to a visible ancestor and one dead end reports
+    <code>false</code> (<a href="{{ src(sclient, 323, 334) }}">source</a>).</li>
 </ul>

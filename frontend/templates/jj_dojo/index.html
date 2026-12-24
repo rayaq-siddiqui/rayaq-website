@@ -38,7 +38,8 @@
       VS Code activates the extension on startup or when the workspace contains a .jj directory. The
       extension contributes a JJ Graph webview in the source control view, two merge-conflict commands,
       a conflict colour, and editor decorations. In the extension host, extension.ts sets up logging and
-      creates JjUi from ui.ts, which registers merge-conflict support and the commit graph view provider.
+      creates JjUi from ui.ts, which registers merge-conflict support, the JJ source control with its
+      working copy, and the commit graph view provider.
       The icon theme service and the shared utilities sit alongside. The provider talks to the commit
       graph webview over a postMessage RPC channel. The host implements ExtensionShape and the webview
       implements WebviewShape. Inside the webview, JjApp runs focus mode and the layout algorithm and
@@ -46,8 +47,9 @@
       parts of the API layer still to come (actions queue, op-head pubsub and forge manager) and the
       client layer (a jj subprocess client using templates). Solid boxes inside it have landed: the Api
       facade, which now owns the state managers and the file-system watcher, and the four file system
-      providers that ui.ts registers, which read files through the subprocess client. At the bottom is the jj CLI and repository. At this pin the host still sends the
-      webview fake data instead of reading jj.
+      providers that ui.ts registers, which read files through the subprocess client. At the bottom is the jj CLI and repository. The
+      host side of the graph converts the Api's repository state into the webview's state, so the graph
+      shows the real repository.
     </desc>
     <defs>
       <marker id="dojo-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
@@ -73,7 +75,7 @@
     {{ box(432, 262, 158, 54, "icon_theme_service", "not wired in yet", "icon-theme", "src/ui/icon_theme_service/") }}
     {{ box(602, 262, 134, 54, "utils", "HashMap, topology, time", "utils", "src/utils/") }}
 
-    {{ box(24, 360, 220, 54, "ExtensionShapeImpl", "host side ($webviewReady …)", "graph-protocol", "src/ui/commit_graph_provider/extension_shape_impl.ts") }}
+    {{ box(24, 360, 220, 54, "ExtensionShapeImpl", "host side, StateConverter", "graph-protocol", "src/ui/commit_graph_provider/extension_shape_impl.ts") }}
     {{ box(270, 360, 220, 54, "rpc_protocol", "postMessage RPC channel", "graph-protocol", "third_party/vscode/rpc_protocol/rpc_protocol.ts") }}
     {{ box(516, 360, 220, 54, "webview_module.ts", "webview side ($setState …)", "graph-protocol", "src/ui/commit_graph/webview_module.ts") }}
     <line x1="10" y1="430" x2="750" y2="430" class="lg-grid"></line>
@@ -124,14 +126,15 @@
 </div>
 
 <p class="jj-note">
-  At this pin the commit graph is the only open-sourced feature with a real UI, and it doesn't read a
-  jj repository yet. The host side of the webview protocol,
-  <a href="{{ src('src/ui/commit_graph_provider/extension_shape_impl.ts', 53, 87) }}"><code>createFakeWebviewState</code></a>,
-  answers <code>$webviewReady</code> with one hard-coded commit and is marked
-  <code>// TODO - Replace with a real implementation.</code> The API and client layers that would
-  fill it are planned in <a href="{{ src('docs/intro.md') }}"><code>docs/intro.md</code></a>. The only
-  paths that reach jj today are the <code>jj-commits</code>, <code>jj-file-id</code> and
-  <code>jj-working-copy-parent</code> file system providers, and nothing opens their URIs yet.
+  At this pin the commit graph reads the real repository. The host side of the webview protocol,
+  <a href="{{ href('graph-protocol', 'src/ui/commit_graph_provider/extension_shape_impl.ts') }}"><code>ExtensionShapeImpl</code></a>,
+  answers <code>$webviewReady</code> and every <code>Api.onStateChanged</code> with the repository state
+  converted by a <code>StateConverter</code>, and tracks the selected commit. The Source Control view
+  gets a <code>JJ</code> source control whose working copy lists conflicts, changes, the parent's changes
+  and the selected commit's changes, with a quick diff against the parent through the
+  <code>jj-working-copy-parent</code> and <code>jj-commits</code> file systems. Mutating commands, the
+  actions queue and the op-head watcher are still planned in
+  <a href="{{ src('docs/intro.md') }}"><code>docs/intro.md</code></a>.
 </p>
 
 <h2 id="layers">The layers</h2>
@@ -141,19 +144,22 @@
   <a href="{{ src('package.json') }}"><code>package.json</code></a> activates the extension on
   <code>onStartupFinished</code> and <code>workspaceContains:.jj</code>, runs it in the workspace
   extension host (<code>extensionKind: ["workspace"]</code>), and contributes one webview view,
-  <code>jj-dojo.commit-graph</code> ("JJ Graph"), in the source control container, the commands
-  <code>jj.mergeConflict.acceptAllSides</code> and <code>jj.mergeConflict.acceptOneSide</code>, and
-  the colour <code>jj.mergeConflict.thirdSideBackground</code>. The configuration and menus blocks are
-  empty. See <a href="{{ href('activation', 'package.json') }}">activation</a>.
+  <code>jj-commit-graph</code> ("JJ Graph"), in the source control container, the commands
+  <code>jj.mergeConflict.acceptAllSides</code> and <code>jj.mergeConflict.acceptOneSide</code>,
+  the colour <code>jj.mergeConflict.thirdSideBackground</code>, and three settings:
+  <code>jj.graph.showChangeId</code>, <code>jj.graph.focusMode</code> and <code>jj.openFileIn</code>.
+  The menus block is empty. See <a href="{{ href('activation', 'package.json') }}">activation</a>.
 </p>
 
 <h3 id="layer-host">Extension host</h3>
 <p>
-  <a href="{{ src('src/extension.ts', 28, 54) }}"><code>activate</code></a> installs an output-channel
+  <a href="{{ src('src/extension.ts', 29, 56) }}"><code>activate</code></a> installs an output-channel
   logger as the global logger, logs the build version, and, when a workspace folder is open, creates <code>JjUi</code> over a subprocess client, pushing both onto
-  <code>context.subscriptions</code>. <a href="{{ src('src/ui/ui.ts', 29, 96) }}"><code>JjUi</code></a>
-  is split in two: <code>JjUiBase</code> holds what Google's internal build shares (merge-conflict support),
-  and <code>JjUi</code> adds the commit graph view provider with <code>retainContextWhenHidden</code>.
+  <code>context.subscriptions</code>. <a href="{{ src('src/ui/ui.ts', 33, 138) }}"><code>JjUi</code></a>
+  is split in two: <code>JjUiBase</code> holds what Google's internal build shares (merge-conflict support,
+  the file system providers and the <code>JJ</code> source control with its working copy), and
+  <code>JjUi</code> adds the commit graph: its <code>ExtensionShapeImpl</code> and the view provider with
+  <code>retainContextWhenHidden</code>.
   The icon theme service and the utilities are compiled in, but nothing outside their own directories
   imports the icon theme service yet.
 </p>
@@ -195,8 +201,8 @@
   <code>src/file_system_watcher/</code> and the state managers under <code>src/state/</code>: an
   <code>ApiStateManager</code> that refetches the workspace state through a
   <code>WorkspaceStateManager</code> and overlays the optimistic state estimator, then fires
-  <code>onStateChanged</code>. Still not wired in: the client's commit-graph reads (the graph still gets
-  fake data), and bare interfaces for an op-head watcher, a network-reconnect watcher and telemetry. See
+  <code>onStateChanged</code>, which the commit graph and the Source Control working copy both follow.
+  Still not wired in: bare interfaces for an op-head watcher, a network-reconnect watcher and telemetry. See
   <a href="{{ href('roadmap', 'docs/intro.md') }}">the externalization plan</a>.
 </p>
 
@@ -217,7 +223,8 @@
       <tr><td><a href="{{ src('src/api/') }}"><code>src/api/</code></a></td><td>The commit and repository-state types the client returns, and the <code>Api</code> facade over the client</td><td><a href="{{ href('roadmap', 'src/api/') }}">roadmap</a></td></tr>
       <tr><td><a href="{{ src('src/ui/file_system_providers/') }}"><code>src/ui/file_system_providers/</code></a></td><td>The <code>jj-commits</code>, <code>jj-empty-file-system</code>, <code>jj-file-id</code> and <code>jj-working-copy-parent</code> file system providers and their base class</td><td><a href="{{ href('roadmap', 'src/ui/file_system_providers/') }}">roadmap</a></td></tr>
       <tr><td><a href="{{ src('src/state/') }}"><code>src/state/</code></a></td><td><code>ApiStateManager</code>, <code>WorkspaceStateManager</code> and the optimistic state estimator (the plan's PendingSnapshotsManager)</td><td><a href="{{ href('roadmap', 'src/state/') }}">roadmap</a></td></tr>
-      <tr><td><a href="{{ src('src/ui/config/') }}"><code>src/ui/config/</code></a>, <a href="{{ src('src/ui/commands/') }}"><code>src/ui/commands/</code></a></td><td>A write-back cache for the focus-mode setting, and command types with error and unsaved-file hooks; neither is used yet</td><td><a href="{{ url_for('jj_dojo', slug='roadmap') }}#gaps">roadmap</a></td></tr>
+      <tr><td><a href="{{ src('src/ui/config/') }}"><code>src/ui/config/</code></a>, <a href="{{ src('src/ui/commands/') }}"><code>src/ui/commands/</code></a></td><td>A write-back cache for the focus-mode setting, whose change event refreshes the graph, and command types with error and unsaved-file hooks, which nothing uses yet</td><td><a href="{{ url_for('jj_dojo', slug='roadmap') }}#gaps">roadmap</a></td></tr>
+      <tr><td><a href="{{ src('src/ui/working_copy/') }}"><code>src/ui/working_copy/</code></a></td><td>The Source Control view: resource groups for the working-copy commit, its parent and the selected commit, and the quick diff</td><td><a href="{{ url_for('jj_dojo', slug='roadmap') }}#working-copy">roadmap</a></td></tr>
       <tr><td><a href="{{ src('src/op_head_watcher/') }}"><code>src/op_head_watcher/</code></a>, <a href="{{ src('src/network_reconnect_watcher/') }}"><code>src/network_reconnect_watcher/</code></a>, <a href="{{ src('src/telemetry/') }}"><code>src/telemetry/</code></a></td><td>One interface each, with no implementation yet</td><td><a href="{{ href('roadmap', 'src/op_head_watcher/') }}">roadmap</a></td></tr>
       <tr><td><a href="{{ src('src/file_system_watcher/') }}"><code>src/file_system_watcher/</code></a></td><td>The API layer's file-system watcher: the interface and a <code>@parcel/watcher</code> implementation</td><td><a href="{{ href('roadmap', 'src/file_system_watcher/') }}">roadmap</a></td></tr>
       <tr><td><a href="{{ src('src/utils/') }}"><code>src/utils/</code></a></td><td>Hash collections, commit topology, checks, disposal, time</td><td><a href="{{ href('utils', 'src/utils/') }}">utils</a></td></tr>
@@ -237,12 +244,13 @@
     <thead><tr><th>Piece</th><th>Status at this pin</th></tr></thead>
     <tbody>
       <tr><td>Commit graph webview, layout and protocol</td><td>Implemented and tested. The upstream plan marks it done.</td></tr>
-      <tr><td>Data for the commit graph</td><td>Fake: one hard-coded commit.</td></tr>
+      <tr><td>Data for the commit graph</td><td>Implemented: the repository state from the <code>Api</code>, converted by <a href="{{ url_for('jj_dojo', slug='graph-protocol') }}#state-converter"><code>StateConverter</code></a>, with selection and multi-selection.</td></tr>
+      <tr><td>Source Control working copy</td><td>Implemented and registered on activation: four resource groups and a quick diff against the parent (<a href="{{ src('src/ui/working_copy/working_copy.ts', 31, 231) }}"><code>WorkingCopy</code></a>). See <a href="{{ url_for('jj_dojo', slug='roadmap') }}#working-copy">roadmap</a>.</td></tr>
       <tr><td>Merge-conflict highlighting and resolution</td><td>Implemented and registered on activation.</td></tr>
       <tr><td>Icon theme service</td><td>Implemented and tested, not yet used by anything.</td></tr>
-      <tr><td>jj subprocess client</td><td><span class="dojo-planned-badge">in progress</span> per the plan. <a href="{{ src('src/client/subprocess_client.ts', 46, 170) }}"><code>SubprocessClient</code></a> snapshots the working copy without publishing an operation, reads the commits and their modified files at that operation with a JSON <code>jj log</code> template, and reads file contents at a commit or by file ID. It has 36 tests against a real repository. Activation constructs it; the file system providers and the state managers use it, but the commit graph doesn't yet.</td></tr>
-      <tr><td>File system providers</td><td>Implemented and registered on activation, all read-only: <code>jj-commits</code> serves a file at a commit, <code>jj-file-id</code> a file by its file ID, <code>jj-working-copy-parent</code> a file at the working-copy commit's parents, and <code>jj-empty-file-system</code> an empty file. The working-copy-parent provider refreshes when <code>Api.onStateChanged</code> fires. Nothing opens such a URI yet.</td></tr>
-      <tr><td>File-system watcher</td><td>Implemented. Activation builds a <a href="{{ src('src/file_system_watcher/local_file_system_watcher.ts', 57, 402) }}"><code>LocalFileSystemWatcher</code></a> on <code>@parcel/watcher</code>, behind the <a href="{{ src('src/file_system_watcher/file_system_watcher.ts', 20, 83) }}"><code>FileSystemWatcher</code></a> interface, and passes it to the <code>Api</code> (<a href="{{ src('src/extension.ts', 39, 42) }}">extension.ts</a>).</td></tr>
+      <tr><td>jj subprocess client</td><td><span class="dojo-planned-badge">in progress</span> per the plan. <a href="{{ src('src/client/subprocess_client.ts', 46, 170) }}"><code>SubprocessClient</code></a> snapshots the working copy without publishing an operation, reads the commits and their modified files at that operation with a JSON <code>jj log</code> template, and reads file contents at a commit or by file ID. It has 36 tests against a real repository. Activation constructs it; the file system providers and the state managers use it, and through them the commit graph and the working copy.</td></tr>
+      <tr><td>File system providers</td><td>Implemented and registered on activation, all read-only: <code>jj-commits</code> serves a file at a commit, <code>jj-file-id</code> a file by its file ID, <code>jj-working-copy-parent</code> a file at the working-copy commit's parents, and <code>jj-empty-file-system</code> an empty file. The working-copy-parent provider refreshes when <code>Api.onStateChanged</code> fires. The working copy's quick diff opens <code>jj-working-copy-parent</code> and <code>jj-commits</code> URIs; nothing opens the other two yet.</td></tr>
+      <tr><td>File-system watcher</td><td>Implemented. Activation builds a <a href="{{ src('src/file_system_watcher/local_file_system_watcher.ts', 57, 402) }}"><code>LocalFileSystemWatcher</code></a> on <code>@parcel/watcher</code>, behind the <a href="{{ src('src/file_system_watcher/file_system_watcher.ts', 20, 83) }}"><code>FileSystemWatcher</code></a> interface, and passes it to the <code>Api</code> (<a href="{{ src('src/extension.ts', 40, 43) }}">extension.ts</a>).</td></tr>
       <tr><td>ApiStateManager and WorkspaceStateManager</td><td>Implemented. <a href="{{ src('src/state/api_state_manager.ts', 83, 385) }}"><code>ApiStateManager</code></a> refetches the workspace state through <a href="{{ src('src/state/workspace_state_manager.ts', 24, 197) }}"><code>WorkspaceStateManager</code></a> when files change, overlays pending snapshots and fires <code>onStateChanged</code>.</td></tr>
       <tr><td>PendingSnapshotsManager</td><td>Implemented as the <a href="{{ src('src/state/optimistic_state_estimator.ts', 34, 40) }}"><code>OptimisticStateEstimator</code></a>, which <code>ApiStateManager</code> constructs.</td></tr>
       <tr><td>Op-head watcher (the plan's JJ PubSub)</td><td><span class="dojo-planned-badge">in progress</span> An <a href="{{ src('src/op_head_watcher/op_head_watcher.ts', 20, 33) }}">interface</a> only. <code>ApiStateManager</code> accepts one, but activation doesn't pass it.</td></tr>

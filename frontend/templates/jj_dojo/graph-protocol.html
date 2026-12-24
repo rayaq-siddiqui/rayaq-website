@@ -10,6 +10,9 @@
 {% set scm = "src/ui/commit_graph_provider/selected_commit_manager.ts" %}
 {% set scmtest = "src/ui/commit_graph_provider/selected_commit_manager_test.ts" %}
 {% set api = "src/api/api.ts" %}
+{% set conv = "src/ui/commit_graph_provider/state_converter.ts" %}
+{% set cmp = "src/ui/commit_graph_provider/children_order_comparator.ts" %}
+{% set com = "src/ui/commit_graph_provider/commit_order_manager.ts" %}
 <header class="jj-header">
   <h1>The graph webview protocol</h1>
   <p class="tagline">
@@ -24,8 +27,8 @@
   <code>webviewApi.$setState(state)</code> on the host becomes a JSON message, a call to the webview's
   implementation, and a response matched back by ID. Before any call goes out, both sides repeat a
   handshake until each knows the other is listening. The webview announces itself with
-  <code>$webviewReady</code>, and the host answers with a <code>WebviewState</code>. At this pin that state
-  is a single hard-coded commit.
+  <code>$webviewReady</code>, and the host answers with a <code>WebviewState</code> built from the repository's
+  current state.
 </p>
 
 <h2 id="shapes">1. The two interfaces</h2>
@@ -35,12 +38,12 @@
   <table>
     <thead><tr><th>Method</th><th>Arguments</th><th>Called when</th><th>Host behaviour at this pin</th></tr></thead>
     <tbody>
-      <tr><td><a href="{{ src(es, 26) }}"><code>$webviewReady</code></a></td><td>none</td><td>The webview module boots (<a href="{{ src(wm, 58) }}">source</a>).</td><td>Sends the fake state with <code>$setState</code>.</td></tr>
-      <tr><td><a href="{{ src(es, 37, 41) }}"><code>$executeCommand</code></a></td><td><code>repoName</code>, <code>command</code>, <code>args?</code></td><td>Any button, chip, double-click, drag-and-drop drop or focus-mode link that carries a <code>VSCodeCommand</code>.</td><td>No-op.</td></tr>
-      <tr><td><a href="{{ src(es, 46) }}"><code>$informNewOrder</code></a></td><td><code>repoName</code>, <code>Order</code></td><td>After every layout, from <code>JjApp.setState</code>.</td><td>No-op.</td></tr>
+      <tr><td><a href="{{ src(es, 26) }}"><code>$webviewReady</code></a></td><td>none</td><td>The webview module boots (<a href="{{ src(wm, 58) }}">source</a>).</td><td>Reads the repository state and sends it with <code>$setState</code> (<a href="{{ src(impl, 97, 99) }}">source</a>).</td></tr>
+      <tr><td><a href="{{ src(es, 37, 41) }}"><code>$executeCommand</code></a></td><td><code>repoName</code>, <code>command</code>, <code>args?</code></td><td>Any button, chip, double-click, drag-and-drop drop or focus-mode link that carries a <code>VSCodeCommand</code>.</td><td>Runs <code>vscode.commands.executeCommand(command, ...args)</code> (<a href="{{ src(impl, 190, 196) }}">source</a>).</td></tr>
+      <tr><td><a href="{{ src(es, 46) }}"><code>$informNewOrder</code></a></td><td><code>repoName</code>, <code>Order</code></td><td>After every layout, from <code>JjApp.setState</code>.</td><td>Drops elided placeholder hashes and hands the order to the multi-selection and the commit order (<a href="{{ src(impl, 158, 181) }}">source</a>).</td></tr>
       <tr><td><a href="{{ src(es, 56, 59) }}"><code>$informContextMenuWillOpen</code></a></td><td><code>repoName</code>, <code>hash?</code></td><td>Just before a row's context menu opens, so the host can enable or disable items. No hash means the working copy.</td><td>No-op.</td></tr>
-      <tr><td><a href="{{ src(es, 67, 72) }}"><code>$onClick</code></a></td><td><code>repoName</code>, <code>hash</code>, <code>metaKey</code>, <code>shiftKey</code></td><td>A row is clicked.</td><td>No-op.</td></tr>
-      <tr><td><a href="{{ src(es, 77) }}"><code>$clearMultiSelection</code></a></td><td><code>repoName</code></td><td>The multi-selection is cleared from the top bar or the app.</td><td>No-op.</td></tr>
+      <tr><td><a href="{{ src(es, 67, 72) }}"><code>$onClick</code></a></td><td><code>repoName</code>, <code>hash</code>, <code>metaKey</code>, <code>shiftKey</code></td><td>A row is clicked.</td><td>Updates the multi-selection and the selected commit, then resends the state (<a href="{{ src(impl, 198, 219) }}">source</a>).</td></tr>
+      <tr><td><a href="{{ src(es, 77) }}"><code>$clearMultiSelection</code></a></td><td><code>repoName</code></td><td>The multi-selection is cleared from the top bar or the app.</td><td>Clears the selection and resends the state (<a href="{{ src(impl, 221, 225) }}">source</a>).</td></tr>
       <tr><td><a href="{{ src(es, 82) }}"><code>$dismissCallout</code></a></td><td><code>dismissId</code></td><td>A dismissible callout is dismissed.</td><td>No-op.</td></tr>
     </tbody>
   </table>
@@ -162,7 +165,7 @@
       </marker>
     </defs>
     <g font-size="12" text-anchor="middle">
-      <a href="{{ src(prov, 29, 74) }}"><rect class="d-box" x="40" y="10" width="200" height="34" rx="6"></rect><text x="140" y="31">extension host</text></a>
+      <a href="{{ src(prov, 29, 79) }}"><rect class="d-box" x="40" y="10" width="200" height="34" rx="6"></rect><text x="140" y="31">extension host</text></a>
       <a href="{{ src(wm, 33, 70) }}"><rect class="d-box" x="520" y="10" width="200" height="34" rx="6"></rect><text x="620" y="31">commit graph webview</text></a>
     </g>
     <line x1="140" y1="44" x2="140" y2="634" class="d-line" stroke-dasharray="3 4"></line>
@@ -180,35 +183,59 @@
 <h2 id="host">4. The host side</h2>
 
 <p>
-  <code>JjUi</code> registers <a href="{{ src(prov, 29, 74) }}"><code>CommitGraphViewProvider</code></a> for
-  the view type <code>jj-dojo.commit-graph</code> with <code>retainContextWhenHidden: true</code>, so the
+  <code>JjUi</code> builds one <code>ExtensionShapeImpl</code> and registers
+  <a href="{{ src(prov, 29, 79) }}"><code>CommitGraphViewProvider</code></a> around it for the view type
+  <code>jj-commit-graph</code> with <code>retainContextWhenHidden: true</code>, so the
   webview, and its RPC session, survive the view being hidden
-  (<a href="{{ src('src/ui/ui.ts', 85, 94) }}">source</a>). When VS Code shows the view,
+  (<a href="{{ src('src/ui/ui.ts', 121, 138) }}">source</a>). When VS Code shows the view,
   <code>resolveWebviewView</code>:
 </p>
 <ol>
   <li>sets <code>enableScripts: true</code> and limits <code>localResourceRoots</code> to the extension's own directory;</li>
-  <li>writes the HTML (<a href="{{ src(prov, 76, 124) }}"><code>getHtmlForWebview</code></a>): the codicon stylesheet, <code>_jj_graph_base_styles.css</code>, the bundled <code>webview_module.bundle.js</code>, and a body containing <code>&lt;jj-context-menu-provider&gt;</code> and <code>&lt;jj-app id="jj-app"&gt;</code>;</li>
+  <li>writes the HTML (<a href="{{ src(prov, 81, 129) }}"><code>getHtmlForWebview</code></a>): the codicon stylesheet, <code>_jj_graph_base_styles.css</code>, the bundled <code>webview_module.bundle.js</code>, and a body containing <code>&lt;jj-context-menu-provider&gt;</code> and <code>&lt;jj-app id="jj-app"&gt;</code>;</li>
   <li>builds a <code>Channel</code> from <code>webview.postMessage</code> and <code>webview.onDidReceiveMessage</code>;</li>
-  <li>calls <code>getWebviewApi</code> with a callback that returns a new <code>ExtensionShapeImpl</code> wrapping the webview proxy;</li>
-  <li>disposes the RPC session when the view is disposed (<a href="{{ src(prov, 49, 73) }}">source</a>).</li>
+  <li>calls <code>getWebviewApi</code> with a callback that gives the webview proxy to the shared <code>ExtensionShapeImpl</code> (<code>setWebviewShape</code>) and returns it;</li>
+  <li>when the view is disposed, detaches that proxy with <code>clearWebviewShape</code> and disposes the RPC session (<a href="{{ src(prov, 52, 78) }}">source</a>).</li>
 </ol>
 <p>
-  <a href="{{ src(impl, 33, 51) }}"><code>ExtensionShapeImpl</code></a> is the only host implementation. A
-  TODO in its header says its contents "should be replaced by the Google internal code". Only
-  <code>$webviewReady</code> does anything:
-  it sends <a href="{{ src(impl, 53, 87) }}"><code>createFakeWebviewState()</code></a>, marked
-  <code>// TODO - Replace with a real implementation.</code> That state is one graph named
-  <code>jj-dojo</code> with a single empty working-copy commit, change IDs shown, one-line rendering, and
-  search disabled. Every other method is an empty <code>async</code> function.
+  The implementation outlives any one webview, so the graph keeps its selection while the view is
+  hidden or recreated.
+  <a href="{{ src(impl, 35, 82) }}"><code>ExtensionShapeImpl</code></a> owns a
+  <code>MultiSelectManager</code>, a <code>CommitOrderManager</code> and a <code>SelectedCommitManager</code>.
+  It resends the state when the API reports a state change, when focus-mode settings change, and when
+  one of <code>jj.graph.showChangeId</code>, <code>alwaysShowActions</code>,
+  <code>commitMetadataTextStyle</code> or <code>renderMode</code> changes
+  (<a href="{{ src(impl, 229, 236) }}">source</a>).
+</p>
+<p>
+  <a href="{{ src(impl, 124, 156) }}"><code>setState</code></a> reads the repository state if it wasn't
+  given one, drops selected commits that no longer exist, and returns early when no webview is
+  attached. Otherwise it asks the <code>StateConverter</code> for one <code>CommitGraphState</code> and
+  sends <code>{states: [state], options: {enableSearch: true}}</code>. A failed send is ignored when the
+  webview went away meanwhile. On a state change,
+  <a href="{{ src(impl, 109, 122) }}"><code>handleStateChanged</code></a> also passes the new commit list
+  to the selected-commit manager.
 </p>
 
-<h3 id="multi-select">Multi-selection, not wired yet</h3>
+<h3 id="state-converter">Converting the repository state</h3>
 <p>
-  <a href="{{ src(msm, 21, 109) }}"><code>MultiSelectManager</code></a> sits next to the provider and holds
-  the set of selected commits in a <code>HashSet</code>. Upstream says it came from Google's internal code
-  with minimal changes. Nothing outside its test constructs it at this pin, so the host still ignores
-  <code>$onClick</code>.
+  <a href="{{ src(conv, 81, 101) }}"><code>StateConverter</code></a> turns the API's <code>RepoState</code>
+  into the webview's <code>CommitGraphState</code>: commits, callouts, top-bar buttons and options.
+</p>
+<ul>
+  <li><strong>Commits</strong> (<a href="{{ src(conv, 103, 231) }}">source</a>). Each commit becomes one graph commit. The children are the commit's <code>childIds</code> that are in the list, deduplicated and sorted by <a href="{{ src(cmp, 31, 65) }}"><code>childrenOrderComparator</code></a>: immutable commits first, then non-empty ones, then by creation time, change ID and commit ID. The description shown on hover is the commit's <code>tooltip</code> when it has one, and a commit with no files counts as empty (<a href="{{ src(conv, 209, 227) }}">source</a>).</li>
+  <li><strong>Elided revisions</strong>. When a commit's parent is hidden by the log revset but an ancestor further down is shown, the ancestor lists it in <code>elidedParentIds</code>. The converter then adds a placeholder node labelled <code>(elided revisions)</code> between the two (<a href="{{ src(conv, 132, 156) }}">source</a>). A commit with <code>hasElidedParent</code> also gets a <code>~</code> stub below it: commits with no visible parent share one bottom stub, and the rest get one each (<a href="{{ src(conv, 158, 193) }}">source</a>). Placeholder hashes start with <code>elided:</code>, and the host ignores clicks on them (<a href="{{ src(conv, 42, 75) }}">source</a>).</li>
+  <li><strong>Options</strong> come from the <code>jj.graph.*</code> settings: change IDs, the metadata text style, always-visible actions and the render mode (<a href="{{ src(conv, 233, 257) }}">source</a>).</li>
+  <li><strong>Callouts</strong>. One error callout lists conflicted bookmarks and suggests <code>jj bookmark move</code> (<a href="{{ src(conv, 259, 296) }}">source</a>).</li>
+  <li><strong>Hooks</strong>. Top-bar buttons, chips, icon buttons, VS Code context and the double-click command are protected methods that return nothing here, so a subclass can supply them. A TODO on the double-click hook says <code>jj.new</code>/<code>jj.edit</code> should move upstream once those commands work in jj-dojo (<a href="{{ src(conv, 298, 334) }}">source</a>).</li>
+</ul>
+
+<h3 id="multi-select">Multi-selection</h3>
+<p>
+  <a href="{{ src(msm, 21, 109) }}"><code>MultiSelectManager</code></a> holds the set of selected commits
+  in a <code>HashSet</code>. Upstream says it came from Google's internal code with minimal changes.
+  <code>$informNewOrder</code> gives it the row order, <code>$onClick</code> feeds it clicks, and the
+  converter marks each selected row with <code>isMultiSelected</code>.
 </p>
 <ul>
   <li><code>setOrder(ids)</code> stores the graph's top-to-bottom row order.</li>
@@ -219,12 +246,16 @@
 <p>
   Its eight tests cover each of those paths, including matching distinct ID objects by their string
   (<a href="{{ src('src/ui/commit_graph_provider/multi_select_manager_test.ts', 31, 136) }}">source</a>).
+  <a href="{{ src(com, 31, 93) }}"><code>CommitOrderManager</code></a> receives the same order rotated so the
+  working copy comes first, for commit pickers to sort by. Nothing reads it yet.
 </p>
 
-<h3 id="selected-commit">The selected commit, not wired yet</h3>
+<h3 id="selected-commit">The selected commit</h3>
 <p>
-  <a href="{{ src(scm, 25, 105) }}"><code>SelectedCommitManager</code></a> is new at this pin. It tracks
-  one selected commit against the latest commit list. <code>updateSelectedCommit(commit?)</code> and
+  <a href="{{ src(scm, 25, 105) }}"><code>SelectedCommitManager</code></a> tracks one selected commit
+  against the latest commit list. When a click leaves exactly one commit selected,
+  <code>$onClick</code> looks that commit up and selects it; otherwise it clears the selection.
+  <code>updateSelectedCommit(commit?)</code> and
   <code>updateCommits(commits)</code> each store their argument and re-resolve: the selection follows the
   commit to its newest rewrite through <code>getEvolvedCommit</code> (see
   <a href="{{ url_for('jj_dojo', slug='utils') }}">utils</a>), and is cleared when that finds nothing,
@@ -232,9 +263,14 @@
   <code>onDidChange</code> with the result, or <code>undefined</code> while either input is missing
   (<a href="{{ src(scm, 89, 119) }}">source</a>). A parent of a merge working copy stays selectable.
   <code>getSelectedCommit()</code> returns the stored selection once a commit list has arrived, and
-  <code>undefined</code> before that (<a href="{{ src(scm, 54, 60) }}">source</a>).
-  Like <code>MultiSelectManager</code>, only its nine tests construct it at this pin
-  (<a href="{{ src(scmtest, 61, 281) }}">source</a>).
+  <code>undefined</code> before that (<a href="{{ src(scm, 54, 60) }}">source</a>). Its nine tests cover
+  those rules (<a href="{{ src(scmtest, 61, 281) }}">source</a>).
+</p>
+<p>
+  <code>JjUi</code> passes <code>onDidChange</code> to the Source Control working copy, which lists the
+  selected commit's files in a "Changes in Selected Commit" group
+  (<a href="{{ src('src/ui/ui.ts', 121, 125) }}">source</a>,
+  <a href="{{ src('src/ui/working_copy/working_copy.ts', 120, 139) }}">source</a>).
 </p>
 
 <h2 id="webview">5. The webview side</h2>
@@ -323,7 +359,7 @@
       <tr><td><code>chips</code></td><td><code>SplitChip[]</code></td><td>Bookmark-style chips on the row.</td><td><a href="{{ src(types, 57) }}">L57</a></td></tr>
       <tr><td><code>iconButtons</code></td><td><code>IconButton[]</code> (optional)</td><td>Buttons shown when the row is hovered.</td><td><a href="{{ src(types, 60) }}">L60</a></td></tr>
       <tr><td><code>dblClick</code></td><td><code>VSCodeCommand</code> (optional)</td><td>Command run when the row is double-clicked.</td><td><a href="{{ src(types, 63) }}">L63</a></td></tr>
-      <tr><td><code>displayId</code></td><td><code>string</code></td><td>The ID text to show. The comment defers to <a href="{{ src(api, 111, 112) }}"><code>Commit.displayId</code></a> in the client API, "a human friendly identifier for the commit".</td><td><a href="{{ src(types, 66) }}">L66</a></td></tr>
+      <tr><td><code>displayId</code></td><td><code>string</code></td><td>The ID text to show. The comment defers to <a href="{{ src(api, 149, 150) }}"><code>Commit.displayId</code></a> in the client API, "a human friendly identifier for the commit".</td><td><a href="{{ src(types, 66) }}">L66</a></td></tr>
       <tr><td><code>changeId</code></td><td><code>string</code> (optional)</td><td>The full change ID. When set, <code>displayId</code> (before any <code>/offset</code> suffix) must be a prefix of it: the search box matches prefixes against <code>changeId</code> but still highlights only the shown text.</td><td><a href="{{ src(types, 74) }}">L74</a></td></tr>
       <tr><td><code>highlightedDisplayIdLen</code></td><td><code>number</code></td><td>How many leading characters of <code>displayId</code> to highlight, like jj's shortest unique prefix.</td><td><a href="{{ src(types, 77) }}">L77</a></td></tr>
       <tr><td><code>updateTime</code></td><td><code>number</code></td><td>Last-updated time in milliseconds since the epoch, shown as "time ago".</td><td><a href="{{ src(types, 80) }}">L80</a></td></tr>
@@ -451,14 +487,14 @@
   <table>
     <thead><tr><th>Field</th><th>Type</th><th>Meaning</th><th>Source</th></tr></thead>
     <tbody>
-      <tr><td><code>left</code></td><td><code>Chip</code></td><td>The main chip.</td><td><a href="{{ src(types, 377) }}">L371</a></td></tr>
-      <tr><td><code>dragAndDropCommands</code></td><td><code>{…}</code> (optional)</td><td>If set, the chip can be dragged.</td><td><a href="{{ src(types, 379) }}">L373</a></td></tr>
-      <tr><td><code>dragAndDropCommands.abandon</code></td><td><code>VSCodeCommand</code></td><td>Run when dropped on the garbage section.</td><td><a href="{{ src(types, 381) }}">L375</a></td></tr>
-      <tr><td><code>dragAndDropCommands.move</code></td><td><code>VSCodeCommand</code></td><td>Run when dropped on another commit, with that commit's hash appended.</td><td><a href="{{ src(types, 387) }}">L381</a></td></tr>
-      <tr><td><code>right</code></td><td><code>{…}</code> (optional)</td><td>Optional second half.</td><td><a href="{{ src(types, 390) }}">L384</a></td></tr>
-      <tr><td><code>right.chip</code></td><td><code>Chip</code></td><td>The right-hand chip.</td><td><a href="{{ src(types, 391) }}">L385</a></td></tr>
-      <tr><td><code>right.borderColor</code></td><td><code>string</code></td><td>Border colour for the whole split chip, overriding both halves' borders.</td><td><a href="{{ src(types, 396) }}">L390</a></td></tr>
-      <tr><td><code>vscodeContext</code></td><td><code>{[key: string]: unknown}</code> (optional)</td><td>Merged into <code>data-vscode-context</code> for the chip's context menu. If absent, no menu opens.</td><td><a href="{{ src(types, 403) }}">L397</a></td></tr>
+      <tr><td><code>left</code></td><td><code>Chip</code></td><td>The main chip.</td><td><a href="{{ src(types, 377) }}">L377</a></td></tr>
+      <tr><td><code>dragAndDropCommands</code></td><td><code>{…}</code> (optional)</td><td>If set, the chip can be dragged.</td><td><a href="{{ src(types, 379) }}">L379</a></td></tr>
+      <tr><td><code>dragAndDropCommands.abandon</code></td><td><code>VSCodeCommand</code></td><td>Run when dropped on the garbage section.</td><td><a href="{{ src(types, 381) }}">L381</a></td></tr>
+      <tr><td><code>dragAndDropCommands.move</code></td><td><code>VSCodeCommand</code></td><td>Run when dropped on another commit, with that commit's hash appended.</td><td><a href="{{ src(types, 387) }}">L387</a></td></tr>
+      <tr><td><code>right</code></td><td><code>{…}</code> (optional)</td><td>Optional second half.</td><td><a href="{{ src(types, 390) }}">L390</a></td></tr>
+      <tr><td><code>right.chip</code></td><td><code>Chip</code></td><td>The right-hand chip.</td><td><a href="{{ src(types, 391) }}">L391</a></td></tr>
+      <tr><td><code>right.borderColor</code></td><td><code>string</code></td><td>Border colour for the whole split chip, overriding both halves' borders.</td><td><a href="{{ src(types, 396) }}">L396</a></td></tr>
+      <tr><td><code>vscodeContext</code></td><td><code>{[key: string]: unknown}</code> (optional)</td><td>Merged into <code>data-vscode-context</code> for the chip's context menu. If absent, no menu opens.</td><td><a href="{{ src(types, 403) }}">L403</a></td></tr>
     </tbody>
   </table>
 </div>
@@ -508,7 +544,7 @@
   <table>
     <thead><tr><th>Field</th><th>Type</th><th>Meaning</th><th>Source</th></tr></thead>
     <tbody>
-      <tr><td><code>path</code></td><td><code>string</code></td><td>Path. The type is exported but not used anywhere at this pin.</td><td><a href="{{ src(types, 410) }}">L404</a></td></tr>
+      <tr><td><code>path</code></td><td><code>string</code></td><td>Path. The type is exported but not used anywhere at this pin.</td><td><a href="{{ src(types, 410) }}">L410</a></td></tr>
     </tbody>
   </table>
 </div>
