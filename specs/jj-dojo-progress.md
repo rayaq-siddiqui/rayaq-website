@@ -3,13 +3,13 @@
 Running log for the weekly jj-dojo maintenance Routine. Read this first, update it last.
 The contract is `specs/jj-dojo.md` (spec v1); this file records where the build actually stands.
 
-**Last updated:** 2026-12-17 (sixteenth run, weekly maintenance). **The build is complete:** all nine §5 pages are
+**Last updated:** 2026-12-24 (seventeenth run, weekly maintenance). **The build is complete:** all nine §5 pages are
 ready and every §10 criterion is met. From here the Routine runs weekly in maintenance mode only.
 
 ## Upstream pin
 
-`jj-vcs/jj-dojo@513c8d63544508783bdeb0c9e6db5c6723dfff92` (committed 2026-12-16, after `36dd098`), analyzed
-2026-12-17. `package.json` version still 0.0.1. Held in `jj_dojo_docs.UPSTREAM`.
+`jj-vcs/jj-dojo@c2f3f94a2fe2dc84bec320836e7b03c1fb34ed92` (committed 2026-12-17, after `513c8d6`), analyzed
+2026-12-24. `package.json` version still 0.0.1. Held in `jj_dojo_docs.UPSTREAM`.
 
 ## §10 acceptance criteria
 
@@ -20,27 +20,30 @@ ready and every §10 criterion is met. From here the Routine runs weekly in main
 - [x] `graph-layout` meets all eight §8 items with at least two SVG diagrams (two deviations below).
 - [x] Planned components are visibly marked as planned everywhere they appear.
 - [x] Every source link is pinned to `UPSTREAM.commit` (tested).
-- [x] §7.5 tests exist and pass (1098 tests in the suite, all sections).
+- [x] §7.5 tests exist and pass (1099 tests in the suite, all sections).
 - [x] Homepage card links to `/jj-dojo`.
 - [x] Mobile at 390px: no horizontal page scroll on `/jj-dojo` and every ready page (checked in
       headless Chromium this run).
 - [x] The Routine has run in maintenance mode (second to fourth runs: no upstream change;
-      fifth and eighth to sixteenth runs: pin bumped; sixth and seventh runs: no upstream change). It now runs weekly.
+      fifth and eighth to seventeenth runs: pin bumped; sixth and seventh runs: no upstream change). It now runs weekly.
 
-## Sixteenth run (2026-12-17): maintenance
+## Seventeenth run (2026-12-24): maintenance
 
 | Commit | What |
 |---|---|
-| `8e3e066` | Pin bump `36dd098` → `513c8d6`: opt-in `Chip.truncateToFit` and the chips' CSS `background` shorthand. `graph-protocol` (new Chip row, types.ts anchors +6, stale "lines X–Y" labels fixed), `graph-layout` (anchors +6), `graph-webview` (title/group/chip remaps, no-title rows, how a `truncateToFit` chip shrinks) |
+| `123f77f` | Pin bump `513c8d6` → `c2f3f94`: the graph draws the real repository (`StateConverter`, selection), a `JJ` Source Control working copy with quick diff, elided-aware focus mode, `elidedParentIds`/`hasElidedParent` in the client and Api `Commit`. All nine pages re-anchored; `roadmap` gains `#working-copy` and refreshed gaps |
 | `record progress` | This log |
 
-Nothing moved from planned to implemented. `PROTOCOL_TYPES` unchanged (no new type). Nothing in
-the extension sets `truncateToFit` yet; the page says so. Suite green (1098 tests); smoke test passes.
+Moved to implemented: data for the commit graph (was fake), selection and multi-selection, and the
+Source Control working copy (index table, §6 diagram box, `roadmap`). `PROTOCOL_TYPES` unchanged
+(`api/types.ts` has no diff in the range). Upstream tests now 47 in the client suite. Suite green
+(1099 tests); smoke test and the 969-link pin checker pass.
 
-## Fifteenth run (2026-12-10): maintenance
+## Fifteenth and sixteenth runs (2026-12-10, 12-17)
 
 `aa690b4` (`935b5a9` → `36dd098`): file-system watcher wired, `ApiStateManager`/`WorkspaceStateManager`
 and the estimator (moved to implemented), versioned commit-gated `SequentialExecutor`, per-platform vsix.
+`8e3e066` (`36dd098` → `513c8d6`): opt-in `Chip.truncateToFit` (nothing sets it yet).
 
 ## Thirteenth and fourteenth runs (2026-11-26, 12-03)
 
@@ -53,32 +56,24 @@ and the estimator (moved to implemented), versioned commit-gated `SequentialExec
 `7a39d12`…`b4e7a38` (`574832c` → `e4a1514`): the `jj-file-id` provider (moved to implemented),
 `SelectedCommitManager` (tested, unwired), the watcher's gitignore filtering, search on full change IDs.
 
-## Eleventh run (2026-11-12): maintenance
+## Eleventh run (2026-11-12)
 
 `ff1ea79`, `ed7e9ff` (`0d6f5e5` → `574832c`): activation builds `SubprocessClient` → `ApiImpl` →
 `JjUi` and registers `jj-commits` (client and provider moved to implemented); elided-revisions rows.
 
-## Tenth run (2026-10-29): maintenance
+## Eighth to tenth runs (2026-10-15 to 10-29)
 
-`1a1e2d3`: pin `4cff5a1` → `0d6f5e5` across seven pages (client file reads, `Merge`, pnpm via `packageManager`).
-Nothing moved to implemented; suite green (1067 tests).
-
-## Eighth and ninth runs (2026-10-15, 10-22)
-
+`1a1e2d3` (`4cff5a1` → `0d6f5e5`): client file reads, `Merge`, pnpm via `packageManager`.
 `948323c`, `b352ebf` (`67c5c1f` → `5fecc7a`): comment-style re-anchoring; `Client`,
 `SubprocessClient` and the watcher interfaces on `roadmap`. `a74e0be` (`5fecc7a` → `4cff5a1`):
 commit-topology helpers, multi-select messages, one-SVG-per-tile rendering, `newRepo({remote})`.
 
-## Sixth and seventh runs (2026-10-08)
-
-`a955a9c` `icon-theme`, `5919dd5` `utils`, `fa0c1b6` `build-and-test`, `a7e00b3` `roadmap`; the
-build was complete. No upstream change on the seventh run.
-
-## First to fifth runs (2026-10-03 to 10-07)
+## First to seventh runs (2026-10-03 to 10-08)
 
 Run 1 (`104252a`…`8692aac`): scaffold, `graph-layout` in four parts, index diagram and tables.
 Runs 2–4 (`1f2a888`, `6d109d3`, `7c46312`): `graph-protocol`, `activation`, `merge-conflicts`.
 Run 5 (`d27aaa7`, `311c9a3`): pin `978c25d` → `67c5c1f`, `graph-webview`.
+Runs 6–7 (`a955a9c`, `5919dd5`, `fa0c1b6`, `a7e00b3`): `icon-theme`, `utils`, `build-and-test`, `roadmap`.
 The `graph-protocol` type tables come from a scratch parser over `api/types.ts` that fails on any
 undescribed field; the `graph-layout` worked-example SVGs come from compiling the pinned
 `algorithms/*.ts` with `tsc` and running `createCommitNodes`. Redo either when its source changes.
@@ -101,7 +96,8 @@ undescribed field; the `graph-layout` worked-example SVGs come from compiling th
 Proposed (owner's call, not built): a `file-system-providers` page (`src/ui/file_system_providers/`,
 four providers wired); a `state` page for `OptimisticStateEstimator` (`src/state/`, not yet wired); the
 gitignore matcher; `src/ui/config/` (focus-mode and write-back config caches); `src/ui/commands/`
-(command types and hooks). Until then they are on `roadmap` or logged below.
+(command types and hooks); a `working-copy` page (`src/ui/working_copy/`, `src/utils/workspace_uri.ts`,
+registered on activation since `c2f3f94`). Until then they are on `roadmap` or logged below.
 
 The build queue is empty. Weekly maintenance: diff upstream against the pin, update affected
 pages, refresh `PROTOCOL_TYPES`, and move items from planned to implemented on `roadmap`, the
@@ -158,15 +154,20 @@ into activation, propose a page for it here first.
   is read by nothing.
 - **"Minimap" is the overview ruler.** Upstream's decorator test says minimap; the code sets
   only `overviewRulerColor`/`overviewRulerLane`. The page uses the accurate term and notes it.
-- **The graph has no real data yet.** `createFakeWebviewState` sends one hard-coded commit.
-  `SubprocessClient` is wired in; the file system providers and state managers use it, the graph doesn't.
-  `CommitNode.changeId` (for search prefix matching) is never set by host code yet.
+- **Graph loose ends (`graph-protocol`).** Real data and selection are wired since `c2f3f94`, but
+  `CommitNode.changeId` (search prefix matching) is still never set, `getDblClick` is a TODO, and
+  `StateConverter.getOptions` reads `commitMetadataTextStyle`, `alwaysShowActions` and a render mode
+  that `package.json` doesn't declare. The declared `jj.graph.focusMode` value is read by nothing.
+- **Commands nothing registers (`roadmap#gaps`).** `jj.openFileIn` (resource_state.ts) is a declared
+  setting whose command nothing registers; `jj.includeParentInWorkingCopyDiffs` is read but undeclared;
+  `src/ui/commands/` hooks are unused; `CommitOrderManager` is created but never read;
+  `icon_theme_service` is not wired in.
+- **Elided parents miss hidden merges (`roadmap#gaps`).** `hasElidedParent` is computed per omitted
+  direct parent and skips hidden merges, per upstream's own trade-off comment.
 - **Watchers accepted but not passed.** `ApiStateManager` accepts an op-head watcher and a
   network-reconnect watcher, but `ApiImpl` passes only the client, emitter and file-system watcher;
-  telemetry is a bare interface nothing imports. No command opens a provider URI yet. On
+  telemetry is a bare interface nothing imports. On
   `roadmap#state-managers` and `roadmap#gaps`.
-- **Two commit types.** `src/api` defines its own `Commit`, separate from the webview's
-  `api/types.ts` one; nothing converts between them yet. On `roadmap#gaps`.
 - **10 MiB output cap.** Since `0d6f5e5` the subprocess helper caps output at 10 MiB; larger logs or
   files would fail. On `roadmap#gaps`.
 - **Milestones moved off-repo (`roadmap`).** `intro.md` now links a GitHub project board instead of
@@ -189,9 +190,6 @@ into activation, propose a page for it here first.
 - **`@parcel/watcher` loose ends.** Resolved: native-module packaging (`36dd098`, per-platform vsix
   targets bundle `watcher.node`), the symlink gap (`5fecc7a`, the root is `realpath`ed) and the
   missing ignore list (`e4a1514`, `WorkspaceIgnoreManager` supplies one).
-- **Selection is not wired (`graph-protocol`).** `MultiSelectManager` and, since `e4a1514`,
-  `SelectedCommitManager` have tests, but nothing constructs either, so the host still ignores
-  `$onClick`. Revisit when they are wired in.
 - **Unused topology helpers (`utils`).** Four commit-topology functions have no callers outside
   their tests; only `SubprocessClient.getCommits` uses the rest. The page states this.
 - **`//:test` does not exist (`build-and-test`).** The spec's "Must cover" names a `//:test`
