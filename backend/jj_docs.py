@@ -2,10 +2,10 @@ import re
 
 UPSTREAM = {
     "repo": "https://github.com/jj-vcs/jj",
-    "commit": "4bdf736350aa8edacdd213475eb181f43cfa7f7d",
-    "commit_date": "2026-12-24",
+    "commit": "7a99cd56a23b4eb4a1254e843ca49e687505a12d",
+    "commit_date": "2026-12-25",
     "version": "0.48.0",
-    "analyzed_on": "2026-12-24",
+    "analyzed_on": "2026-12-25",
 }
 
 TOPICS = [
@@ -752,7 +752,7 @@ COMMANDS = [
         "category": 'Git and remotes',
         "tier": 'A',
         "summary": 'Create a new Git backed repo.',
-        "source": ('cli/src/commands/git/init.rs', 68),
+        "source": ('cli/src/commands/git/init.rs', 69),
     },
     {
         "command": 'git push',
