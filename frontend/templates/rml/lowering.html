@@ -1,6 +1,10 @@
 {% set g = "rml/graph/" %}
 {% set fu = "rml/graph/fusion.cc" %}
 {% set kc = "rml/graph/kernels.cc" %}
+{% set ops = "rml/graph/ops.cc" %}
+{% set ex = "rml/graph/executor.cc" %}
+{% set gc = "rml/linalg/gemm.cc" %}
+{% set gh = "rml/linalg/gemm.h" %}
 {% set prog = "docs/progress.md" %}
 {% set bench = "docs/bench/frameworks.md" %}
 {% set kd = "docs/kernels.md" %}
@@ -8,27 +12,32 @@
 <header class="jj-header">
   <h1>Lowering and fast CPU</h1>
   <p class="tagline">
-    Below rml-graph sits a kernel-level layer: runs of elementwise nodes become fused programs over row
-    tiles, the rest run on vectorized, threaded kernels and a packed SIMD GEMM, and buffers are reused
-    across runs. This page takes each piece in turn and ties it to the benchmark gap it was built to close.
+    Below rml-graph sits a kernel-level layer: the executor rewrites the graph, folds the adds after a
+    product into it, fuses runs of elementwise nodes into programs over row tiles, runs recurrent steps as
+    single cells, and sends the rest to vectorized, threaded kernels and a packed SIMD GEMM. This page takes
+    each piece in turn and ties it to the benchmark gap it was built to close.
   </p>
 </header>
 
 <p class="jj-note">
   In short: the first benchmark found rml slow wherever GEMM dominated, single-threaded outside GEMM, and
   slowed by JAX and TensorFlow graphs that spell out layer norm, softmax and GELU as chains of small ops.
-  Four pieces answer it. <code>rml/graph/fusion</code> turns a run of elementwise nodes into one program that
-  streams 512-element tiles through L1 and writes only the final value. <code>rml/graph/kernels</code> gives
-  elementwise math, softmax, layer norm and row reductions loops compiled per instruction set with
-  branch-free polynomials, split over threads only in chunks large enough to pay for waking them. The GEMM
-  gained AVX-512 and AVX2 micro-kernels, a matrix-vector path and a few-row path. And the exporters fuse the
-  spelled-out patterns back into single ops before rml ever sees them.
+  The answer grew in layers. <code>rml/graph/fusion</code> turns a run of elementwise nodes, up to a whole
+  unrolled recurrence, into one program that streams 512-float tiles through L1.
+  <code>rml/graph/matmul_fusion</code> makes the bias and other adds after a product while its result is
+  stored, and <code>rml/graph/cell_fusion</code> runs a recurrent step's gate product and gate arithmetic in
+  one pinned loop. <code>rml/graph/kernels</code> holds branch-free elementwise, softmax, norm, pooling and
+  gather loops compiled per instruction set. The GEMM has AVX-512 and AVX2 micro-kernels, packed weights from
+  a single row, and the convolution path: packed filters, patches read in place, and Winograd F(4×4, 3×3)
+  for 3×3 filters. The exporters fuse the spelled-out patterns back into single ops before rml sees them. On
+  the 2026-12-24 sweep rml wins 108 of 114 cells against the best framework per cell.
 </p>
 
 <p>
-  The levels above are on {{ link('stack', 'The inference stack') }}; the executor that calls these pieces is
-  on {{ link('executor', 'Executing a graph') }}. Why fusing helps at all is the memory-traffic argument on
-  {{ ml('gpu-execution', 'GPU execution') }}, which applies to CPU caches the same way.
+  The levels above are on {{ link('stack', 'The inference stack') }}; the executor that calls these pieces,
+  and the batch split that runs a whole graph per thread, are on {{ link('executor', 'Executing a graph') }}.
+  Why fusing helps at all is the memory-traffic argument on {{ ml('gpu-execution', 'GPU execution') }}, which
+  applies to CPU caches the same way.
 </p>
 
 <h2 id="gaps">The gaps</h2>
@@ -37,8 +46,9 @@
   The first framework benchmark, on rml's 4-vCPU Linux container, set the agenda
   (<a href="{{ src(prog, 128, 133) }}">progress.md L128–133</a>): rml beat every framework only on the
   batch-1 CNN, and was 2–20× slower wherever GEMM dominated. Only GEMM was threaded, and the JAX and
-  TensorFlow graphs arrived with layer norm, softmax and GELU decomposed. The plan that followed
-  (<a href="{{ src(prog, 157, 184) }}">L157–184</a>) has one item per gap:
+  TensorFlow graphs arrived with layer norm, softmax and GELU decomposed. The checklist that followed
+  (<a href="{{ src(prog, 157, 208) }}">L157–208</a>) has one item per gap. Items that were later replaced
+  by a better mechanism are marked so:
 </p>
 
 <div class="jj-table-wrap">
@@ -51,24 +61,95 @@
       <tr><td>Allocation per op</td><td>Buffers reused across runs through a <code>BufferPool</code> (<a href="{{ src(prog, 161, 161) }}">L161</a>)</td><td>Built</td><td><a href="#buffers">Buffers</a></td></tr>
       <tr><td>Weights repacked on every call; an LSTM step split into many small ops</td><td>Constant matmul weights packed once at compile time, and fusion groups with independent members, several outputs, leading-1 reshapes and row-strided slice views (<a href="{{ src(prog, 165, 165) }}">L165</a>)</td><td>Built</td><td><a href="#lstm">An LSTM step</a>, <a href="#gemm">SIMD GEMM</a></td></tr>
       <tr><td>Layer norm and GELU still decomposed</td><td><code>fuse_layer_norm</code> and <code>fuse_gelu</code> in <code>passes.py</code> (<a href="{{ src(prog, 163, 163) }}">L163</a>)</td><td>Built</td><td><a href="#export-fusion">At export</a></td></tr>
-      <tr><td>Threads idle on few-task GEMMs (an RNN step at batch 64)</td><td>GEMM column chunks balanced across threads, <code>torch_rnn_b64</code> about 15 to 8.5 ms on 4 threads; folding the recurrence adds into the step GEMM gave nothing and was dropped (<a href="{{ src(prog, 166, 166) }}">L166</a>)</td><td>Built</td><td><a href="#gemm">SIMD GEMM</a></td></tr>
-      <tr><td>Slow view copies and separate conv bias adds (the U-Net)</td><td>A coalesced, blocked, threaded strided copy, and a per-channel constant add folded into the conv before it, <code>tf</code>/<code>jax</code> <code>unet_b64</code> about 46 to 37 ms on 4 threads (<a href="{{ src(prog, 167, 167) }}">L167</a>)</td><td>Built</td><td><a href="#conv-bias">Conv bias</a>, <a href="#buffers">Buffers</a></td></tr>
-      <tr><td>Four threads slower than one on small cells</td><td>Larger grains so small ops stay on the calling thread; the checklist item is open (<a href="{{ src(prog, 182, 182) }}">L182</a>), and the 2026-12-22 sweep still has 27 of 171 cells slower on four threads (<a href="{{ src(bench, 377, 378) }}">frameworks.md L377–378</a>)</td><td>In progress</td><td><a href="#threads">Threads</a></td></tr>
-      <tr><td>JAX and TensorFlow RNNs project their input once per step</td><td><code>hoist_step_projections</code> makes the per-step <code>x[:, t] @ W</code> one product sliced per step, as PyTorch's export has it: <code>lstm_b64</code> from 128 to 65 matmuls, <code>jax</code>/<code>tf</code> <code>lstm_b64</code> about 1.15–1.2× faster on 4 threads (<a href="{{ src(prog, 169, 169) }}">L169</a>)</td><td>Built</td><td><a href="#lstm">An LSTM step</a></td></tr>
-      <tr><td>im2col as slow as the conv's GEMM</td><td><code>Im2ColPositions</code> copies and zero-fills each output-row segment with plain cloned loops instead of <code>std::copy</code> / <code>std::fill</code>, about 2.3× faster; <code>unet_b64</code> about 1.25–1.5× faster on 4 threads (<a href="{{ src(prog, 170, 170) }}">L170</a>)</td><td>Built</td><td><a href="#conv-bias">Conv bias</a></td></tr>
-      <tr><td>A patch matrix built for every convolution</td><td><code>ShiftedConv2d</code> runs a stride-1 convolution with at least 8 channels as one GEMM per tap against the padded image read in place; <code>unet_b64</code> 1.2–1.4× and <code>cnn_b64</code> about 1.15–1.2× faster on 4 threads (<a href="{{ src(prog, 172, 172) }}">L172</a>)</td><td>Built</td><td><a href="#conv-bias">Conv bias</a></td></tr>
-      <tr><td>U-Net skip connections copied element by element</td><td>f32 <code>concat</code> as contiguous block copies (<code>ConcatBlocks</code>), threaded from 256K floats (raised from 64K, <a href="{{ src(prog, 178, 178) }}">L178</a>); <code>torch_unet_b64</code> 1.15× faster on 4 threads (<a href="{{ src(prog, 173, 173) }}">L173</a>)</td><td>Built</td><td><a href="#after-report">Between the sweeps</a></td></tr>
-      <tr><td>GCN's 64 adjacency products each a thinly parallel GEMM</td><td>Batched <code>MatMul</code> splits by batch whenever there are at least four products per thread; <code>torch_gcn_b64</code> and <code>tf_gcn_b64</code> 1.95× faster, 10.8 to 5.5 ms (<a href="{{ src(prog, 174, 174) }}">L174</a>)</td><td>Built</td><td><a href="#after-report">Between the sweeps</a></td></tr>
-      <tr><td>A batch-1 LSTM step on one thread</td><td>The few-row GEMM paths thread from 64K multiply-adds per task instead of 1M; <code>torch_lstm_b1</code> 1.74× faster on 4 threads (<a href="{{ src(prog, 175, 175) }}">L175</a>)</td><td>Built</td><td><a href="#after-report">Between the sweeps</a></td></tr>
-      <tr><td>Each unrolled LSTM step packing its own copy of W<sub>hh</sub></td><td>Matmul nodes reading one constant weight share one packed copy (<code>PackedWeights</code>); <code>lstm_b64</code> 1.20–1.28× faster on 4 threads (<a href="{{ src(prog, 176, 176) }}">L176</a>)</td><td>Built</td><td><a href="#after-report">Between the sweeps</a></td></tr>
-      <tr><td>Shifted-conv filters read with a stride of k·k floats</td><td>Filters laid out tap-major once at load (<code>TapMajorFilters</code>); <code>torch_unet_b8</code> 1.16× faster on 4 threads (<a href="{{ src(prog, 177, 177) }}">L177</a>)</td><td>Built</td><td><a href="#conv-bias">Conv bias</a></td></tr>
-      <tr><td>The SSM's final concat waking idle workers</td><td>The block concat threads only from 1 MB of output; <code>torch_ssm_b1</code> 1.14× faster on 4 threads (<a href="{{ src(prog, 178, 178) }}">L178</a>)</td><td>Built</td><td><a href="#after-report">Between the sweeps</a></td></tr>
-      <tr><td>Attention heads split from a fused qkv projection by copying</td><td>Graph reshapes return a strided view when the axes split or merged sit together (<code>Tensor::TryView</code>); <code>torch_vit_b64</code> 1.13× faster on 4 threads (<a href="{{ src(prog, 179, 179) }}">L179</a>)</td><td>Built</td><td><a href="#after-report">Between the sweeps</a></td></tr>
-      <tr><td>Fusion groups cut at the reshape back to <code>[B, S, D]</code></td><td>Groups span reshapes that keep the rows (same element count and last dimension), so each transformer MLP's bias add, reshape and GELU run as one pass; <code>torch_vit_b64</code> 1.01–1.08× on 4 threads (<a href="{{ src(prog, 180, 180) }}">L180</a>)</td><td>Built</td><td><a href="#fusion">Fused programs</a></td></tr>
-      <tr><td>Per-channel adds on the generic broadcast loop (the U-Net's time embedding)</td><td>A binary op with a <code>[N, C, 1, 1]</code> operand runs on the fast row kernel over the <code>[N·C, H·W]</code> view (<code>ColumnSplit</code>, <code>SplitLayout</code>); <code>torch_unet_b8</code> 1.19×, <code>torch_unet_b64</code> 1.13× on 4 threads (<a href="{{ src(prog, 181, 181) }}">L181</a>)</td><td>Built</td><td><a href="#after-report">Between the sweeps</a></td></tr>
+      <tr><td>Threads idle on few-task GEMMs (an RNN step at batch 64)</td><td>GEMM column chunks balanced across threads, <code>torch_rnn_b64</code> about 15 to 8.5 ms on 4 threads (<a href="{{ src(prog, 166, 166) }}">L166</a>)</td><td>Built</td><td><a href="#gemm">SIMD GEMM</a></td></tr>
+      <tr><td>Slow view copies and separate conv bias adds (the U-Net)</td><td>A coalesced, blocked, threaded strided copy, and a per-channel constant add folded into the conv before it, <code>tf</code>/<code>jax</code> <code>unet_b64</code> about 46 to 37 ms on 4 threads (<a href="{{ src(prog, 167, 167) }}">L167</a>)</td><td>Built</td><td><a href="#conv">Convolutions</a>, <a href="#buffers">Buffers</a></td></tr>
+      <tr><td>JAX and TensorFlow RNNs project their input once per step</td><td><code>hoist_step_projections</code> makes the per-step <code>x[:, t] @ W</code> one product sliced per step, as PyTorch's export has it (<a href="{{ src(prog, 169, 169) }}">L169</a>)</td><td>Built</td><td><a href="#lstm">An LSTM step</a></td></tr>
+      <tr><td>im2col as slow as the conv's GEMM; a patch matrix for every convolution; strided filter reads</td><td><code>Im2ColPositions</code> with plain loops (<a href="{{ src(prog, 170, 170) }}">L170</a>), then <code>ShiftedConv2d</code>, one GEMM per tap (<a href="{{ src(prog, 172, 172) }}">L172</a>), and <code>TapMajorFilters</code> (<a href="{{ src(prog, 177, 177) }}">L177</a>)</td><td>Replaced</td><td><a href="#conv">Convolutions</a></td></tr>
+      <tr><td>Skip connections, batched products, few-row steps, shared weights, view copies, per-channel adds</td><td>Eight items between the 2026-11-03 and 2026-12-22 sweeps (<a href="{{ src(prog, 173, 176) }}">L173–176</a>, <a href="{{ src(prog, 178, 181) }}">L178–181</a>)</td><td>Built</td><td><a href="#after-report">Between the first sweeps</a></td></tr>
+      <tr><td>Four threads slower than one on small cells</td><td>Larger grains so small ops stay on the calling thread; the checklist item is open (<a href="{{ src(prog, 182, 182) }}">L182</a>), and the 2026-12-24 sweep still has 26 of 171 rml cells slower on four threads (<a href="{{ src(bench, 381, 381) }}">frameworks.md L381</a>)</td><td>In progress</td><td><a href="#threads">Threads</a></td></tr>
+      <tr><td>Narrow products spending their time packing A; GEMM tiles stored and padded at the edges</td><td>AVX-512 transpose pack, masked tile stores, a kernel per edge size and a prefetch of C (<a href="{{ src(prog, 185, 185) }}">L185</a>, <a href="{{ src(prog, 188, 188) }}">L188</a>, <a href="{{ src(prog, 192, 192) }}">L192</a>)</td><td>Built</td><td><a href="#gemm">SIMD GEMM</a></td></tr>
+      <tr><td>Max pooling over half of the CNN on real inputs; a 4M-float gather on one thread</td><td>A masked AVX-512 pooling row, and a parallel, vectorized gather (<a href="{{ src(prog, 189, 190) }}">L189–190</a>)</td><td>Built</td><td><a href="#kernels">Vectorized kernels</a></td></tr>
+      <tr><td>A JAX scan copying its whole stacked output every step</td><td><code>flatten_slice_concats</code> at export (<a href="{{ src(prog, 191, 191) }}">L191</a>), then <code>StackSideBySide</code> and wider <code>HoistViews</code> at load (<a href="{{ src(prog, 207, 207) }}">L207</a>)</td><td>Built</td><td><a href="#simplify">Graph clean-up</a>, <a href="#export-fusion">At export</a></td></tr>
+      <tr><td>Two convolution paths, both on slower kernels</td><td>One path on packed filters and patch panels, patches read in place on AVX-512, and Winograd for 3×3 (<a href="{{ src(prog, 193, 193) }}">L193</a>, <a href="{{ src(prog, 196, 197) }}">L196–197</a>)</td><td>Built</td><td><a href="#conv">Convolutions</a></td></tr>
+      <tr><td>Few-row products against packed weights on the streaming kernel</td><td>The packed kernel from 12 rows, then from one row on AVX-512 with A read in place (<a href="{{ src(prog, 194, 194) }}">L194</a>, <a href="{{ src(prog, 198, 198) }}">L198</a>)</td><td>Built</td><td><a href="#gemm">SIMD GEMM</a></td></tr>
+      <tr><td>A fork and join per op</td><td>The executor splits the batch instead when the examples are provably independent (<a href="{{ src(prog, 195, 195) }}">L195</a>, <a href="{{ src(prog, 203, 203) }}">L203</a>)</td><td>Built</td><td><a href="#threads">Threads</a>, {{ link('executor', 'Executing a graph') }}</td></tr>
+      <tr><td>An SSM's 510-node recurrence as hundreds of steps</td><td>Views hoisted out of the way so the whole recurrence fuses, and a following concat written in place (<a href="{{ src(prog, 199, 199) }}">L199</a>)</td><td>Built</td><td><a href="#hoist">Whole recurrences</a></td></tr>
+      <tr><td>Bias and recurrent adds as extra passes; a sequence projection larger than L2</td><td>Adds made while the product is stored, and the projection computed inside the steps (<a href="{{ src(prog, 201, 201) }}">L201</a>)</td><td>Built</td><td><a href="#matmul-fusion">Products with their adds</a></td></tr>
+      <tr><td>A recurrent step's gates computed on one core and read on another</td><td>Cells: the gate product and the group it feeds in one loop over hidden units, pinned to threads (<a href="{{ src(prog, 202, 202) }}">L202</a>)</td><td>Built</td><td><a href="#cells">Recurrent cells</a></td></tr>
+      <tr><td>Work done in every executor step</td><td>The executor reads the clock only when profiling and moves a value into the step that reads it last instead of copying it; ssm b1 1.07× on 1 thread and about 1.2× on 4 (<a href="{{ src(prog, 208, 208) }}">L208</a>)</td><td>Built</td><td>{{ link('executor', 'Executing a graph', '#run') }}</td></tr>
     </tbody>
   </table>
 </div>
+
+<h2 id="pipeline">What the executor does at load</h2>
+
+<p>
+  With fusion on (the default), <code>Executor::Compile</code> rewrites the graph before it builds steps
+  (<a href="{{ src(ex, 173, 217) }}">executor.cc L173–217</a>). The original nodes are kept for
+  <code>graph()</code>; only the step list changes. <code>rml-graph-run --no-fusion</code> turns all of it
+  off, and <code>--profile</code> shows each step as its own row (<a href="{{ src(prog, 158, 158) }}">progress.md
+  L158</a>, {{ link('executor', 'Executing a graph', '#graph-run') }}).
+</p>
+
+<figure class="jj-diagram">
+  <svg viewBox="0 0 640 470" role="img" aria-labelledby="lw-pipe-title lw-pipe-desc">
+    <title id="lw-pipe-title">The passes Executor::Compile runs before building steps</title>
+    <desc id="lw-pipe-desc">Seven boxes top to bottom. SelectFromConcats reads slices of concats from their
+      part and drops dead nodes. StackSideBySide concatenates time-first stacks side by side.
+      HoistViews moves slices, squeezes and 1-only reshapes to just after their input. FuseMatMuls folds adds
+      into products by packed weights and sinks sequence projections into the steps. FindFusionGroups makes
+      fused programs. FindCells pairs a matmul+add with the group it feeds. The last box shows the four kinds of
+      step that result: cell, fused, matmul+add and plain op. On the right, a muted note says the batch split,
+      when it applies, runs this on a graph for one part of the batch.</desc>
+
+    <rect class="d-box" x="40" y="20" width="330" height="44" rx="6"/>
+    <text x="56" y="40">SelectFromConcats</text>
+    <text class="d-muted" x="56" y="56" font-size="12">slice of a concat reads its part; dead nodes go</text>
+
+    <rect class="d-box" x="40" y="80" width="330" height="44" rx="6"/>
+    <text x="56" y="100">StackSideBySide</text>
+    <text class="d-muted" x="56" y="116" font-size="12">[T, B, D] stack + transpose → [B, T·D] concat</text>
+
+    <rect class="d-box" x="40" y="140" width="330" height="44" rx="6"/>
+    <text x="56" y="160">HoistViews</text>
+    <text class="d-muted" x="56" y="176" font-size="12">views move to just after their input</text>
+
+    <rect class="d-box" x="40" y="200" width="330" height="44" rx="6"/>
+    <text x="56" y="220">FuseMatMuls</text>
+    <text class="d-muted" x="56" y="236" font-size="12">matmul + adds → matmul+add; projections sink</text>
+
+    <rect class="d-box" x="40" y="260" width="330" height="44" rx="6"/>
+    <text x="56" y="280">FindFusionGroups</text>
+    <text class="d-muted" x="56" y="296" font-size="12">elementwise runs → fused programs</text>
+
+    <rect class="d-box" x="40" y="320" width="330" height="44" rx="6"/>
+    <text x="56" y="340">FindCells</text>
+    <text class="d-muted" x="56" y="356" font-size="12">matmul+add + the group it feeds → cell</text>
+
+    <rect class="d-box d-accent" x="40" y="390" width="330" height="56" rx="6"/>
+    <text x="56" y="412">steps</text>
+    <text class="d-muted" x="56" y="434" font-size="12">cell(…) · fused(…) · matmul+add · conv2d+add · op</text>
+
+    <line class="d-line" x1="205" y1="64" x2="205" y2="80"/>
+    <line class="d-line" x1="205" y1="124" x2="205" y2="140"/>
+    <line class="d-line" x1="205" y1="184" x2="205" y2="200"/>
+    <line class="d-line" x1="205" y1="244" x2="205" y2="260"/>
+    <line class="d-line" x1="205" y1="304" x2="205" y2="320"/>
+    <line class="d-line" x1="205" y1="364" x2="205" y2="390"/>
+
+    <text class="d-muted" x="396" y="44" font-size="12">graph clean-up</text>
+    <text class="d-muted" x="396" y="60" font-size="12">(rml/graph/simplify)</text>
+    <text class="d-muted" x="396" y="166" font-size="12">rml/graph/fusion</text>
+    <text class="d-muted" x="396" y="226" font-size="12">rml/graph/matmul_fusion</text>
+    <text class="d-muted" x="396" y="286" font-size="12">rml/graph/fusion</text>
+    <text class="d-muted" x="396" y="346" font-size="12">rml/graph/cell_fusion</text>
+    <text class="d-muted" x="396" y="404" font-size="12">batch split: the same passes</text>
+    <text class="d-muted" x="396" y="420" font-size="12">on one part of the batch,</text>
+    <text class="d-muted" x="396" y="436" font-size="12">one part per thread</text>
+  </svg>
+  <figcaption>The passes in the order <code>Executor::Compile</code> calls them. A <code>conv2d</code> followed by a
+    per-channel constant add becomes one <code>conv2d+add</code> step while the steps are built.</figcaption>
+</figure>
 
 <h2 id="fusion">Fused programs</h2>
 
@@ -84,11 +165,11 @@
 
 <p>
   Members share their element count and last dimension, so a reshape that keeps the rows
-  (<code>[B·S, D]</code> to <code>[B, S, D]</code>) joins as a copy; members need not feed each other
-  (<a href="{{ src(g ~ 'fusion.h', 14, 20) }}">fusion.h L14–20</a>). An LSTM cell's
-  four gate activations and its state update form one group whose outputs are the new cell and hidden states;
-  and inputs that are row-strided views, such as the four gate slices of one matmul result, are read in place
-  rather than copied.
+  (<code>[B·S, D]</code> to <code>[B, S, D]</code>) joins as a copy; members need not feed each other; a
+  concat of the group's results that follows it joins too, its parts written straight into place
+  (<a href="{{ src(g ~ 'fusion.h', 14, 22) }}">fusion.h L14–22</a>). An LSTM cell's four gate activations and
+  its state update form one group whose outputs are the new cell and hidden states, and inputs that are
+  row-strided views, such as the four gate slices of one matmul result, are read in place rather than copied.
 </p>
 
 <h3 id="grouping">Finding groups</h3>
@@ -101,35 +182,43 @@
   <li><strong>Fusible nodes.</strong> One f32 output with the group's rows: <code>SameRows</code> asks for the
     element count and last dimension of the first member's output, because the fused kernel only walks rows of
     the last dimension, so <code>[4160, 768]</code> and <code>[64, 65, 768]</code> fuse
-    (<a href="{{ src(fu, 98, 105) }}">L98–105</a>). Each node's inputs are checked against its own output
+    (<a href="{{ src(fu, 104, 111) }}">L104–111</a>). Each node's inputs are checked against its own output
     shape: unary inputs of exactly that shape, binary inputs laid out as the full output, a row repeated per
     row, one value per row, or a scalar, the same layouts the binary fast path takes
-    (<a href="{{ src(fu, 111, 136) }}">L111–136</a>). Shapes are canonical, with leading 1s dropped
+    (<a href="{{ src(fu, 117, 142) }}">L117–142</a>). Shapes are canonical, with leading 1s dropped
     (<a href="{{ src(fu, 90, 96) }}">L90–96</a>). A <code>reshape</code>, <code>squeeze</code> or
     <code>unsqueeze</code> joins only when it reads a value the group made with the same rows, so a reshape of
-    an outside value stays a free view. A group holds at most <code>kMaxSteps</code> = 48 steps, whose tile buffers stay within
-    L2 (<a href="{{ src(fu, 87, 88) }}">L87–88</a>).</li>
+    an outside value stays a free view. A group holds at most <code>kMaxSteps</code> = 1024 steps, "enough for
+    a recurrence of a few hundred steps in one program" (<a href="{{ src(fu, 87, 88) }}">L87–88</a>).</li>
   <li><strong>Growing.</strong> Starting from a fusible node, <code>FindFusionGroups</code> takes every
     following node with the same rows while each is fusible, connected to the group or not
-    (<a href="{{ src(fu, 191, 199) }}">L191–199</a>).</li>
+    (<a href="{{ src(fu, 284, 292) }}">L284–292</a>).</li>
   <li><strong>Trimming.</strong> It drops trailing reshapes, which would only copy what the step before wrote,
-    and groups shorter than two (<a href="{{ src(fu, 200, 205) }}">L200–205</a>). Each member's operands
-    become references to an earlier step or to an outside input with its layout against that member's own
-    output shape (<a href="{{ src(fu, 212, 244) }}">L212–244</a>).</li>
+    and groups shorter than two, except a single activation that reads the <code>matmul+add</code> node just
+    before it: that one can join the product in a <a href="#cells">cell</a>
+    (<a href="{{ src(fu, 293, 302) }}">L293–302</a>). Each member's operands become references to an earlier
+    step or to an outside input with its layout against that member's own output shape
+    (<a href="{{ src(fu, 309, 341) }}">L309–341</a>).</li>
   <li><strong>Outputs.</strong> A member's value becomes an output of the group when it is the last member, a
     graph output, unread, or read by a node after the group; every other value lives only in a tile buffer
-    (<a href="{{ src(fu, 245, 252) }}">L245–252</a>).</li>
+    (<a href="{{ src(fu, 342, 350) }}">L342–350</a>). <code>AbsorbConcat</code> then takes a following
+    <code>concat</code> whose inputs are exactly the group's outputs and that nothing else reads: each output
+    becomes a target at its column offset with the concat's row stride, and the concat's result becomes the
+    group's one output (<a href="{{ src(fu, 172, 209) }}">L172–209</a>).</li>
 </ul>
 
 <div class="jj-table-wrap">
   <table>
     <thead><tr><th>Item</th><th>Type/Signature</th><th>Meaning</th><th>Source</th></tr></thead>
     <tbody>
-      <tr><td><code>FusedOperand</code></td><td><code>kind</code> (<code>kStep</code>, <code>kInput</code>), <code>index</code>, <code>layout</code></td><td>An earlier step of the program, or an entry of the group's inputs with its broadcast layout.</td><td><a href="{{ src(g ~ 'fusion.h', 32, 37) }}">fusion.h L32</a></td></tr>
-      <tr><td><code>FusedStep</code></td><td><code>unary</code>, <code>copy</code>, <code>unary_op</code>, <code>binary_op</code>, <code>a</code>, <code>b</code>, <code>output</code></td><td>One instruction; <code>copy</code> is <code>pow</code> with exponent 1 or a reshape. <code>output</code> indexes the group's outputs, or is −1 for a tile buffer.</td><td><a href="{{ src(g ~ 'fusion.h', 39, 47) }}">L39</a></td></tr>
-      <tr><td><code>FusedGroup</code></td><td><code>nodes</code>, <code>inputs</code>, <code>outputs</code>, <code>output_shapes</code>, <code>shape</code>, <code>program</code></td><td>The nodes covered, the values read from outside, the values read outside the group in step order, and the first member's shape without leading 1s, whose rows every step shares; <code>Label</code> gives <code>"fused(mul,add,tanh)"</code>.</td><td><a href="{{ src(g ~ 'fusion.h', 49, 58) }}">L49</a></td></tr>
-      <tr><td><code>FindFusionGroups</code></td><td><code>vector&lt;FusedGroup&gt;(const Graph&amp;, const vector&lt;ValueInfo&gt;&amp; types)</code></td><td>Groups of two or more consecutive fusible nodes that share their rows.</td><td><a href="{{ src(g ~ 'fusion.h', 60, 62) }}">L60</a></td></tr>
-      <tr><td><code>MakeFusedKernel</code></td><td><code>Kernel(const FusedGroup&amp;)</code></td><td>The kernel that evaluates a group; inputs follow <code>group.inputs</code>, outputs <code>group.outputs</code>.</td><td><a href="{{ src(g ~ 'fusion.h', 64, 66) }}">L64</a></td></tr>
+      <tr><td><code>FusedOperand</code></td><td><code>kind</code> (<code>kStep</code>, <code>kInput</code>), <code>index</code>, <code>layout</code></td><td>An earlier step of the program, or an entry of the group's inputs with its broadcast layout.</td><td><a href="{{ src(g ~ 'fusion.h', 37, 42) }}">fusion.h L37</a></td></tr>
+      <tr><td><code>FusedStep</code></td><td><code>unary</code>, <code>copy</code>, <code>unary_op</code>, <code>binary_op</code>, <code>a</code>, <code>b</code>, <code>output</code></td><td>One instruction; <code>copy</code> is <code>pow</code> with exponent 1 or a reshape. <code>output</code> indexes the group's targets, or is −1 for a tile buffer.</td><td><a href="{{ src(g ~ 'fusion.h', 44, 52) }}">L44</a></td></tr>
+      <tr><td><code>FusedTarget</code></td><td><code>output</code>, <code>offset</code>, <code>row_stride</code></td><td>Where a step's result goes: row r at <code>offset</code> + r · <code>row_stride</code> floats of an output, or a dense tensor when <code>row_stride</code> is 0 (how an absorbed concat is written in place).</td><td><a href="{{ src(g ~ 'fusion.h', 54, 60) }}">L54</a></td></tr>
+      <tr><td><code>FusedGroup</code></td><td><code>nodes</code>, <code>inputs</code>, <code>outputs</code>, <code>targets</code>, <code>output_shapes</code>, <code>shape</code>, <code>program</code></td><td>The nodes covered, the values read from outside, the values read outside the group in step order, and the first member's shape without leading 1s; <code>Label</code> gives <code>"fused(mul,add,tanh)"</code>, cut to the first 12 ops and a count.</td><td><a href="{{ src(g ~ 'fusion.h', 62, 72) }}">L62</a></td></tr>
+      <tr><td><code>HoistViews</code></td><td><code>void(Graph*, const vector&lt;ValueInfo&gt;&amp;)</code></td><td>Moves slices, squeezes, unsqueezes and reshapes that only add or drop 1s to just after the node that makes their input.</td><td><a href="{{ src(g ~ 'fusion.h', 74, 78) }}">L74</a></td></tr>
+      <tr><td><code>FindFusionGroups</code></td><td><code>vector&lt;FusedGroup&gt;(const Graph&amp;, const vector&lt;ValueInfo&gt;&amp; types)</code></td><td>Groups of two or more consecutive fusible nodes that share their rows, or of one that directly follows a <code>matmul+add</code> it reads.</td><td><a href="{{ src(g ~ 'fusion.h', 80, 83) }}">L80</a></td></tr>
+      <tr><td><code>FusedProgram</code></td><td><code>RunTile(window, r, j0, len, scratch)</code>, <code>kTile</code> = 512</td><td>A group's program, ready to run on any window of its rows and columns; the cell kernel runs the same program on its share of units.</td><td><a href="{{ src(g ~ 'fusion.h', 85, 121) }}">L85–121</a></td></tr>
+      <tr><td><code>MakeFusedKernel</code></td><td><code>Kernel(const FusedGroup&amp;)</code></td><td>The kernel that evaluates a group; inputs follow <code>group.inputs</code>, outputs <code>group.outputs</code>.</td><td><a href="{{ src(g ~ 'fusion.h', 127, 129) }}">L127</a></td></tr>
     </tbody>
   </table>
 </div>
@@ -137,19 +226,25 @@
 <h3 id="tiles">Running a program</h3>
 
 <p>
-  <a href="{{ src(fu, 263, 377) }}"><code>MakeFusedKernel</code></a> views the output as rows of its last axis
-  when any input is a row or column operand or a row-strided view, and otherwise as one long row
-  (<a href="{{ src(fu, 266, 274) }}">L266–274</a>, <a href="{{ src(fu, 288, 301) }}">L288–301</a>). A full-size
-  input is read in place when its last axis is contiguous and its other axes collapse into one evenly strided
-  row axis; anything else is copied contiguous first (<a href="{{ src(fu, 138, 157) }}">L138–157</a>). It cuts
-  rows into tiles of <code>kTile</code> = 512 floats,
-  chosen so a program of a few dozen steps keeps every tile buffer in L1
-  (<a href="{{ src(fu, 25, 26) }}">L25–26</a>). Each task allocates <code>steps × 512</code> floats of tile
-  buffers once, then for each tile runs the program step by step with <code>UnaryTile</code> or
+  <a href="{{ src(fu, 433, 491) }}"><code>MakeFusedKernel</code></a> views the output as rows of its last axis
+  when any input is a row or column operand, when a target has its own row stride (an absorbed concat), or
+  when a full-size input is a row-strided view; otherwise it treats the output as one long row
+  (<a href="{{ src(fu, 438, 443) }}">L438–443</a>, <a href="{{ src(fu, 446, 459) }}">L446–459</a>). A full-size
+  input is read in place when <code>RowStride</code> finds its rows evenly spaced, and is copied contiguous
+  otherwise (<a href="{{ src(fu, 362, 379) }}">L362–379</a>). Tiles are <code>FusedProgram::kTile</code> = 512
+  floats wide (<a href="{{ src(g ~ 'fusion.h', 108, 113) }}">fusion.h L108–113</a>).
+</p>
+
+<p>
+  <code>FusedProgram::RunTile</code> runs the program step by step with <code>UnaryTile</code> or
   <code>BinaryTile</code>. A step's operand is a tile buffer, the matching slice of a full input, the row
   slice of a bias, or one broadcast value; a step that makes one of the group's outputs writes straight into
-  that output tensor instead of a tile buffer (<a href="{{ src(fu, 308, 372) }}">L308–372</a>). Tiles are split
-  over the pool with a grain of about 64K element-steps per task (<a href="{{ src(fu, 313, 317) }}">L313–317</a>).
+  that output instead of a tile buffer (<a href="{{ src(fu, 396, 431) }}">L396–431</a>). Tile buffers are
+  recycled: <code>AssignBuffers</code> hands a step's buffer back once its last reader has run, so a
+  program hundreds of steps long still needs only a few buffers and stays in L1
+  (<a href="{{ src(fu, 144, 170) }}">L144–170</a>). Each task keeps its <code>Scratch</code> from tile to
+  tile, and tiles are split over the pool with a grain of about 64K element-steps per task
+  (<a href="{{ src(fu, 476, 488) }}">L476–488</a>).
 </p>
 
 <figure class="jj-diagram">
@@ -210,19 +305,37 @@
     checks that such a chain becomes one step labelled <code>fused(pow,mul,add…</code>.</figcaption>
 </figure>
 
+<h3 id="hoist">Whole recurrences</h3>
+
 <p>
-  Fusion is on by default. <code>rml-graph-run --no-fusion</code> turns it off and <code>--profile</code> shows
-  each fused program as its own row, which is the textual view of this layer the plan asked for
-  (<a href="{{ src(prog, 158, 158) }}">progress.md L158</a>). There is no separate dump of a lowered IR: the
-  layer is the executor's step list, and <code>step_info()</code> is how it is read
-  ({{ link('executor', 'Executing a graph', '#graph-run') }}).
+  An unrolled recurrence interleaves its arithmetic with the views that cut its input: an SSM exported by
+  PyTorch slices and squeezes <code>x[:, t]</code> right before each step's add and mul, and those views broke
+  every run of elementwise nodes. <code>HoistViews</code> reorders the graph so that every slice, squeeze,
+  unsqueeze, and reshape that only adds or drops 1s comes right after the node that makes its input (or first,
+  for a graph input). They make only views, so moving them costs nothing, and the steps' adds and muls become
+  one run (<a href="{{ src(fu, 224, 261) }}">fusion.cc L224–261</a>). The SSM's 510 add and mul nodes then
+  form one fused program with recycled tile buffers, and the concat of the states right after it is written
+  in place by <code>AbsorbConcat</code>. rml's checklist has ssm b1 2.1× faster at 1 and 4 threads, b8
+  1.3× / 1.85× and b64 1.14× / 1.3×, with ssm ahead of PyTorch at every batch and thread count it measured
+  (1.2–1.7×) (<a href="{{ src(prog, 199, 199) }}">progress.md L199</a>).
+</p>
+
+<p>
+  JAX's export of the same scan reshapes instead of squeezing and stacks the states time first before moving
+  them back. The reshape case is the 1s-only rule above, and <code>StackSideBySide</code> rewrites the stack
+  (<a href="#simplify">Graph clean-up</a>), so the 511-step JAX recurrence is also one fused group that writes
+  in place: b1 2.1× on 1 thread and 2.0× on 4, b8 1.5× and 1.8× (<a href="{{ src(prog, 207, 207) }}">progress.md
+  L207</a>). <code>FusesAnUnrolledScanIntoItsConcatenatedStates</code> checks that a six-step scan becomes 13
+  steps (the hoisted views, one program and no concat), or 14 when a state is also a graph output, and
+  <code>HoistsViewsToJustAfterTheirInput</code> checks the reordered op list
+  (<a href="{{ src(g ~ 'fusion_test.cc', 309, 335) }}">fusion_test.cc L309–335</a>).
 </p>
 
 <h3 id="lstm">An LSTM step</h3>
 
 <p>
-  <code>FusesAnLstmCellAcrossItsGateSlices</code> builds one LSTM step as PyTorch exports it and checks the
-  steps the executor makes, for batch × hidden of 64 × 256, 3 × 5 and 1 × 700
+  <code>FusesAnLstmCellAcrossItsGateSlices</code> builds one LSTM step's elementwise part as PyTorch exports it
+  and checks the steps the executor makes, for batch × hidden of 64 × 256, 3 × 5 and 1 × 700
   (<a href="{{ src(g ~ 'fusion_test.cc', 146, 188) }}">fusion_test.cc L146–188</a>,
   <a href="{{ src(g ~ 'fusion_test.cc', 218, 234) }}">L218–234</a>). Sixteen nodes become six
   steps:
@@ -240,54 +353,152 @@
 </div>
 
 <p>
-  Before this, every member had to read something the group made and a group had one output, so the gate
-  activations, which do not feed each other, ran as separate steps, and a fused step copied any strided input
-  into a contiguous tensor first. rml's checklist puts the change at about 39 to 26 ms for
-  the PyTorch, JAX and TensorFlow <code>lstm</code> models at batch 64, and the weight packing below at 49 to
-  35 ms for <code>torch_lstm_b64</code> on 4 threads (<a href="{{ src(prog, 165, 165) }}">progress.md L165</a>).
-  The latest report, from a different host, has <code>torch_lstm_b64</code> at 17.8 ms on 4 threads, against
-  10.7 for PyTorch eager timed the same day (<a href="{{ src(bench, 106, 106) }}">frameworks.md L106</a>); see
-  <a href="#results">Where it stands</a>.
+  In a real model the products are there too, and the step shrinks further. The hidden product and its two
+  adds become one <code>matmul+add</code> node (<a href="#matmul-fusion">Products with their adds</a>), and
+  that node, the slices and the 9-node group become one <code>cell(…)</code> step
+  (<a href="#cells">Recurrent cells</a>). The PyTorch, JAX and TensorFlow <code>lstm</code> exports all reach
+  this shape: JAX and TensorFlow leave the input projection <code>x[:, t] @ W</code> inside the loop, which
+  the export pass <code>hoist_step_projections</code> turns into one product sliced per step
+  ({{ link('exporters', 'Exporters and the model zoo', '#passes') }}, <a href="{{ src(prog, 169, 169) }}">progress.md
+  L169</a>), and the executor's <code>SinkProjections</code> then moves that product back into the steps,
+  because a sequence projection read one slice per step is often larger than L2. On the 2026-12-24 sweep <code>torch_lstm_b64</code> takes 10 ms on 4
+  threads against 10.4 ms for PyTorch eager and torch.compile timed the same day
+  (<a href="{{ src(bench, 106, 106) }}">frameworks.md L106</a>).
 </p>
 
+<h2 id="matmul-fusion">Products with their adds</h2>
+
 <p>
-  JAX and TensorFlow graphs used to reach this step with one more product each: their exporters leave the
-  input projection <code>x[:, t] @ W</code> inside the unrolled loop. The export pass
-  <code>hoist_step_projections</code> now makes it one product sliced per step, the shape PyTorch's export
-  already has ({{ link('exporters', 'Exporters and the model zoo', '#passes') }}). In interleaved A/B runs on
-  4 threads rml's checklist has <code>jax</code>/<code>tf</code> <code>lstm_b64</code> about 1.15–1.2× faster
-  and <code>jax_rnn_b64</code> 1.36×, with the batch-1 and batch-8 cells within noise or slightly faster
-  (<a href="{{ src(prog, 169, 169) }}">progress.md L169</a>). The latest benchmark report was timed after both
-  this and the im2col change below (<a href="{{ src(prog, 171, 171) }}">progress.md L171</a>).
+  A linear layer's bias add, and a recurrent cell's second summand, each cost a full pass over a product's
+  result. <a href="{{ src(g ~ 'matmul_fusion.h', 15, 20) }}"><code>FuseMatMuls</code></a> rewrites products by
+  packed constant weights so their results are stored once. It makes an internal op,
+  <code>kMatMulAdd</code> = <code>"matmul+add"</code>, whose attributes name the weight and an optional second
+  weight, say which addends are inputs, and count the nodes covered
+  (<a href="{{ src(g ~ 'matmul_fusion.h', 10, 13) }}">matmul_fusion.h L10–13</a>). It runs two rewrites
+  (<a href="{{ src(g ~ 'matmul_fusion.cc', 252, 257) }}">matmul_fusion.cc L252–257</a>):
 </p>
+
+<ul>
+  <li><strong><code>FoldMatMulAdds</code></strong> follows a matmul whose weight <code>PacksWeight</code>
+    accepts through reshapes that keep the rows and up to two adds: a bias of one row and a summand of the
+    product's own shape. It stops at a value read twice or pinned as an output or constant
+    (<a href="{{ src(g ~ 'matmul_fusion.cc', 23, 99) }}">L23–99</a>).</li>
+  <li><strong><code>SinkProjections</code></strong> handles the projection <code>U = X W + b</code> of a whole
+    sequence that a recurrence reads one slice per step. When U is only read in disjoint slices, most of them by
+    such steps, each step computes its share from the same slice of X as a second product inside its own
+    <code>matmul+add</code>, so U, often larger than L2, is never stored; any other slice gets a projection of
+    its own (<a href="{{ src(g ~ 'matmul_fusion.cc', 101, 248) }}">L101–248</a>).</li>
+</ul>
+
+<p>
+  The kernel is <code>MatMulAddKernel</code>: one or two <code>PackedProduct</code> terms, an optional row and
+  an optional full addend, into <code>linalg::MatMulPacked</code>
+  (<a href="{{ src('rml/graph/ops.h', 53, 64) }}">ops.h L53–64</a>,
+  <a href="{{ src(ops, 1110, 1121) }}">ops.cc L1110–1121</a>,
+  <a href="{{ src('rml/linalg/matmul.h', 33, 37) }}">matmul.h L33–37</a>). Underneath,
+  <code>GemmPackedB</code> takes <code>GemmAddends</code> and several <code>GemmTerm</code>s: with few rows each
+  tile of C takes all the terms in turn, so an RNN step <code>x W + h V</code> never stores <code>x W</code>
+  (<a href="{{ src(gh, 80, 100) }}">gemm.h L80–100</a>). rml's checklist has lstm 1.09× at b1 and b8 and 1.17×
+  at b64 on 1 thread, rnn 1.08–1.12×, and about 1.1× at 4 threads (<a href="{{ src(prog, 201, 201) }}">progress.md
+  L201</a>). <code>docs/kernels.md</code> notes that an earlier attempt at folding the adds into the step GEMM
+  (2026-10-24) showed nothing, because the product then ran unpacked and dominated the step
+  (<a href="{{ src(kd, 298, 299) }}">kernels.md L298–299</a>).
+</p>
+
+<h2 id="cells">Recurrent cells</h2>
+
+<p>
+  A recurrent cell multiplies the state by one wide weight, slices the result into G gates of H units, and a
+  fused group turns the gates into the next state. Run as two steps, the product costs a parallel loop of its
+  own and leaves each gate on the core that computed it, so the group reads almost everything from other cores'
+  caches. A cell runs both in one loop over ranges of hidden units: a task computes its units of every gate
+  into a buffer in its own cache, then its part of the group, and only the state crosses cores
+  (<a href="{{ src(g ~ 'cell_fusion.h', 4, 13) }}">cell_fusion.h L4–13</a>).
+</p>
+
+<div class="jj-table-wrap">
+  <table>
+    <thead><tr><th>Item</th><th>Type/Signature</th><th>Meaning</th><th>Source</th></tr></thead>
+    <tbody>
+      <tr><td><code>Cell</code></td><td><code>group</code>, <code>product</code>, <code>slices</code>, <code>first_columns</code>, <code>inputs</code></td><td>A fused group, the <code>matmul+add</code> node it reads, the slice nodes between them, the first column of each group input that is a slice, and the product's inputs followed by the group's other inputs.</td><td><a href="{{ src(g ~ 'cell_fusion.h', 26, 32) }}">cell_fusion.h L26</a></td></tr>
+      <tr><td><code>FindCells</code></td><td><code>vector&lt;Cell&gt;(graph, types, pinned, groups)</code></td><td>The cells among the groups whose products are <code>matmul+add</code> nodes.</td><td><a href="{{ src(g ~ 'cell_fusion.h', 34, 37) }}">L34</a></td></tr>
+      <tr><td><code>MakeCellKernel</code></td><td><code>Kernel(const Cell&amp;, const MatMulAdd&amp;, PackedWeights*)</code></td><td>The cell's kernel; inputs follow <code>cell.inputs</code>, outputs the group's.</td><td><a href="{{ src(g ~ 'cell_fusion.h', 39, 40) }}">L39</a></td></tr>
+      <tr><td><code>ThreadPool::ParallelForPinned</code></td><td><code>void(n, fn)</code>, n ≤ <code>available_threads()</code></td><td>Calls <code>fn(i)</code> with each i on the same thread in every call, so a chain of loops over the same split finds its share of the weights and state in that core's caches.</td><td><a href="{{ src('rml/core/thread_pool.h', 76, 92) }}">thread_pool.h L76–92</a></td></tr>
+    </tbody>
+  </table>
+</div>
+
+<p>
+  <code>MakeCellKernel</code> picks one range of units per thread unless the multiply-adds would not pay for
+  waking them (<code>kMinTaskMacs</code> = 2<sup>16</sup>), in multiples of the 32-column unit and at most a
+  tile wide, and blocks of at most 96 rows so the gates stay in L2. Each lane computes its gate columns with
+  <code>GemmPackedBColumns</code>, which needs a weight packed for AVX-512, and then runs the fused program on
+  them (<a href="{{ src(g ~ 'cell_fusion.cc', 183, 235) }}">cell_fusion.cc L183–235</a>,
+  <a href="{{ src(gh, 102, 109) }}">gemm.h L102–109</a>). Where the weight is not packed that way the executor
+  drops the cell and runs the product and group as before (<a href="{{ src(ex, 204, 217) }}">executor.cc
+  L204–217</a>), so on CPUs without AVX-512 there are no cells. A lone activation after a product joins the same
+  way. <code>docs/kernels.md</code> gives the LSTM's best runs before and after: 0.60 to 0.45 ms at b1, 1.54 to
+  1.00 ms at b8 and 5.7 to 5.2 ms at b64 on 4 threads, and 20.3 to 19.4 ms at b64 on 1
+  (<a href="{{ src(kd, 281, 304) }}">kernels.md L281–304</a>). The same commit stopped splitting the batch when
+  each part would mostly wait on reading whole weights (<code>SplittingPays</code>), and the checklist has
+  lstm b1 1.48× and b8 1.65× at 4 threads (<a href="{{ src(prog, 202, 202) }}">progress.md L202</a>).
+</p>
+
+<h2 id="simplify">Graph clean-up</h2>
+
+<p>
+  Two rewrites in <a href="{{ src(g ~ 'simplify.h', 10, 20) }}"><code>rml/graph/simplify</code></a> run first,
+  because exporters leave recurrent layers in shapes the fusion passes cannot see through:
+</p>
+
+<ul>
+  <li><strong><code>SelectFromConcats</code></strong> reads a slice of a concat straight from the part it
+    covers, also through a transpose between the two, then drops every node whose result is unused. A recurrent
+    layer that returns only its last state is exported as that slice of all its states, whose concat is a copy
+    of the whole sequence; after this an LSTM that returns its last state no longer stacks all of them
+    (<a href="{{ src(g ~ 'simplify.cc', 37, 109) }}">simplify.cc L37–109</a>,
+    <a href="{{ src(prog, 202, 202) }}">progress.md L202</a>).</li>
+  <li><strong><code>StackSideBySide</code></strong> rewrites steps <code>[B, D]</code> stacked as
+    <code>[T, B, D]</code> and transposed to <code>[B, T, D]</code> as one concat to <code>[B, T·D]</code>,
+    which a fused recurrence writes in place (<a href="{{ src(g ~ 'simplify.cc', 111, 161) }}">L111–161</a>).</li>
+</ul>
 
 <h2 id="kernels">Vectorized kernels</h2>
 
 <p>
   <a href="{{ src(g ~ 'kernels.h', 4, 12) }}"><code>rml/graph/kernels.h</code></a> holds the executor's hot
-  non-GEMM ops. The design is in one comment block (<a href="{{ src(kc, 11, 26) }}">kernels.cc L11–26</a>):
+  non-GEMM ops. The design is in one comment block (<a href="{{ src(kc, 17, 40) }}">kernels.cc L17–40</a>):
 </p>
 
 <ul>
   <li><strong>One build, three instruction sets.</strong> Each loop is marked
     <code>target_clones("avx512f", "avx2", "default")</code> on ELF x86-64, and the dynamic loader picks the
     best clone. Elsewhere, and in ASan and TSan builds (whose runtimes start after the ifunc resolvers run), it
-    is one plain function.</li>
+    is one plain function. Under Clang, function templates and functions that call inline library functions
+    compile for the baseline instruction set instead (<code>RML_GCC_CLONES</code>), since Clang 18 rejects or
+    miscompiles those clones (<a href="{{ src(prog, 205, 205) }}">progress.md L205</a>).</li>
   <li><strong>Vectorizable without <code>-ffast-math</code>.</strong> No calls and no branches inside the
     loops (selects instead), and reductions spread over <code>kLanes</code> = 16 independent accumulators,
     which keeps the rounding order fixed.</li>
   <li><strong>Branch-free math.</strong> <code>exp</code> by range reduction and a degree-6 Cephes polynomial
     (about 1 ulp); <code>tanh</code> as an odd polynomial below 0.625 and 1 − 2/(e<sup>2x</sup> + 1) above,
     both computed and one selected; <code>erf</code> as a Cephes polynomial below 1 and Abramowitz and
-    Stegun 7.1.26 beyond (<a href="{{ src(kc, 36, 108) }}">L36–108</a>).</li>
+    Stegun 7.1.26 beyond (<a href="{{ src(kc, 50, 119) }}">L50–119</a>).</li>
+  <li><strong>AVX-512 activations without a divide.</strong> A zmm divide holds a port for 16 cycles, longer
+    than the rest of a sigmoid, so tanh, sigmoid, silu, erf and both GELUs have hand-written AVX-512 versions
+    that use a 14-bit reciprocal estimate and one Newton step, with tanh computed from expm1
+    (<a href="{{ src(kc, 210, 216) }}">L210–216</a>). Their exp reduces to a multiple of 1/16, looks up
+    2<sup>f</sup> in a 16-entry table with <code>vpermps</code>, and finishes with a cubic
+    (<a href="{{ src(kc, 224, 255) }}">L224–255</a>). <code>UnaryRun</code> takes them whenever the CPU has
+    AVX-512 (<a href="{{ src(kc, 341, 376) }}">L341–376</a>).</li>
   <li><strong>Double where it matters.</strong> Row sums accumulate in double lanes, because a float sum over
     thousands of terms drifts past the 1e-5 the graph tests allow
-    (<a href="{{ src(kc, 266, 279) }}">L266–279</a>), and layer norm splits the mean into a float and its
-    rounding residual for rows with a tiny spread (<a href="{{ src(kc, 332, 344) }}">L332–344</a>).</li>
+    (<a href="{{ src(kc, 452, 465) }}">L452–465</a>), and layer norm splits the mean into a float and its
+    rounding residual for rows with a tiny spread (<a href="{{ src(kc, 518, 530) }}">L518–530</a>).</li>
   <li><strong>Chunks that pay for themselves.</strong> Work is split in chunks of <code>kChunk</code> =
-    2<sup>16</sup> elements, or enough rows to cover that (<a href="{{ src(kc, 31, 34) }}">L31–34</a>,
-    <a href="{{ src(kc, 112, 130) }}">L112–130</a>). Since <code>ParallelFor</code> runs a single chunk on the
-    caller (<a href="{{ src('rml/core/thread_pool.h', 49, 56) }}">thread_pool.h L49–56</a>), a tensor of up to
+    2<sup>16</sup> elements, or enough rows to cover that (<a href="{{ src(kc, 45, 48) }}">L45–48</a>,
+    <a href="{{ src(kc, 131, 149) }}">L131–149</a>). Since <code>ParallelFor</code> runs a single chunk on the
+    caller (<a href="{{ src('rml/core/thread_pool.h', 51, 61) }}">thread_pool.h L51–61</a>), a tensor of up to
     65,536 floats never wakes the pool.</li>
 </ul>
 
@@ -295,49 +506,60 @@
   <table>
     <thead><tr><th>Kernel</th><th>Computes</th><th>Reference</th><th>Source</th></tr></thead>
     <tbody>
-      <tr><td><code>UnaryFast</code></td><td>18 functions: the 13 unary ops, both GELUs, square, cube, reciprocal</td><td><code>UnaryRef</code>, libm in double</td><td><a href="{{ src(kc, 567, 570) }}">L567</a></td></tr>
-      <tr><td><code>BinaryFast</code></td><td>add, sub, mul, div, max, min over <code>[rows, n]</code> with full, row, column or scalar operands</td><td><code>BinaryRef</code></td><td><a href="{{ src(kc, 582, 589) }}">L582</a></td></tr>
-      <tr><td><code>SoftmaxFast</code></td><td>Softmax or log-softmax per row: max, exp-shifted sum in double, scale</td><td><code>SoftmaxRef</code></td><td><a href="{{ src(kc, 605, 619) }}">L605–619</a></td></tr>
-      <tr><td><code>LayerNormFast</code></td><td>(x − mean) / √(var + eps) per row, then weight and bias when given</td><td><code>LayerNormRef</code></td><td><a href="{{ src(kc, 639, 668) }}">L639</a></td></tr>
-      <tr><td><code>ReduceRowsFast</code></td><td>Sum, mean, max or min of each row</td><td><code>ReduceRowsRef</code></td><td><a href="{{ src(kc, 670, 689) }}">L670</a></td></tr>
-      <tr><td><code>Pool2dFast</code></td><td>Max or average over k × k windows of independent planes</td><td><code>Pool2dRef</code></td><td><a href="{{ src(kc, 529, 537) }}">L529</a></td></tr>
-      <tr><td><code>Im2ColPositions</code></td><td>One image's patch columns for a range of output positions, for conv2d by GEMM; each output-row segment copied or zero-filled by plain loops, the tap advanced without a division per row; used for convolutions <code>ShiftedConv2d</code> does not take</td><td><code>Im2Col</code></td><td><a href="{{ src(kc, 446, 504) }}">L446</a></td></tr>
-      <tr><td><code>UnaryTile</code>, <code>BinaryTile</code></td><td>Single-threaded loops over one tile, the steps of fused programs</td><td>the same references</td><td><a href="{{ src(kc, 539, 557) }}">L539–557</a></td></tr>
+      <tr><td><code>UnaryFast</code></td><td>18 functions: the 13 unary ops, both GELUs, square, cube, reciprocal</td><td><code>UnaryRef</code>, libm in double</td><td><a href="{{ src(kc, 866, 869) }}">L866</a></td></tr>
+      <tr><td><code>BinaryFast</code></td><td>add, sub, mul, div, max, min over <code>[rows, n]</code> with full, row, column or scalar operands</td><td><code>BinaryRef</code></td><td><a href="{{ src(kc, 881, 888) }}">L881</a></td></tr>
+      <tr><td><code>SoftmaxFast</code></td><td>Softmax or log-softmax per row: max, exp-shifted sum in double, scale</td><td><code>SoftmaxRef</code></td><td><a href="{{ src(kc, 904, 918) }}">L904–918</a></td></tr>
+      <tr><td><code>LayerNormFast</code></td><td>(x − mean) / √(var + eps) per row, then weight and bias when given</td><td><code>LayerNormRef</code></td><td><a href="{{ src(kc, 938, 967) }}">L938</a></td></tr>
+      <tr><td><code>ReduceRowsFast</code></td><td>Sum, mean, max or min of each row</td><td><code>ReduceRowsRef</code></td><td><a href="{{ src(kc, 969, 988) }}">L969</a></td></tr>
+      <tr><td><code>Pool2dFast</code></td><td>Max or average over k × k windows of independent planes. Max pooling with stride 1 or 2 runs <code>MaxPoolRowAvx512</code>, masked so rows shorter than a vector (14 or 7 outputs in the CNN) have no scalar tail, with NaNs propagated (<a href="{{ src(kc, 651, 683) }}">L651–683</a>); other pooling loops over window taps outside and the output row inside, since reducing one window at a time branches on the data</td><td><code>Pool2dRef</code></td><td><a href="{{ src(kc, 819, 836) }}">L819</a></td></tr>
+      <tr><td><code>Gather</code>, <code>IndicesInRange</code></td><td>y[i] = x[index[i]], and the bounds check as a min/max reduction; <code>FastGather</code> in <code>ops.cc</code> runs both in parallel tasks of 2<sup>14</sup> floats (<a href="{{ src(ops, 288, 333) }}">ops.cc L288–333</a>)</td><td>—</td><td><a href="{{ src(kc, 688, 701) }}">L688–701</a></td></tr>
+      <tr><td><code>SetPatchPanel</code>, <code>PackPatches</code></td><td>A convolution's patches for one panel of output positions, copied from the padded image into the micro-kernel's B-panel layout; strides 1 and 2 use one masked AVX-512 vector per piece of up to 16 columns</td><td>the definition, in <code>PatchPanelTest</code></td><td><a href="{{ src(kc, 703, 794) }}">L703–794</a></td></tr>
+      <tr><td><code>UnaryTile</code>, <code>BinaryTile</code></td><td>Single-threaded loops over one tile, the steps of fused programs and cells</td><td>the same references</td><td><a href="{{ src(kc, 838, 856) }}">L838–856</a></td></tr>
     </tbody>
   </table>
 </div>
 
 <p>
-  rml's own number for this work: PyTorch's batch-8 transformer block went from 23 ms to 6.7 ms on 4 threads
-  once the executor used these kernels (<a href="{{ src(prog, 160, 160) }}">progress.md L160</a>).
+  rml's own numbers for this work: PyTorch's batch-8 transformer block went from 23 ms to 6.7 ms on 4 threads
+  once the executor used these kernels (<a href="{{ src(prog, 160, 160) }}">progress.md L160</a>). The AVX-512
+  pooling row took <code>torch_cnn_b64</code> from 2.41 to 1.16 ms on 4 threads (2.07×) on the golden inputs,
+  where all-zero inputs had hidden the data-dependent branch, and the parallel gather took PyTorch's StableHLO
+  U-Net, which upsamples with a gather of 4M single floats, from 38.9 to 19.2 ms on 4 threads, level with the
+  direct export (<a href="{{ src(prog, 189, 190) }}">L189–190</a>). The divide-free activations gave lstm gates
+  1.18× (<a href="{{ src(prog, 198, 198) }}">L198</a>).
 </p>
 
 <h2 id="gemm">SIMD GEMM</h2>
 
 <p>
   The GEMM that <code>matmul</code>, <code>conv2d</code> and <code>sdpa</code> reach is described in full on
-  {{ link('linalg', 'Linear algebra', '#gemm') }}. In short (<a href="{{ src(kd, 19, 80) }}">kernels.md
-  L19–80</a>): the micro-kernel is chosen at run time from AVX-512 (12 × 32 tile), AVX2 + FMA (6 × 16) or the
-  portable vector-extension kernel; a single-row product skips packing and streams B once as axpys; products
-  of at most 32 rows also skip packing and keep an 8 × 48 or 4 × 24 tile of C in registers. In the graph, a
-  constant <code>matmul</code> weight is packed once when the executor is built rather than on every call
-  (<a href="{{ src('rml/graph/ops.cc', 1120, 1141) }}">ops.cc L1120–1141</a>). In two interleaved runs on four
-  threads that took <code>torch_lstm_b64</code> from 53 / 45 ms to 33 / 37 ms and <code>torch_mlp_b64</code>
-  from 1.05 / 1.39 ms to 0.82 / 0.82 ms (<a href="{{ src(kd, 75, 78) }}">kernels.md L75–78</a>). When a
-  product has fewer than four (row block, column chunk) units per thread, the driver widens each task's
-  column chunk, up to four times, to the width whose slowest thread computes the fewest panels; that took
-  <code>torch_rnn_b64</code> from 10.5 / 9.8 ms to 5.2 / 5.0 ms on four threads
-  (<a href="{{ src(kd, 67, 74) }}">kernels.md L67–74</a>,
-  {{ link('linalg', 'details', '#gemm-threads') }}).
+  {{ link('linalg', 'Linear algebra', '#gemm') }} and in <a href="{{ src(kd, 19, 103) }}">kernels.md
+  L19–103</a>. The micro-kernel is chosen at run time from AVX-512 (12 × 32 tile), AVX2 + FMA (6 × 16) or the
+  portable vector-extension kernel; a single-row product skips packing and streams B once as axpys; unpacked
+  products of at most 32 rows also skip packing. In the graph, a constant <code>matmul</code> weight is packed
+  once when the executor is built rather than on every call, if <code>PacksWeight</code> says the product
+  will read the packed copy (<a href="{{ src(ops, 1130, 1140) }}">ops.cc L1130–1140</a>,
+  <a href="{{ src(gc, 1155, 1158) }}">gemm.cc L1155–1158</a>). When a product has fewer than four (row block,
+  column chunk) units per thread, the driver widens each task's column chunk, up to four times, to the width
+  whose slowest thread computes the fewest panels (<a href="{{ src(kd, 90, 97) }}">kernels.md L90–97</a>,
+  {{ link('linalg', 'details', '#gemm-threads') }}). Since the 2026-12-22 sweep the driver changed in these
+  ways:
 </p>
 
-<p>
-  Folding the recurrence's adds into the step GEMM (prefilling C and running with β = 1, then also the
-  activation as an epilogue, then all column slices in one dispatch) was tried three ways and dropped: in
-  <code>BM_RnnSteps</code> a step took 54–62 µs fused against 58–62 µs unfused on 4 threads, because the
-  per-step GEMM already runs at 245–290 GFLOP/s, about the machine's peak
-  (<a href="{{ src(kd, 258, 273) }}">kernels.md L258–273</a>).
-</p>
+<div class="jj-table-wrap">
+  <table>
+    <thead><tr><th>Change</th><th>Mechanism</th><th>Measured (rml's checklist)</th><th>Source</th></tr></thead>
+    <tbody>
+      <tr><td>Transpose pack of A</td><td><code>PackPanelAvx512</code> packs up to 12 rows as one panel with a 16 × 16 transpose per 16 steps of k. Element by element, packing A cost a quarter to a half of the product when B has only 64–128 columns, as in gcn's batched 256 × 256 products.</td><td><code>torch_gcn_b64</code> 1.09× at 4 threads (5.22 to 4.79 ms), <code>gcn_b8</code> 1.15× (<a href="{{ src(prog, 185, 185) }}">L185</a>)</td><td><a href="{{ src(gc, 227, 273) }}">gemm.cc L227–273</a></td></tr>
+      <tr><td>Masked tile stores</td><td><code>StoreTileAvx512</code> stores a 32-column tile with two masked vectors per row instead of 4-wide loops.</td><td><code>gcn_b64</code> 1.04× and <code>lstm_b64</code> 1.02× at 1 thread (<a href="{{ src(prog, 188, 188) }}">L188</a>)</td><td><a href="{{ src(gc, 335, 373) }}">L335–373</a></td></tr>
+      <tr><td>Edge kernels and a prefetch of C</td><td><code>Avx512Kernel::Tile&lt;R, V&gt;</code> exists for every row count and one or two column vectors, so 64 rows cost 5⅓ tiles instead of 6; <code>PrefetchTile</code> fetches each tile of C while the kernel computes, since its lines are usually out of cache.</td><td><code>gemm_benchmark</code> packed-B 64 × 256 × 1024: 151 to 167 GFLOP/s at 1 thread, 517 to 576 at 4; <code>mlp_b64</code> 1.11× at 4 threads (<a href="{{ src(prog, 192, 192) }}">L192</a>)</td><td><a href="{{ src(gc, 177, 224) }}">L177–224</a>, <a href="{{ src(gc, 406, 413) }}">L406–413</a></td></tr>
+      <tr><td>Shared row remainders</td><td>A remainder of less than half a tile shares rows with the tile before it: 16 rows run as 8 + 8, not 12 + 4.</td><td>with the packed kernel from 12 rows (<a href="{{ src(prog, 194, 194) }}">L194</a>)</td><td><a href="{{ src(gc, 276, 286) }}">L276–286</a></td></tr>
+      <tr><td>Packed weights from one row</td><td>Against an already packed weight there is no copy to save: the packed kernel is used from 12 rows (<code>kPackedMinRows</code>, was 33), or from a single row on AVX-512 (<code>kPackedMinRowsAvx512</code>), where a tile that reads A in place spans one, two or four panels so few rows still fill two FMA ports, and prefetches the weights 16 steps ahead from L2. Unpacked products of at most 128 columns use the same tile and copy neither side.</td><td>One core, k = 256, n = 1024: 4 rows 68 to 131 GFLOP/s, 24 rows 127 to 165; at batch 1 on 4 threads autoencoder 2.3×, vae 2.4×, mlp and gan_generator 1.7×; autoencoder_b1 and vae_b1 lose about 10% on one thread (<a href="{{ src(prog, 198, 198) }}">L198</a>)</td><td><a href="{{ src(gc, 684, 687) }}">L684–687</a>, <a href="{{ src(gc, 847, 859) }}">L847–859</a>, <a href="{{ src(gc, 1053, 1055) }}">L1053–1055</a></td></tr>
+      <tr><td>No masks on full-width loads</td><td>The in-place tiles keep masks out of the loop when every B vector can be read whole; GCC reloaded the masks at every step on a port the FMAs need.</td><td>gcn 1.09–1.14×, lstm and rnn 1.05–1.09× at 1 thread (<a href="{{ src(prog, 200, 200) }}">L200</a>)</td><td><a href="{{ src(gc, 882, 884) }}">L882–884</a></td></tr>
+      <tr><td>Products with addends and several terms</td><td><code>GemmAddends</code> and <code>GemmTerm</code>; see <a href="#matmul-fusion">Products with their adds</a>.</td><td>(<a href="{{ src(prog, 201, 201) }}">L201</a>)</td><td><a href="{{ src(gh, 80, 109) }}">gemm.h L80–109</a></td></tr>
+    </tbody>
+  </table>
+</div>
 
 <div class="jj-table-wrap">
   <table>
@@ -352,13 +574,14 @@
 </div>
 
 <p>
-  From <a href="{{ src(kd, 99, 110) }}">kernels.md L99–110</a>: the AVX-512 kernel is 6–7× the SSE-only kernel
-  it replaced (16.5 and 60 GFLOP/s for 1024³). The few-row path took the batch-8 <code>gan_generator</code>
-  graph from 0.50 to 0.15 ms and the RNN from 4.1 to 1.9 ms on one thread
-  (<a href="{{ src(kd, 58, 63) }}">L58–63</a>).
+  From <a href="{{ src(kd, 122, 133) }}">kernels.md L122–133</a>: the AVX-512 kernel is 6–7× the SSE-only kernel
+  it replaced (16.5 and 60 GFLOP/s for 1024³). That table predates the changes above; the newer figures are the
+  checklist's, measured on a different host. The few-row streaming path took the batch-8
+  <code>gan_generator</code> graph from 0.50 to 0.15 ms and the RNN from 4.1 to 1.9 ms on one thread
+  (<a href="{{ src(kd, 57, 62) }}">L57–62</a>).
 </p>
 
-<h2 id="conv-bias">Conv bias, im2col and shifted products</h2>
+<h2 id="conv">Convolutions</h2>
 
 <p>
   JAX and TensorFlow export a convolution's bias as a separate <code>add</code> of a per-channel constant.
@@ -366,109 +589,85 @@
   optional bias input, so the conv writes biased output in one pass: one <code>conv2d+add</code> step instead
   of two. It applies only when the conv has no bias of its own, its output is read only by the add and is not a
   graph output, and the constant is f32 with shape <code>[O]</code>, <code>[O, 1, 1]</code> or
-  <code>[1, O, 1, 1]</code> (<a href="{{ src('rml/graph/executor.cc', 23, 52) }}">executor.cc L23–52</a>,
-  {{ link('executor', 'Executing a graph', '#create') }}). Together with the strided copy below, rml's checklist
-  puts <code>tf</code>/<code>jax</code> <code>unet_b64</code> at about 46 to 37 ms on 4 threads
-  (<a href="{{ src(prog, 167, 167) }}">progress.md L167</a>).
+  <code>[1, O, 1, 1]</code> (<a href="{{ src(ex, 37, 64) }}">executor.cc L37–64</a>,
+  {{ link('executor', 'Executing a graph', '#create') }}); constant filters are packed for that step too.
 </p>
 
 <p>
-  The convolution's other half is building the patch columns. <code>Im2ColPositions</code> fills each row of
-  <code>cols</code> (one channel and kernel tap) output row by output row, each a strided read of one input
-  row with zeros where the tap lands in the padding. It computes that valid range once per tap, advances the tap
-  (c, i, j) incrementally so that nothing divides per row (a division costs as much as copying a short row),
-  and fills the segments with plain loops, cloned for AVX-512 and AVX2 like the other kernels, not
-  <code>std::copy</code> / <code>std::fill</code>: a segment is one output row, often 16 or 32 floats, where a
-  library call per segment cost more than the copy (<a href="{{ src(kc, 446, 504) }}">kernels.cc
-  L446–504</a>). rml's checklist has im2col about 2.3× faster on the U-Net shapes, and in interleaved A/B runs
-  in its Linux container <code>unet_b64</code> about 1.25–1.5× faster on 4 threads and 1.4× on 1, with
-  <code>unet_b8</code> and <code>cnn_b64</code> 1.3× (<a href="{{ src(prog, 170, 170) }}">progress.md
-  L170</a>). It records only ratios, because that host ran about 40% slower than when the benchmark report
-  was measured.
+  rml has one convolution path, with a Winograd shortcut, where it used to have two. Earlier items built
+  im2col with plain loops (<a href="{{ src(prog, 170, 170) }}">progress.md L170</a>), ran stride-1
+  convolutions as one GEMM per tap on the shifted padded image (<code>ShiftedConv2d</code>,
+  <a href="{{ src(prog, 172, 172) }}">L172</a>) and laid filters out tap-major for it
+  (<a href="{{ src(prog, 177, 177) }}">L177</a>); both ran on the slower few-row kernel, and the code is gone.
+  At this commit (<a href="{{ src(prog, 193, 193) }}">L193</a>):
 </p>
+
+<ul>
+  <li><strong>Packed filters.</strong> <code>PackFilters</code> packs the filters <code>[O, C·k·k]</code> once,
+    as a <code>linalg::PackedA</code> cut into depth slices of <code>kDepth</code> = 256
+    (<a href="{{ src(ops, 161, 166) }}">ops.cc L161–166</a>, <a href="{{ src(gh, 111, 135) }}">gemm.h
+    L111–135</a>). For a constant filter <code>CompileOp</code> does this when the graph loads
+    (<a href="{{ src(ops, 1141, 1172) }}">ops.cc L1141–1172</a>).</li>
+  <li><strong>Patch panels.</strong> <code>FastConv2d</code> computes the product of the filters and the image's
+    patch columns <code>[C·k·k, OH·OW]</code>, already in NCHW order, without forming a patch matrix: for each
+    panel of output positions (32 columns with AVX-512) and each depth slice, <code>PackPatches</code> copies
+    the patches from a zero-padded band of the image straight into the panel, and <code>GemmPanel</code>
+    multiplies all O filters by it while it is in L1. A task covers a run of panels of one image, sized so its
+    band stays in L2, with more tasks per image when there are fewer images than threads
+    (<a href="{{ src(ops, 168, 276) }}">ops.cc L168–276</a>, <a href="{{ src(gh, 137, 144) }}">gemm.h
+    L137–144</a>).</li>
+  <li><strong>Patches in place.</strong> At stride 1 a run of 16 outputs reads 16 adjacent floats at every
+    channel and tap, so on AVX-512 <code>GemmScatteredPanel</code> loads them from the image through a table of
+    offsets, two runs at a time, masked at the end of an output row; rows that would leave the vectors a quarter
+    empty or more are packed instead (<a href="{{ src(ops, 202, 206) }}">ops.cc L202–206</a>,
+    <a href="{{ src(gh, 152, 166) }}">gemm.h L152–166</a>, <a href="{{ src(gc, 1316, 1344) }}">gemm.cc
+    L1316–1344</a>).</li>
+  <li><strong>Winograd F(4×4, 3×3).</strong> A 4×4 tile of outputs needs 144 multiplies per pair of channels
+    directly and 36 after the filter and the 6×6 input tile are transformed,
+    Y = A<sup>T</sup>[(G W G<sup>T</sup>) ⊙ (B<sup>T</sup> X B)] A; across channels each of the 36 points is an
+    ordinary matrix product (<a href="{{ src(g ~ 'winograd.h', 12, 19) }}">winograd.h L12–19</a>).
+    <code>WinogradFilters::Pays</code> takes it for at least 16 channels on both sides and enough tiles to fill
+    the products' 32-wide panels (<a href="{{ src(g ~ 'winograd.cc', 403, 408) }}">winograd.cc L403–408</a>).
+    The transforms run in AVX-512 registers for 32-column panels, with panels that take tiles across images
+    when they are small; other CPUs use the portable transforms
+    (<a href="{{ src(g ~ 'winograd.cc', 171, 296) }}">L171–296</a>).</li>
+</ul>
 
 <p>
-  A stride-1 convolution with enough channels now skips the patch matrix altogether. For a stride-1
-  convolution, pad the input to H<sub>p</sub> × W<sub>p</sub> and lay the output out on the same row pitch
-  W<sub>p</sub>: output position oy·W<sub>p</sub> + ox reads tap (i, j) from padded position
-  (oy + i)·W<sub>p</sub> + ox + j. Every tap's patch columns are therefore the padded image itself, shifted by
-  i·W<sub>p</sub> + j. <code>ShiftedConv2d</code> runs k·k GEMMs, each one tap's filters <code>[O, C]</code>
-  (a dense <code>[O, C]</code> block of the filters laid out tap-major, <code>[k·k][O][C]</code>, by
-  <code>TapMajorFilters</code>) against that shifted image read in place,
-  summing into an <code>[O, rows·W<sub>p</sub>]</code> buffer; the last k − 1 columns of each row wrap into
-  the next and are dropped when the result is copied out with the bias added
-  (<a href="{{ src('rml/graph/ops.cc', 168, 255) }}">ops.cc L168–255</a>). The filters go in groups of at most
-  32 rows (<code>kShiftedConvGroup</code>), Gemm's limit for its streaming path, so it reads the image where it
-  lies instead of packing it. Each task pads one band of output rows, its height chosen so the
-  C·(band + k − 1)·W<sub>p</sub> padded floats fit the same 1 MB budget as im2col, and with fewer images than
-  threads each image is split into more bands.
+  rml's checklist: the single path gave unet_b64 1.12–1.15× across the three exports and cnn_b64 1.12× at 4
+  threads (<a href="{{ src(prog, 193, 193) }}">L193</a>); reading patches in place gave unet_b64 1.28× and
+  cnn_b64 1.2× (<a href="{{ src(prog, 196, 196) }}">L196</a>); Winograd ran single convolutions 2.4× (96→32,
+  32×32) and 2.5× (64→64, 16×16) faster on one thread, and in interleaved runs unet_b64 1.7× and unet_b8 and
+  unet_b1 1.6× on one thread (<a href="{{ src(prog, 197, 197) }}">L197</a>). Its price is accuracy: about 4× the rounding error of a
+  direct float32 sum (relative RMS 2e-6 against 5e-7 at 96 channels), while the worst golden error over the
+  342 graphs is unchanged at 4e-6 (<a href="{{ src(kd, 72, 76) }}">kernels.md L72–76</a>,
+  <a href="{{ src(prog, 197, 197) }}">progress.md L197</a>).
 </p>
 
-<p>
-  <code>UseShiftedConv</code> takes this path only for stride 1, a kernel wider than 1, at least 8 input
-  channels and 4·(k − 1) ≤ OW (<a href="{{ src('rml/graph/ops.cc', 161, 166) }}">ops.cc L161–166</a>).
-  For a 3 × 3 convolution with padding 1 on a 32-wide image, W<sub>p</sub> is 34, tap (1, 2) is the image
-  shifted by 36 floats, and 2 of every 34 accumulated columns (about 6%) are thrown away. With one input
-  channel, as in the CNN's first convolution, each tap is a rank-1 update and im2col was faster in rml's
-  A/B, hence the channel floor. Strided, few-channel and narrow convolutions keep using im2col. In
-  interleaved A/B runs against the previous build rml's checklist has <code>unet_b64</code> 1.2–1.4× faster on
-  4 threads and 1.3× on 1 for all three frameworks' exports, <code>unet_b8</code> 1.3–1.4×,
-  <code>cnn_b64</code> about 1.15–1.2× and <code>unet_b1</code> level on 4 threads; packing B for the blocked
-  GEMM through an im2col callback was tried and dropped, 20–30% slower
-  (<a href="{{ src(prog, 172, 172) }}">progress.md L172</a>). The benchmark report predates this change.
-</p>
-
-<p>
-  A follow-up moved the filter layout out of the hot loop. With the filters' own <code>[O][C][k][k]</code>
-  layout each tap's GEMM read A with a stride of k·k floats, so a tile's rows of A no longer fit in L1 beside
-  the shifted image. <code>TapMajorFilters</code> rewrites them as k·k dense <code>[O, C]</code> blocks
-  (<a href="{{ src('rml/graph/ops.cc', 168, 182) }}">ops.cc L168–182</a>). For a constant filter,
-  <code>CompileOp</code> does that once when the graph loads and hands the result to <code>FastConv2d</code>
-  on every call (<a href="{{ src('rml/graph/ops.cc', 1142, 1161) }}">L1142–1161</a>); a filter that is not a
-  graph constant is rearranged on each call (<a href="{{ src('rml/graph/ops.cc', 261, 283) }}">L261–283</a>).
-  rml first tried the per-call rearrangement for every filter: it won on a small 64 → 64 conv (1.24×) but
-  cost <code>unet_b8</code> 10% on 4 threads, hence the move to compile time. Over nine interleaved rounds the
-  checklist has <code>torch_unet_b8</code> 1.16× faster on 4 threads (3.10 to 2.68 ms), <code>unet_b64</code>
-  1.00–1.02×, and on 1 thread <code>unet_b8</code> 1.08× and <code>unet_b1</code> 1.05×. Folding a
-  constant row bias into the matmul was tried the same day and dropped (<code>lstm_b64</code> 0.74×)
-  (<a href="{{ src(prog, 177, 177) }}">progress.md L177</a>).
-</p>
-
-<h2 id="after-report">Between the two sweeps</h2>
+<h2 id="after-report">Between the first sweeps</h2>
 
 <p>
   Nine fast-CPU items landed between the 2026-11-03 benchmark sweep and the 2026-12-22 one, each aimed at a
-  model the earlier report named as furthest behind or at a cost its profile showed. rml measured each as an
-  interleaved A/B ratio against the previous commit on the 4-thread Linux container, three rounds unless
-  noted. The 2026-12-22 sweep, on a different host, is the first report that includes all nine; see
-  <a href="#results">Where it stands</a>.
+  model the earlier report named as furthest behind or at a cost its profile showed. Eight are below; the
+  ninth, tap-major filters for the shifted convolution, has since been replaced (<a href="#conv">Convolutions</a>). rml measured each as an interleaved A/B ratio
+  against the previous commit on the 4-thread Linux container, three rounds unless noted.
 </p>
 
 <div class="jj-table-wrap">
   <table>
     <thead><tr><th>Change</th><th>Mechanism</th><th>Measured</th><th>Source</th></tr></thead>
     <tbody>
-      <tr><td>Block-copy concat</td><td>An f32 <code>concat</code> is viewed as <code>[outer, dim(axis)·inner]</code>: each part adds one contiguous block per outer index, so the op is outer × parts copies, split across the pool from 2<sup>18</sup> output floats (1 MB; it was 2<sup>16</sup> when this landed, see the concat threshold below). Strided parts are made contiguous first; other dtypes keep core <code>Concat</code>, the reference.</td><td><code>torch_unet_b64</code> 1.15×, <code>tf_unet_b64</code> 1.08×, <code>torch_unet_b8</code> 1.08× (<a href="{{ src(prog, 173, 173) }}">progress.md L173</a>)</td><td><a href="{{ src('rml/graph/ops.cc', 646, 714) }}">ops.cc L646–714</a></td></tr>
+      <tr><td>Block-copy concat</td><td>An f32 <code>concat</code> is viewed as <code>[outer, dim(axis)·inner]</code>: each part adds one contiguous block per outer index, so the op is outer × parts copies, split across the pool from 2<sup>18</sup> output floats (1 MB; it was 2<sup>16</sup> when this landed, see the concat threshold below). Strided parts are made contiguous first; other dtypes keep core <code>Concat</code>, the reference.</td><td><code>torch_unet_b64</code> 1.15×, <code>tf_unet_b64</code> 1.08×, <code>torch_unet_b8</code> 1.08× (<a href="{{ src(prog, 173, 173) }}">progress.md L173</a>)</td><td><a href="{{ src(ops, 635, 703) }}">ops.cc L635–703</a></td></tr>
       <tr><td>Batched matmul by batch</td><td><code>BatchedMatMul</code> splits across threads by batch when each product is under 2<sup>22</sup> multiply-adds or when there are at least four products per pool thread, so each product runs whole on one thread instead of each being a thinly parallel GEMM. gcn's 64 × [256 × 256] adjacency products are the case.</td><td><code>torch_gcn_b64</code> and <code>tf_gcn_b64</code> 1.95× (10.8 to 5.5 ms; PyTorch eager 4.2 ms); <code>gcn_b8</code> and <code>vit_b64</code> level (<a href="{{ src(prog, 174, 174) }}">L174</a>)</td><td><a href="{{ src('rml/linalg/matmul.cc', 101, 114) }}">matmul.cc L101–114</a></td></tr>
-      <tr><td>Threaded few-row GEMM</td><td><code>GemvRows</code> and <code>SmallM</code> (at most 32 rows, B streamed in place) size their tasks from <code>kMinStreamTaskMacs</code> = 2<sup>16</sup> instead of <code>kMinTaskMacs</code> = 2<sup>20</sup>. They are bound by reading B and each core's cache adds bandwidth, so a 1 × 256 × 1024 LSTM step uses every thread. 2<sup>15</sup> was level with 2<sup>16</sup>; 2<sup>17</sup> lost <code>lstm_b1</code>.</td><td><code>torch_lstm_b1</code> 1.74× (1.56 to 0.89 ms; PyTorch eager 0.75), <code>lstm_b8</code> 1.41×, <code>mlp_b1</code> 1.6×, <code>vae_b8</code> 1.33×; <code>transformer_block</code>, <code>vit</code>, <code>encoder</code>, <code>clip</code>, <code>moe</code>, <code>ssm</code> and <code>gcn</code> at b1/b8 within 0.93–1.06× (<a href="{{ src(prog, 175, 175) }}">L175</a>)</td><td><a href="{{ src('rml/linalg/gemm.cc', 80, 89) }}">gemm.cc L80–89</a></td></tr>
-      <tr><td>One packed copy per weight</td><td><code>Executor::Create</code> passes one <code>PackedWeights</code> map, keyed by the constant tensor, to every <code>CompileOp</code> call, so matmul nodes that read the same weight share one <code>PackedB</code>. Each of an unrolled LSTM's 64 recurrent steps used to pack its own 1 MB copy of the 256 × 1024 W<sub>hh</sub> (64 MB in all); one copy now stays in L2, and a 64 × 256 × 1024 step drops from about 340 µs to the 235 µs of <code>gemm_benchmark</code>.</td><td><code>lstm_b64</code> on 4 threads 1.20× (torch, 12.2 to 10.1 ms), 1.28× (tf), 1.20× (jax); on 1 thread 1.25× (torch, 38.9 to 31.2 ms); <code>rnn_b64</code> 1.05–1.11× (<a href="{{ src(prog, 176, 176) }}">L176</a>)</td><td><a href="{{ src('rml/graph/ops.h', 35, 45) }}">ops.h L35–45</a>, <a href="{{ src('rml/graph/ops.cc', 1120, 1141) }}">ops.cc L1120–1141</a>, <a href="{{ src('rml/graph/executor.cc', 75, 75) }}">executor.cc L75</a></td></tr>
-      <tr><td>Tap-major filters</td><td>Shifted-conv filters rearranged once at load; see <a href="#conv-bias">Conv bias</a>.</td><td><code>torch_unet_b8</code> 1.16× (9 rounds) (<a href="{{ src(prog, 177, 177) }}">L177</a>)</td><td><a href="{{ src('rml/graph/ops.cc', 168, 182) }}">ops.cc L168–182</a></td></tr>
-      <tr><td>Concat threshold</td><td><code>kParallelFloats</code> raised from 2<sup>16</sup> to 2<sup>18</sup> floats. <code>ssm_b1</code> ends in one 64K-float concat of 256 tiny blocks after a serial chain of 510 small ops; by then the pool workers had gone to sleep, and waking them cost more than the copy (0.116 ms on 4 threads against 0.024 ms on 1).</td><td><code>torch_ssm_b1</code> 1.14× (0.580 to 0.508 ms), <code>jax_ssm_b1</code> 1.07×, <code>ssm_b8</code> and <code>unet_b8</code> 1.02× (9 rounds); <code>unet_b1</code> 1.00× (15 rounds) (<a href="{{ src(prog, 178, 178) }}">L178</a>)</td><td><a href="{{ src('rml/graph/ops.cc', 675, 677) }}">ops.cc L675–677</a></td></tr>
-      <tr><td>Reshape as a strided view</td><td>The graph's <code>reshape</code> calls <code>Tensor::TryView</code> and copies only when it returns <code>nullopt</code>. <code>ViewStrides</code> finds strides whenever the axes being split or merged sit together in memory, so the attention models' <code>reshape [B, S, H, D]</code> of each q/k/v column slice of the fused qkv projection is now free; those were three full copies per block (5.2 of 51 ms of <code>vit_b64</code> on 4 threads). See {{ link('tensors', 'Tensors and dtypes', '#views-copies') }}.</td><td><code>torch_vit_b64</code> 1.13×, <code>torch_tiny_gpt_b64</code> 1.14×, <code>jax_vit_b64</code> 1.12×, <code>tf_transformer_block_b64</code> 1.13×, <code>torch_vit_b1</code> 1.00× (9 rounds); all 114 b64 graphs still match their goldens, max error 3.6e-6 (<a href="{{ src(prog, 179, 179) }}">L179</a>)</td><td><a href="{{ src('rml/graph/ops.cc', 563, 577) }}">ops.cc L563–577</a>, <a href="{{ src('rml/core/shape.cc', 108, 134) }}">shape.cc L108–134</a></td></tr>
-      <tr><td>Fusion across row-preserving reshapes</td><td>A fusion group admits any member with the same element count and last dimension as its first, so each transformer MLP's <code>add(bias) → reshape [B, S, D] → gelu</code> and each residual <code>add → reshape → add</code> run as one pass instead of two or three; operand layouts are taken against each node's own output shape. GELU itself (a polynomial erf, already vectorized) is most of what is left in those groups. See <a href="#grouping">Finding groups</a>.</td><td><code>torch_vit_b64</code> 1.01–1.08×, <code>tf_transformer_block_b64</code> 1.03×, <code>torch_encoder_b64</code> 1.02×, <code>jax_vit_b64</code> 0.98–1.02×; <code>torch_unet_b8</code> and <code>torch_lstm_b64</code> 0.98–0.99× (unchanged graphs, noise) (9 rounds over two days); all 342 b1/b8/b64 graphs match their goldens, max error 4e-6 (<a href="{{ src(prog, 180, 180) }}">L180</a>)</td><td><a href="{{ src(fu, 98, 136) }}">fusion.cc L98–136</a>, <a href="{{ src(fu, 237, 239) }}">L237–239</a></td></tr>
-      <tr><td>Per-channel broadcasts on the fast kernel</td><td>The fast binary kernel's operand layouts only look at the last dimension, so an operand of one value per channel, <code>[N, C, 1, 1]</code> against <code>[N, C, H, W]</code> (the U-Net's time-embedding add, squeeze-and-excite scales), fell through to the generic strided broadcast loop at about 9 GB/s: 1.8 ms of <code>unet_b64</code>'s 25 ms on 4 threads. <code>ColumnSplit</code> finds the row length n = H·W at which such an operand is one value per row, and <code>SplitLayout</code> lays both operands out against the <code>[N·C, H·W]</code> view. Fusion groups keep the last-dimension layouts. See {{ link('executor', 'Executing a graph', '#ops') }}.</td><td><code>torch_unet_b8</code> 1.19×, <code>torch_unet_b64</code> 1.13×, <code>jax_unet_b64</code> 1.11×, <code>tf_unet_b64</code> 1.04× (9 rounds); all 342 graphs match their goldens (<a href="{{ src(prog, 181, 181) }}">L181</a>)</td><td><a href="{{ src('rml/graph/ops.cc', 1077, 1101) }}">ops.cc L1077–1101</a>, <a href="{{ src('rml/graph/ops.cc', 1187, 1201) }}">L1187–1201</a></td></tr>
+      <tr><td>Threaded few-row GEMM</td><td>The few-row paths (at most 32 rows, B streamed in place) size their tasks from <code>kMinStreamTaskMacs</code> = 2<sup>16</sup> instead of <code>kMinTaskMacs</code> = 2<sup>20</sup>. They are bound by reading B and each core's cache adds bandwidth, so a 1 × 256 × 1024 LSTM step uses every thread.</td><td><code>torch_lstm_b1</code> 1.74× (1.56 to 0.89 ms; PyTorch eager 0.75), <code>lstm_b8</code> 1.41×, <code>mlp_b1</code> 1.6×, <code>vae_b8</code> 1.33× (<a href="{{ src(prog, 175, 175) }}">L175</a>)</td><td><a href="{{ src(gc, 87, 96) }}">gemm.cc L87–96</a></td></tr>
+      <tr><td>One packed copy per weight</td><td><code>Executor::Compile</code> passes one <code>PackedWeights</code> map, keyed by the constant tensor, to every <code>CompileOp</code> call, so matmul nodes that read the same weight share one <code>PackedB</code>. Each of an unrolled LSTM's 64 recurrent steps used to pack its own 1 MB copy of the 256 × 1024 W<sub>hh</sub> (64 MB in all); one copy now stays in L2.</td><td><code>lstm_b64</code> on 4 threads 1.20× (torch, 12.2 to 10.1 ms), 1.28× (tf), 1.20× (jax); on 1 thread 1.25× (<a href="{{ src(prog, 176, 176) }}">L176</a>)</td><td><a href="{{ src('rml/graph/ops.h', 35, 45) }}">ops.h L35–45</a>, <a href="{{ src(ops, 1130, 1140) }}">ops.cc L1130–1140</a>, <a href="{{ src(ex, 204, 204) }}">executor.cc L204</a></td></tr>
+      <tr><td>Concat threshold</td><td><code>kParallelFloats</code> raised from 2<sup>16</sup> to 2<sup>18</sup> floats. <code>ssm_b1</code> ended in one 64K-float concat of 256 tiny blocks after a serial chain of 510 small ops; by then the pool workers had gone to sleep, and waking them cost more than the copy.</td><td><code>torch_ssm_b1</code> 1.14× (0.580 to 0.508 ms), <code>jax_ssm_b1</code> 1.07× (9 rounds) (<a href="{{ src(prog, 178, 178) }}">L178</a>)</td><td><a href="{{ src(ops, 664, 666) }}">ops.cc L664–666</a></td></tr>
+      <tr><td>Reshape as a strided view</td><td>The graph's <code>reshape</code> calls <code>Tensor::TryView</code> and copies only when it returns <code>nullopt</code>. <code>ViewStrides</code> finds strides whenever the axes being split or merged sit together in memory, so the attention models' <code>reshape [B, S, H, D]</code> of each q/k/v column slice of the fused qkv projection is free. See {{ link('tensors', 'Tensors and dtypes', '#views-copies') }}.</td><td><code>torch_vit_b64</code> 1.13×, <code>torch_tiny_gpt_b64</code> 1.14×, <code>jax_vit_b64</code> 1.12× (9 rounds); all 114 b64 graphs still match their goldens, max error 3.6e-6 (<a href="{{ src(prog, 179, 179) }}">L179</a>)</td><td><a href="{{ src(ops, 552, 566) }}">ops.cc L552–566</a>, <a href="{{ src('rml/core/shape.cc', 108, 134) }}">shape.cc L108–134</a></td></tr>
+      <tr><td>Fusion across row-preserving reshapes</td><td>A fusion group admits any member with the same element count and last dimension as its first, so each transformer MLP's <code>add(bias) → reshape [B, S, D] → gelu</code> runs as one pass. See <a href="#grouping">Finding groups</a>.</td><td><code>torch_vit_b64</code> 1.01–1.08×, <code>tf_transformer_block_b64</code> 1.03×; all 342 graphs match their goldens, max error 4e-6 (<a href="{{ src(prog, 180, 180) }}">L180</a>)</td><td><a href="{{ src(fu, 104, 142) }}">fusion.cc L104–142</a></td></tr>
+      <tr><td>Per-channel broadcasts on the fast kernel</td><td>An operand of one value per channel, <code>[N, C, 1, 1]</code> against <code>[N, C, H, W]</code> (the U-Net's time-embedding add), fell through to the generic strided broadcast loop. <code>ColumnSplit</code> finds the row length n = H·W at which such an operand is one value per row, and <code>SplitLayout</code> lays both operands out against the <code>[N·C, H·W]</code> view. See {{ link('executor', 'Executing a graph', '#ops') }}.</td><td><code>torch_unet_b8</code> 1.19×, <code>torch_unet_b64</code> 1.13×, <code>jax_unet_b64</code> 1.11× (9 rounds) (<a href="{{ src(prog, 181, 181) }}">L181</a>)</td><td><a href="{{ src(ops, 1058, 1082) }}">ops.cc L1058–1082</a>, <a href="{{ src(ops, 1198, 1212) }}">L1198–1212</a></td></tr>
     </tbody>
   </table>
 </div>
-
-<p>
-  Each has an exact or tolerance test: <code>ConcatBlocksMatchesCoreConcat</code> (every axis, a transposed
-  input and the threaded size, bit for bit), <code>ManyLargeBatchesWithSharedLeftMatchReference</code>,
-  <code>MatMulsSharingAConstantWeightShareOnePackedCopy</code> (two nodes, one map entry) and
-  <code>ShiftedConv2dWithConstantFiltersMatchesDirectLoop</code> (with and without a bias, two runs), and
-  <code>ViewStridesTest</code> and <code>TryViewSplitsASliceWithoutCopying</code> for the reshape view, <code>FusesAcrossAReshapeThatKeepsTheRows</code> for the wider fusion groups, and <code>BroadcastsAPerChannelOperand</code> (every binary op, the operand on either side, with and without the batch axis) and <code>ColumnSplitFindsTheTrailingOnes</code> for per-channel broadcasts;
-  see {{ link('executor', 'Executing a graph', '#tests') }}, {{ link('linalg', 'Linear algebra', '#tests') }} and {{ link('tensors', 'Tensors and dtypes', '#tests') }}.
-</p>
 
 <h2 id="buffers">Buffers</h2>
 
@@ -478,17 +677,17 @@
   buffer goes back keyed by its exact size, so a model with static shapes allocates nothing new after its
   first run ({{ link('runtime', 'BufferPool', '#buffer-pool') }},
   {{ link('executor', 'Executing a graph', '#lifetimes') }}). Releases are planned at load: each step knows
-  which values it is the last to read. Two other things are prepared once at load: the fusion programs, and
-  packed constant weights.
+  which values it is the last to read. Other things prepared once at load: the fusion programs and cells,
+  packed constant weights, packed filters and Winograd-transformed filters.
 </p>
 
 <p>
   Views that must be materialized (a reshape of a broadcast, a concat, a conv input) go through
-  <code>StridedCopy</code>, which now merges axes, copies two-axis blocks with <code>memcpy</code> or
+  <code>StridedCopy</code>, which merges axes, copies two-axis blocks with <code>memcpy</code> or
   <code>fill_n</code> rows, and threads copies of 64K elements or more
   ({{ link('tensors', 'Tensors and dtypes', '#views-copies') }}). On the U-Net graphs at batch 64 and 4 threads,
   the upsample's reshape went from 8.2 to 1.7 ms (PyTorch) and 7.5 to 1.6 ms (TensorFlow)
-  (<a href="{{ src(kd, 230, 256) }}">kernels.md L230–256</a>).
+  (<a href="{{ src(kd, 253, 279) }}">kernels.md L253–279</a>).
 </p>
 
 <h2 id="export-fusion">Fusion at export</h2>
@@ -496,78 +695,96 @@
 <p>
   Runtime fusion covers only runs of elementwise nodes. A spelled-out softmax or layer norm also needs row
   reductions, which split it into several steps, while the single op runs on one kernel from the table above.
-  So the exporters' clean-up passes, run on both routes, rewrite the patterns back into single ops (<a href="{{ src(passes, 586, 591) }}">passes.py L586–591</a>):
+  So the exporters' clean-up passes, run on both routes until none changes the graph, rewrite the patterns back
+  into single ops (<a href="{{ src(passes, 634, 640) }}">passes.py L634–640</a>):
 </p>
 
 <div class="jj-table-wrap">
   <table>
     <thead><tr><th>Pass</th><th>Rewrites</th><th>Source</th></tr></thead>
     <tbody>
-      <tr><td><code>fuse_reductions</code></td><td><code>reduce_sum(x) / N</code> to <code>reduce_mean(x)</code>, and <code>exp(x − max x) / sum exp(x − max x)</code> over one axis to <code>softmax(x)</code></td><td><a href="{{ src(passes, 306, 345) }}">L306–345</a></td></tr>
-      <tr><td><code>fuse_layer_norm</code></td><td><code>(x − mean x) · rsqrt(mean (x − mean x)² + eps)</code> over the last axis to <code>layer_norm</code>, folding a following constant weight and bias</td><td><a href="{{ src(passes, 431, 472) }}">L431–472</a></td></tr>
-      <tr><td><code>fuse_gelu</code></td><td><code>0.5 x (1 + tanh(…))</code> and <code>0.5 x (1 + erf(…))</code>, multiplied in any order, to <code>gelu</code></td><td><a href="{{ src(passes, 527, 548) }}">L527–548</a></td></tr>
+      <tr><td><code>fuse_reductions</code></td><td><code>reduce_sum(x) / N</code> to <code>reduce_mean(x)</code>, and <code>exp(x − max x) / sum exp(x − max x)</code> over one axis to <code>softmax(x)</code></td><td><a href="{{ src(passes, 354, 393) }}">L354–393</a></td></tr>
+      <tr><td><code>fuse_layer_norm</code></td><td><code>(x − mean x) · rsqrt(mean (x − mean x)² + eps)</code> over the last axis to <code>layer_norm</code>, folding a following constant weight and bias</td><td><a href="{{ src(passes, 479, 520) }}">L479–520</a></td></tr>
+      <tr><td><code>fuse_gelu</code></td><td><code>0.5 x (1 + tanh(…))</code> and <code>0.5 x (1 + erf(…))</code>, multiplied in any order, to <code>gelu</code></td><td><a href="{{ src(passes, 575, 596) }}">L575–596</a></td></tr>
+      <tr><td><code>flatten_slice_concats</code></td><td>A concat of slices of concats to one concat of the original values: a JAX scan that stores each step with <code>dynamic_update_slice</code> lowers to <code>concat(y[:t], new, y[t+1:])</code>, a copy of the whole stacked output per step; after the pass the last concat just stacks the steps' results</td><td><a href="{{ src(passes, 291, 337) }}">L291–337</a></td></tr>
     </tbody>
   </table>
 </div>
 
 <p>
-  All three are in the pass loop at this commit, and rml's checklist marks export-time layer norm and GELU
-  fusion done (<a href="{{ src(prog, 163, 163) }}">progress.md L163</a>). The passes themselves are on
+  rml's checklist marks export-time layer norm and GELU fusion done (<a href="{{ src(prog, 163, 163) }}">progress.md
+  L163</a>). <code>flatten_slice_concats</code> took <code>stablehlo_jax_ssm_b64</code> from 250 to 7.6 ms per
+  run on 4 threads, level with the direct export; only the StableHLO graphs of the JAX ssm change
+  (<a href="{{ src(prog, 191, 191) }}">L191</a>). The passes themselves are on
   {{ link('exporters', 'Exporters and the model zoo') }}.
 </p>
 
 <h2 id="threads">Threads</h2>
 
 <p>
-  A pool wake costs more than a few microseconds of work, so every parallel loop now has a grain sized to pay
-  for one: 2<sup>16</sup> elements in the graph kernels (2<sup>18</sup> floats for the f32 concat), about 64K element-steps in fused programs, and larger
-  grains in the GEMM ({{ link('runtime', 'Errors, memory and threads', '#users') }} lists each). Pool
-  workers also spin briefly before sleeping. The open item is the result: on the 2026-12-22 sweep, four
-  threads is slower than one in 27 of 171 rml cells (32 on the 2026-11-03 one), almost all at batch 1 with
-  sub-millisecond times (<a href="{{ src(bench, 377, 378) }}">frameworks.md L377–378</a>,
-  <a href="{{ src(prog, 182, 182) }}">progress.md L182</a>).
+  A pool wake costs more than a few microseconds of work, so every parallel loop has a grain sized to pay for
+  one: 2<sup>16</sup> elements in the graph kernels (2<sup>18</sup> floats for the f32 concat), about 64K
+  element-steps in fused programs, 2<sup>16</sup> multiply-adds per cell lane, and larger grains in the GEMM
+  ({{ link('runtime', 'Errors, memory and threads', '#users') }} lists each). Pool workers also spin briefly
+  before sleeping.
+</p>
+
+<p>
+  The bigger change is the batch split. When the executor can prove every example independent it compiles the
+  graph for a part of the batch and runs one part per thread: one fork and join per run instead of one per op,
+  and each part's activations stay in its own core's cache. It splits only above about 1M multiply-adds per
+  part, halves the parts while a node's mean output exceeds 512 KB per part or a batched product's operands
+  exceed a quarter of L2, and does not split when parts would mostly wait on reading whole weights
+  (<code>SplittingPays</code>) (<a href="{{ src(ex, 102, 147) }}">executor.cc L102–147</a>,
+  <a href="{{ src(prog, 195, 195) }}">progress.md L195</a>, <a href="{{ src(prog, 203, 203) }}">L203</a>).
+  Loops inside a part size their work by <code>ThreadPool::available_threads</code>, and cells pin their lanes
+  with <code>ParallelForPinned</code>. The mechanism is on {{ link('executor', 'Executing a graph') }}.
+</p>
+
+<p>
+  The open checklist item is still small cells: on the 2026-12-24 sweep four threads is slower than one in 26
+  of 171 rml cells, most of them small models (<a href="{{ src(bench, 381, 381) }}">frameworks.md L381</a>); the
+  checklist's own line still quotes 32 of 171 from an earlier sweep (<a href="{{ src(prog, 182, 182) }}">progress.md
+  L182</a>).
 </p>
 
 <h2 id="results">Where it stands</h2>
 
 <p>
   Geometric mean over the 19 models of the faster framework mode's time divided by rml's (above 1, rml is
-  faster), with the number of models where rml wins, on a shared 4-vCPU Xeon host at 2.1 GHz with torch
-  2.14.1, jax 0.12.0 and tensorflow 2.21.0. Every framework and rml cell was timed in one sweep on 2026-12-22,
-  after every item <a href="#after-report">between the sweeps</a>; the host differs from the 2026-11-03
-  sweep's (2.3 GHz), so rml's notes say to compare ratios, not absolute times, across the two
-  (<a href="{{ src(bench, 5, 7) }}">frameworks.md L5–7</a>, <a href="{{ src(bench, 343, 362) }}">L343–362</a>):
+  faster), with the number of models where rml wins, on a shared 4-vCPU Xeon host at 2.3 GHz with torch
+  2.14.1, jax 0.12.0 and tensorflow 2.21.0. Every framework and rml cell was timed in one sweep on 2026-12-24,
+  after every item on this page; the 2026-12-22 sweep ran at 2.1 GHz, so rml's notes say to compare ratios
+  within a sweep, not absolute times across them (<a href="{{ src(bench, 5, 7) }}">frameworks.md L5–7</a>,
+  <a href="{{ src(bench, 343, 362) }}">L343–362</a>):
 </p>
 
 <div class="jj-table-wrap">
   <table>
     <thead><tr><th>Threads</th><th>Batch</th><th>vs PyTorch</th><th>vs JAX</th><th>vs TensorFlow</th><th>vs the best</th></tr></thead>
     <tbody>
-      <tr><td>1</td><td>1</td><td>1.31, 15/19</td><td>1.21, 14/19</td><td>2.54, 17/19</td><td>1.29, 15/19</td></tr>
-      <tr><td>1</td><td>8</td><td>1.09, 10/19</td><td>1.14, 11/19</td><td>2.22, 15/19</td><td>1.19, 10/19</td></tr>
-      <tr><td>1</td><td>64</td><td>0.83, 6/19</td><td>1.15, 16/19</td><td>1.25, 14/19</td><td>1.00, 13/19</td></tr>
-      <tr><td>4</td><td>1</td><td>1.06, 9/19</td><td>1.48, 15/19</td><td>3.29, 18/19</td><td>1.15, 12/19</td></tr>
-      <tr><td>4</td><td>8</td><td>0.98, 9/19</td><td>1.70, 14/19</td><td>2.89, 18/19</td><td>1.06, 9/19</td></tr>
-      <tr><td>4</td><td>64</td><td>0.85, 6/19</td><td>1.36, 17/19</td><td>1.72, 17/19</td><td>0.91, 7/19</td></tr>
+      <tr><td>1</td><td>1</td><td>1.80, 19/19</td><td>1.57, 17/19</td><td>3.40, 19/19</td><td>1.54, 17/19</td></tr>
+      <tr><td>1</td><td>8</td><td>1.66, 15/19</td><td>1.73, 17/19</td><td>2.68, 17/19</td><td>1.61, 18/19</td></tr>
+      <tr><td>1</td><td>64</td><td>1.24, 14/19</td><td>1.46, 18/19</td><td>1.68, 17/19</td><td>1.32, 17/19</td></tr>
+      <tr><td>4</td><td>1</td><td>2.05, 17/19</td><td>2.44, 17/19</td><td>4.75, 19/19</td><td>2.11, 18/19</td></tr>
+      <tr><td>4</td><td>8</td><td>1.80, 19/19</td><td>2.16, 18/19</td><td>4.47, 18/19</td><td>2.18, 19/19</td></tr>
+      <tr><td>4</td><td>64</td><td>1.66, 18/19</td><td>1.75, 18/19</td><td>2.62, 19/19</td><td>1.90, 19/19</td></tr>
     </tbody>
   </table>
 </div>
 
 <p>
-  Against the fastest framework and mode per cell, rml wins 66 of 114 cells, with a geometric mean of 1.09
-  (46 and 0.96 on the 2026-11-03 sweep): at or ahead on average in five of the six rows, and behind only at
-  batch 64 on four threads (0.91), where PyTorch leads (<a href="{{ src(bench, 364, 368) }}">L364–368</a>).
-  The models still furthest behind are named in the findings (<a href="{{ src(bench, 373, 376) }}">L373–376</a>):
-  the GCN (0.71×, against compiled PyTorch at batches 8 and 64 on four threads), the U-Net (0.74×, against
-  torch.compile at batch 64 on four threads; its convolutions run at about 65–75% of GEMM peak), the LSTM
-  (0.78×, against PyTorch eager) and the SSM (0.82×). The CNN, now at 0.9×, and the attention models
-  (<code>vit</code> 0.99×, <code>transformer_block</code> 0.96×, <code>encoder</code> 0.94×) are near
-  parity (<a href="{{ src(bench, 372, 372) }}">L372</a>), and the RNN, which trailed on the earlier sweep, is
-  at 1.15× (<a href="{{ src(bench, 369, 371) }}">L369–371</a>). rml's checklist also records two convolution
-  experiments tried on the day of the sweep and dropped as noise: shifted per-tap GEMMs for stride 2 and
-  handing constant filters to the fused <code>conv2d+add</code> step
-  (<a href="{{ src(prog, 184, 184) }}">progress.md L184</a>).
-  Cell by cell results and the method are on
+  Against the fastest framework and mode per cell, rml wins 108 of 114 cells, with a geometric mean of 1.75
+  (66 and 1.09 on the 2026-12-22 sweep), and is ahead on average in every row against each framework
+  (<a href="{{ src(bench, 364, 366) }}">L364–366</a>). Every model beats PyTorch on average, from lstm 1.05×,
+  vit 1.18× and gcn and moe 1.19× to two_tower 3.2×, clip 3.3× and cnn 3.7×, and rml is ahead in 102 of the 114
+  PyTorch cells (<a href="{{ src(bench, 367, 369) }}">L367–369</a>). The 12 behind were timed again with
+  PyTorch and rml alternating: nine came out ahead and two tied (<a href="{{ src(bench, 370, 375) }}">L370–375</a>).
+  One cell is reproducibly behind PyTorch, lstm at batch 64 on one thread, 19.3 against 18.3 ms (0.95×), whose
+  product already runs at about 90% of peak GEMM rate (<a href="{{ src(bench, 376, 377) }}">L376–377</a>). JAX
+  stays ahead on small recurrences, ssm and rnn at batch 1 (<a href="{{ src(bench, 378, 380) }}">L378–380</a>),
+  and the StableHLO route is 2–11% slower than the direct exporters on average
+  (<a href="{{ src(bench, 382, 384) }}">L382–384</a>). Cell-by-cell results and the method are on
   {{ link('benchmarks', 'Benchmarks against the frameworks') }}. Apple Silicon numbers (NEON, Accelerate) have
   not been produced (<a href="{{ src(bench, 347, 348) }}">L347–348</a>).
 </p>
@@ -578,9 +795,19 @@
   <table>
     <thead><tr><th>File</th><th>Tests</th><th>What they pin down</th></tr></thead>
     <tbody>
-      <tr><td><a href="{{ src(g ~ 'kernels_test.cc') }}"><code>kernels_test.cc</code></a></td><td>7</td><td>Every unary function, binary op and operand layout, and softmax, layer norm and each reduction against its scalar reference within a stated absolute plus relative tolerance, with matching infinities and NaNs; exact and limiting values of the fast exp, tanh and erf (exp(−∞) = 0, no cancellation in tanh near 0); im2col against its definition, and position ranges as slices of the whole; both pools against the reference.</td></tr>
-      <tr><td><a href="{{ src(g ~ 'fusion_test.cc') }}"><code>fusion_test.cc</code></a></td><td>6</td><td>A written-out GELU with broadcast operands becomes one 10-node step, for shapes up to 64 × 3000, and matches the unfused run within 1e-6; a value read outside a group becomes a second output of the same step; a bias add on a flat <code>[B·S, D]</code> result, the reshape to <code>[B, S, D]</code>, a GELU and a per-token scale become one 4-node step that matches the unfused run within 1e-6, for 2 × 3 × 8 and 4 × 65 × 96 (<a href="{{ src(g ~ 'fusion_test.cc', 190, 216) }}">L190–216</a>); an LSTM step becomes six steps, the cell update one 9-node step reading its gate slices in place; a conv2d followed by a per-channel constant add, with the bias as <code>[1, 5, 1, 1]</code> or <code>[5, 1, 1]</code>, becomes one <code>conv2d+add</code> step matching the unfused run within 1e-6, and stays two steps when the conv's own output is a graph output (<a href="{{ src(g ~ 'fusion_test.cc', 236, 273) }}">L236–273</a>); every committed fixture gives the same outputs fused and unfused, and fusion shortens at least 20 of them.</td></tr>
-      <tr><td><a href="{{ src(g ~ 'kernels_benchmark.cc') }}"><code>kernels_benchmark.cc</code></a></td><td>benchmark</td><td>Fast kernels against their references on 1M-element tensors, on 1 and 4 threads: exp, tanh and both GELUs, softmax, layer norm and a bias add. rml commits no results for it.</td></tr>
+      <tr><td><a href="{{ src(g ~ 'kernels_test.cc') }}"><code>kernels_test.cc</code></a></td><td>7</td><td>Every unary function, binary op and operand layout, and softmax, layer norm and each reduction against its scalar reference within a stated absolute plus relative tolerance, with matching infinities and NaNs; exact and limiting values of the fast exp, tanh and erf; the tile loops propagate NaN and keep the sign of −0 in tanh; patch panels against their definition for several kernel sizes, strides and widths; both pools against the reference on rows shorter than a vector and full vectors with a tail, with a NaN in a window, on 1 and 4 threads.</td></tr>
+      <tr><td><a href="{{ src(g ~ 'fusion_test.cc') }}"><code>fusion_test.cc</code></a></td><td>8</td><td>A written-out GELU with broadcast operands becomes one step; a value read outside a group becomes a second output; a bias add, a row-keeping reshape, a GELU and a scale become one 4-node step (<a href="{{ src(g ~ 'fusion_test.cc', 192, 216) }}">L192–216</a>); an LSTM step becomes six steps; a conv2d and a per-channel constant add become one <code>conv2d+add</code> step, or two when the conv's output is a graph output (<a href="{{ src(g ~ 'fusion_test.cc', 258, 273) }}">L258–273</a>); an unrolled scan fuses into its concatenated states, and <code>HoistViews</code> gives the expected op order (<a href="{{ src(g ~ 'fusion_test.cc', 309, 335) }}">L309–335</a>); every committed fixture gives the same outputs fused and unfused within 1e-6, and fusion shortens at least 20 of them.</td></tr>
+      <tr><td><a href="{{ src(g ~ 'matmul_fusion_test.cc') }}"><code>matmul_fusion_test.cc</code></a></td><td>6</td><td>A bias and a summand through a reshape fold into one 4-node <code>matmul+add</code>; a product read elsewhere is kept; a six-step recurrence's sequence projection sinks into the steps (six <code>matmul+add</code>, one squeeze left), also when slices repeat; cells form for a lone activation after a product and for gates cut from a product through a reshape, at 40 and 200 rows and 64, 96 and 640 units, and not when a gate is also a graph output or the CPU lacks AVX-512 packing; fused results agree with unfused ones.</td></tr>
+      <tr><td><a href="{{ src(g ~ 'simplify_test.cc') }}"><code>simplify_test.cc</code></a></td><td>5</td><td>A slice of a concat, with or without a transpose, reads one part; slices that cut or span parts stay; every slice range gives the same results; a JAX-style time-first scan is stacked side by side in place, and a stack that is read time first is kept.</td></tr>
+      <tr><td><a href="{{ src(g ~ 'winograd_test.cc') }}"><code>winograd_test.cc</code></a></td><td>2</td><td>Winograd against a direct double-precision sum for every GEMM kernel the CPU supports, over seven shapes (up to 300 input channels, ragged sizes, padding 0–2, 1–4 threads), within 6e-5 times the products' spread and an RMS bound, with and without a bias; <code>Pays</code> accepts many channels and full panels and refuses 3 input channels or too few tiles.</td></tr>
+      <tr><td><a href="{{ src(g ~ 'kernels_benchmark.cc') }}"><code>kernels_benchmark.cc</code></a></td><td>benchmark</td><td>Fast kernels against their references on 1M-element tensors, on 1 and 4 threads. rml commits no results for it.</td></tr>
     </tbody>
   </table>
 </div>
+
+<p>
+  The kernels these call are tested too: <code>gemm_test</code> covers the packed, in-place and panel paths
+  ({{ link('linalg', 'Linear algebra', '#tests') }}), <code>batch_split_test</code> the batch split
+  ({{ link('executor', 'Executing a graph', '#tests') }}), and <code>thread_pool_test</code> the pinned loop
+  ({{ link('runtime', 'Errors, memory and threads', '#tests') }}).
+</p>

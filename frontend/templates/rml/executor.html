@@ -12,15 +12,18 @@
 </header>
 
 <p class="jj-note">
-  In short: <code>Executor::Create</code> runs shape inference, optionally groups runs of elementwise nodes
-  into fused steps, compiles every other node into a kernel closure, and records for each step which values
-  it is the last to read. <code>Run</code> checks the inputs against their recorded types, binds the
-  constants, and calls the steps in order, dropping each value right after its last reader. Buffers freed
-  that way go to the executor's <code>BufferPool</code>, so the next run reuses them instead of allocating.
-  Shape ops return views, elementwise, softmax, norm and reduction ops run on vectorized threaded kernels,
-  <code>matmul</code> and <code>conv2d</code> go through the GEMM, a constant <code>matmul</code> weight is
-  packed once at load (one shared copy per weight), and constant shifted-conv filters are laid out tap-major
-  once at load.
+  In short: <code>Executor::Create</code> first asks whether the batch can be split: when every example is
+  provably computed on its own and there is enough work, it compiles the graph for one part of the batch and
+  runs the parts side by side on the threads, one fork and join per run instead of one per op. Either way,
+  compiling runs shape inference, simplifies the graph, fuses products with the adds after them, groups runs of
+  elementwise nodes (and recurrent cells) into fused steps, compiles every other node into a kernel closure,
+  and records for each step which values it is the last to read. <code>Run</code> checks the inputs against
+  their recorded types, binds the constants, and calls the steps in order, dropping each value right after its
+  last reader. Buffers freed that way go to a <code>BufferPool</code>, so the next run reuses them instead of
+  allocating. Shape ops return views, elementwise, softmax, norm, reduction and gather ops run on vectorized
+  threaded kernels, <code>matmul</code> and <code>conv2d</code> go through the GEMM, a constant
+  <code>matmul</code> weight is packed once at load (one shared copy per weight), and constant conv filters
+  are packed, or transformed for Winograd, once at load.
 </p>
 
 <p>
@@ -36,13 +39,15 @@
   <table>
     <thead><tr><th>Item</th><th>Type/Signature</th><th>Meaning</th><th>Source</th></tr></thead>
     <tbody>
-      <tr><td><code>ExecutorOptions</code></td><td><code>bool fuse = true</code></td><td>Fuse runs of elementwise nodes into single tiled programs.</td><td><a href="{{ src(g ~ 'executor.h', 23, 26) }}">executor.h L23</a></td></tr>
-      <tr><td><code>Create</code></td><td><code>static Expected&lt;Executor&gt;(Graph, ExecutorOptions = {})</code></td><td>Checks and compiles the graph; takes ownership of it.</td><td><a href="{{ src(g ~ 'executor.h', 30, 30) }}">L30</a></td></tr>
-      <tr><td><code>Run</code></td><td><code>Expected&lt;vector&lt;Tensor&gt;&gt;(span&lt;const Tensor&gt; inputs) const</code></td><td>Inputs follow <code>graph().inputs</code> and must match their recorded dtype and shape. Outputs are contiguous.</td><td><a href="{{ src(g ~ 'executor.h', 32, 34) }}">L32</a></td></tr>
-      <tr><td><code>RunProfiled</code></td><td><code>(inputs, vector&lt;double&gt;&amp; step_ms) const</code></td><td>Run, adding each step's wall time in milliseconds to <code>step_ms[i]</code>.</td><td><a href="{{ src(g ~ 'executor.h', 36, 39) }}">L36</a></td></tr>
-      <tr><td><code>step_info()</code></td><td><code>vector&lt;StepInfo&gt;</code>: <code>label</code>, <code>nodes</code></td><td>What each step runs: one node's op, or <code>"fused(...)"</code>, and how many graph nodes it covers.</td><td><a href="{{ src(g ~ 'executor.h', 41, 47) }}">L41</a></td></tr>
-      <tr><td><code>Step</code> (private)</td><td><code>info</code>, <code>Kernel kernel</code>, <code>inputs</code>, <code>outputs</code>, <code>release</code></td><td>One unit of a run. <code>release</code> lists the values whose last reader is this step.</td><td><a href="{{ src(g ~ 'executor.h', 52, 58) }}">L52</a></td></tr>
-      <tr><td><code>pool_</code> (private)</td><td><code>shared_ptr&lt;BufferPool&gt;</code></td><td>Where one run's intermediates go for the next run to reuse.</td><td><a href="{{ src(g ~ 'executor.h', 66, 67) }}">L66</a></td></tr>
+      <tr><td><code>ExecutorOptions</code></td><td><code>bool fuse = true</code>, <code>bool split_batch = true</code></td><td>Fuse runs of elementwise nodes into single tiled programs; run a graph whose examples are provably independent as parts of the batch spread over the threads.</td><td><a href="{{ src(g ~ 'executor.h', 24, 30) }}">executor.h L24</a></td></tr>
+      <tr><td><code>Create</code></td><td><code>static Expected&lt;Executor&gt;(Graph, ExecutorOptions = {})</code></td><td>Checks and compiles the graph; takes ownership of it.</td><td><a href="{{ src(g ~ 'executor.h', 34, 34) }}">L34</a></td></tr>
+      <tr><td><code>Run</code></td><td><code>Expected&lt;vector&lt;Tensor&gt;&gt;(span&lt;const Tensor&gt; inputs) const</code></td><td>Inputs follow <code>graph().inputs</code> and must match their recorded dtype and shape. Outputs are contiguous.</td><td><a href="{{ src(g ~ 'executor.h', 36, 38) }}">L36</a></td></tr>
+      <tr><td><code>RunProfiled</code></td><td><code>(inputs, vector&lt;double&gt;&amp; step_ms) const</code></td><td>Run, adding each step's wall time in milliseconds to <code>step_ms[i]</code>. The parts of a split batch run one after the other and add up.</td><td><a href="{{ src(g ~ 'executor.h', 40, 44) }}">L40–44</a></td></tr>
+      <tr><td><code>step_info()</code></td><td><code>vector&lt;StepInfo&gt;</code>: <code>label</code>, <code>nodes</code></td><td>What each step runs: one node's op, or <code>"fused(...)"</code>, and how many graph nodes it covers.</td><td><a href="{{ src(g ~ 'executor.h', 46, 52) }}">L46</a></td></tr>
+      <tr><td><code>batch_parts()</code></td><td><code>int64_t</code></td><td>How many parts of the batch run independently; 1 if it is not split.</td><td><a href="{{ src(g ~ 'executor.h', 56, 57) }}">L56</a></td></tr>
+      <tr><td><code>Step</code> (private)</td><td><code>info</code>, <code>Kernel kernel</code>, <code>inputs</code>, <code>outputs</code>, <code>release</code>, <code>last_use</code></td><td>One unit of a run. <code>release</code> lists the values whose last reader is this step; <code>last_use</code> marks, per input, whether the step may move the value instead of copying it.</td><td><a href="{{ src(g ~ 'executor.h', 60, 67) }}">L60</a></td></tr>
+      <tr><td><code>pool_</code> (private)</td><td><code>shared_ptr&lt;BufferPool&gt;</code></td><td>Where one run's intermediates go for the next run to reuse.</td><td><a href="{{ src(g ~ 'executor.h', 82, 83) }}">L82</a></td></tr>
+      <tr><td><code>parts_</code>, <code>part_</code>, <code>lane_pools_</code> (private)</td><td><code>int64_t</code>, <code>shared_ptr&lt;const Executor&gt;</code>, one <code>BufferPool</code> per lane</td><td>A split batch: <code>graph_</code> describes the whole, <code>steps_</code> is empty, and <code>part_</code> runs one of <code>parts_</code> equal parts.</td><td><a href="{{ src(g ~ 'executor.h', 85, 90) }}">L85–90</a></td></tr>
     </tbody>
   </table>
 </div>
@@ -55,58 +60,86 @@
 <h2 id="create">Building the step list</h2>
 
 <p>
-  <a href="{{ src(ex, 56, 137) }}"><code>Executor::Create</code></a> does all the work that does not depend
-  on input data, once:
+  <a href="{{ src(ex, 151, 171) }}"><code>Executor::Create</code></a> does all the work that does not depend
+  on input data, once. With <code>split_batch</code> on it first picks a part count and tries to rewrite the
+  graph for one part (<a href="#batch-split">below</a>); if that works it checks the whole graph's types,
+  compiles the part, and keeps one buffer pool per lane. Otherwise it compiles the graph as it is.
+  <a href="{{ src(ex, 173, 329) }}"><code>Compile</code></a> then:
 </p>
 
 <ol>
   <li><strong>Check.</strong> <code>InferTypes</code> confirms every op, attribute and recorded type
-    (<a href="{{ src(ex, 57, 57) }}">L57</a>), so an executor never exists for a graph that would fail
+    (<a href="{{ src(ex, 174, 174) }}">L174</a>), so an executor never exists for a graph that would fail
     later.</li>
+  <li><strong>Simplify.</strong> With <code>fuse</code> on, three rewrites from <code>rml/graph/simplify</code>
+    run on a copy of the nodes: <code>SelectFromConcats</code>, <code>StackSideBySide</code> and
+    <code>HoistViews</code> (<a href="{{ src(ex, 175, 181) }}">L175–181</a>). A slice of a concat reads its part
+    directly, dead nodes go, and views move up next to their input so that an unrolled recurrence forms one
+    fused group ({{ link('lowering', 'Lowering and fast CPU') }}). <code>graph()</code> still returns the
+    original nodes (<a href="{{ src(ex, 326, 326) }}">L326</a>).</li>
   <li><strong>Pin.</strong> Graph outputs and constants are marked as never released
-    (<a href="{{ src(ex, 60, 68) }}">L60–68</a>).</li>
-  <li><strong>Fuse.</strong> With <code>fuse</code> on, <code>FindFusionGroups</code> picks runs of two or
+    (<a href="{{ src(ex, 183, 190) }}">L183–190</a>).</li>
+  <li><strong>Fuse products.</strong> With <code>fuse</code> on, <code>FuseMatMuls</code> rewrites a product by a
+    packed constant weight so that its result is stored once: the adds that follow it are made as it is stored,
+    and a projection of a whole sequence that a recurrence reads step by step moves into the steps
+    (<a href="{{ src('rml/graph/matmul_fusion.h', 15, 20) }}">matmul_fusion.h L15–20</a>,
+    <a href="{{ src(ex, 192, 196) }}">L192–196</a>). Each resulting <code>matmul+add</code> node becomes a step
+    whose kernel is <code>MatMulAddKernel</code> (<a href="{{ src(ex, 290, 297) }}">L290–297</a>).</li>
+  <li><strong>Fuse elementwise runs.</strong> <code>FindFusionGroups</code> picks runs of two or
     more consecutive elementwise nodes that share their rows (element count and last dimension), connected or not
-    (<a href="{{ src(ex, 70, 73) }}">L70–73</a>). Each group becomes one step labelled
+    (<a href="{{ src(ex, 199, 202) }}">L199–202</a>). Each group becomes one step labelled
     <code>fused(...)</code> with a kernel from <code>MakeFusedKernel</code>, whose outputs are every member
     value read outside the group, and the nodes it covers are skipped
-    (<a href="{{ src(ex, 106, 115) }}">L106–115</a>).</li>
+    (<a href="{{ src(ex, 281, 286) }}">L281–286</a>).</li>
+  <li><strong>Form cells.</strong> <code>FindCells</code> pairs a fused group with the <code>matmul+add</code>
+    node whose result it slices into gates, as in a recurrent step
+    (<a href="{{ src('rml/graph/cell_fusion.h', 4, 13) }}">cell_fusion.h L4–13</a>). Cells whose packed weight
+    <code>linalg::SupportsColumns</code> rejects are dropped; for the rest the product and the slices between
+    are absorbed (<a href="{{ src(ex, 205, 217) }}">L205–217</a>), and the group's step is labelled
+    <code>cell(...)</code>: one loop over ranges of hidden units computes each range's gates and then its part
+    of the group, so only the state crosses cores (<a href="{{ src(ex, 268, 279) }}">L268–279</a>).</li>
   <li><strong>Fold conv biases.</strong> Also with <code>fuse</code> on, a bias-free <code>conv2d</code>
     whose only reader is the next node, an <code>add</code> of an f32 per-channel constant shaped
     <code>[O]</code>, <code>[O, 1, 1]</code> or <code>[1, O, 1, 1]</code>, becomes one step labelled
     <code>conv2d+add</code>: the constant is passed as the conv's bias input, saving a pass over its output
-    (<a href="{{ src(ex, 23, 52) }}"><code>FoldableConvBias</code></a>,
-    <a href="{{ src(ex, 87, 105) }}">L87–105</a>). JAX and TensorFlow export a conv bias that way; a conv whose
+    (<a href="{{ src(ex, 37, 64) }}"><code>FoldableConvBias</code></a>,
+    <a href="{{ src(ex, 241, 264) }}">L241–264</a>). JAX and TensorFlow export a conv bias that way; a conv whose
     output is a graph output or is read elsewhere stays two steps.</li>
   <li><strong>Compile.</strong> Every other node becomes one step whose kernel comes from
     <code>CompileOp</code>, which is also told which inputs are graph constants so it can prepare them once
-    (<a href="{{ src(ex, 117, 128) }}">L117–128</a>). Every call shares one <code>PackedWeights</code> cache
-    (<a href="{{ src(ex, 75, 75) }}">L75</a>), so <code>matmul</code> nodes that read the same constant weight,
+    (<a href="{{ src(ex, 299, 309) }}">L299–309</a>). Every call shares one <code>PackedWeights</code> cache
+    (<a href="{{ src(ex, 204, 204) }}">L204</a>), so <code>matmul</code> nodes that read the same constant weight,
     such as the 64 recurrent steps of an unrolled LSTM, share one packed copy that stays in cache.</li>
   <li><strong>Plan releases.</strong> While building, each step overwrites <code>last_reader</code> for
     every value it reads. Afterwards each value that is read and not pinned is added to the
-    <code>release</code> list of its last reader (<a href="{{ src(ex, 130, 134) }}">L130–134</a>).</li>
+    <code>release</code> list of its last reader (<a href="{{ src(ex, 311, 315) }}">L311–315</a>). Then each
+    step's input is marked <code>last_use</code> when the step releases that value and does not read it again
+    later in its own input list (<a href="{{ src(ex, 316, 325) }}">L316–325</a>).</li>
 </ol>
 
 <h2 id="run">A run</h2>
 
 <p>
-  <a href="{{ src(ex, 155, 199) }}"><code>RunImpl</code></a>, behind both <code>Run</code> and
-  <code>RunProfiled</code>:
+  <a href="{{ src(ex, 348, 353) }}"><code>RunImpl</code></a>, behind both <code>Run</code> and
+  <code>RunProfiled</code>, checks the input count and each input's dtype and shape, naming the value on a
+  mismatch (<a href="{{ src(ex, 355, 369) }}"><code>CheckInputs</code></a>), installs the executor's pool with a
+  <code>ScopedBufferPool</code> for the length of the run (<a href="{{ src(ex, 351, 351) }}">L351</a>), and
+  hands over to <code>RunParts</code> for a split batch or <code>RunSteps</code> otherwise. From there every
+  <code>Tensor::Empty</code> on this thread draws from that pool
+  ({{ link('runtime', 'BufferPool', '#buffer-pool') }}).
+  <a href="{{ src(ex, 413, 454) }}"><code>RunSteps</code></a>:
 </p>
 
 <ol>
-  <li>Installs the executor's pool with a <code>ScopedBufferPool</code> for the length of the run
-    (<a href="{{ src(ex, 157, 157) }}">L157</a>). From here every <code>Tensor::Empty</code> on this thread
-    draws from that pool ({{ link('runtime', 'BufferPool', '#buffer-pool') }}).</li>
-  <li>Checks the input count and each input's dtype and shape, naming the value on a mismatch, and binds
-    the inputs and constants into a vector indexed by value id
-    (<a href="{{ src(ex, 158, 172) }}">L158–172</a>).</li>
-  <li>For each step: gathers its inputs, calls the kernel, stores its outputs, then resets every value in its
-    <code>release</code> list to an empty tensor (<a href="{{ src(ex, 176, 186) }}">L176–186</a>). A
-    kernel error returns at once. With profiling on, the step's wall time is added to its slot
-    (<a href="{{ src(ex, 187, 191) }}">L187–191</a>).</li>
-  <li>Returns each graph output made contiguous (<a href="{{ src(ex, 195, 198) }}">L195–198</a>), so a
+  <li>Binds the inputs and constants into a vector indexed by value id
+    (<a href="{{ src(ex, 415, 419) }}">L415–419</a>).</li>
+  <li>For each step: gathers its inputs, moving each one marked <code>last_use</code> into the argument list
+    and copying the rest, calls the kernel, stores its outputs, then resets
+    every value in its <code>release</code> list to an empty tensor
+    (<a href="{{ src(ex, 423, 441) }}">L423–441</a>). A kernel error returns at once. The clock is read only
+    when profiling (<a href="{{ src(ex, 425, 426) }}">L425–426</a>), and then the step's wall time is added to its slot
+    (<a href="{{ src(ex, 442, 446) }}">L442–446</a>).</li>
+  <li>Returns each graph output made contiguous (<a href="{{ src(ex, 450, 453) }}">L450–453</a>), so a
     view never leaks out of the executor.</li>
 </ol>
 
@@ -165,8 +198,162 @@
     <text class="d-muted" x="20" y="326" font-size="12">x·W never leaves the executor; the add, relu and add between it and y</text>
     <text class="d-muted" x="20" y="344" font-size="12">run inside one fused step, so their intermediates are tile buffers, not tensors</text>
   </svg>
-  <figcaption>The graph is the one in <a href="{{ src(g ~ 'executor_test.cc', 573, 601) }}">executor_test.cc
-    L573–601</a>, run twice to check that a second run over reused buffers gives the same answer.</figcaption>
+  <figcaption>The graph is the one in <a href="{{ src(g ~ 'executor_test.cc', 590, 618) }}">executor_test.cc
+    L590–618</a>, run twice to check that a second run over reused buffers gives the same answer.</figcaption>
+</figure>
+
+<h2 id="batch-split">Splitting the batch</h2>
+
+<p>
+  Most exported models compute every example of the batch on its own. For those the executor splits the batch
+  instead of each op: the graph is rewritten for a part of the batch, and the threads take parts in turn. That
+  replaces a fork and join per op with one per run, and keeps a part's activations in its own core's cache. A
+  graph with an op that mixes examples, a batch of 1 or little work runs op by op as before
+  (<a href="{{ src('docs/graph_ir.md', 121, 127) }}">graph_ir.md L121–127</a>).
+</p>
+
+<h3 id="split-proof">Proving the examples independent</h3>
+
+<p>
+  <a href="{{ src(g ~ 'batch_split.h', 24, 31) }}"><code>SplitBatch(graph, parts)</code></a> returns the graph
+  for <code>1 / parts</code> of the batch, or nothing. The batch is dimension 0 of the inputs, or 1 when they do
+  not share it (<a href="{{ src(g ~ 'batch_split.cc', 326, 335) }}"><code>BatchSize</code></a>), and it must
+  divide evenly (<a href="{{ src(g ~ 'batch_split.cc', 337, 341) }}">L337–341</a>). The proof goes value by
+  value. A value is <em>split along axis a</em> when that dimension is B·m and example b owns the block
+  [b·m, (b + 1)·m) of it; m &gt; 1 after a reshape merges the batch with, say, the sequence
+  (<a href="{{ src(g ~ 'batch_split.h', 10, 15) }}">batch_split.h L10–15</a>). Every input starts split along
+  axis 0, a node that reads only shared values is left alone, and every other node must map split inputs to a
+  split output whose dimension is still a multiple of the batch; every graph output must end up split along
+  axis 0 (<a href="{{ src(g ~ 'batch_split.cc', 61, 84) }}"><code>Splitter::Run</code></a>). Split values get
+  their dimension divided by <code>parts</code> in the rewritten graph, and shape attributes follow.
+</p>
+
+<div class="jj-table-wrap">
+  <table>
+    <thead><tr><th>Ops</th><th>Keeps examples apart when</th><th>Source</th></tr></thead>
+    <tbody>
+      <tr><td>17 unary ops (with <code>gelu</code>, <code>pow</code>, <code>clamp</code>, <code>convert</code>)</td><td>Always; the axis passes through.</td><td><a href="{{ src(g ~ 'batch_split.cc', 26, 31) }}">L26–31</a></td></tr>
+      <tr><td>broadcasting binary ops, comparisons, <code>where</code></td><td>Every split input is split along the same output axis. A shared operand must have size 1 there, or be a constant that repeats the same block for every example (checked byte for byte with <code>memcmp</code>), such as a class token expanded over the batch; then one part's share of it is added as a new constant.</td><td><a href="{{ src(g ~ 'batch_split.cc', 99, 138) }}">L99–138</a>, <a href="{{ src(g ~ 'batch_split.cc', 152, 163) }}">L152–163</a></td></tr>
+      <tr><td><code>matmul</code></td><td>The rows of A are split and B is shared (a projection), or the columns of B are split and A is shared; otherwise only batch axes, never the two matrix axes.</td><td><a href="{{ src(g ~ 'batch_split.cc', 278, 288) }}">L278–288</a></td></tr>
+      <tr><td><code>concat</code></td><td>Not along the split axis, and every piece, shared ones included, has the full split dimension.</td><td><a href="{{ src(g ~ 'batch_split.cc', 173, 181) }}">L173–181</a></td></tr>
+      <tr><td><code>gather</code></td><td>Shared table with split indices, or a split table gathered along another axis with shared indices.</td><td><a href="{{ src(g ~ 'batch_split.cc', 290, 298) }}">L290–298</a></td></tr>
+      <tr><td><code>sdpa</code></td><td>q, k and v split along the same axis, outside the last two, and any mask shared and of rank ≤ 2.</td><td><a href="{{ src(g ~ 'batch_split.cc', 183, 195) }}">L183–195</a></td></tr>
+      <tr><td><code>reduce_*</code>, <code>argmax</code>, <code>softmax</code>, <code>log_softmax</code></td><td>Not over the split axis.</td><td><a href="{{ src(g ~ 'batch_split.cc', 207, 225) }}">L207–225</a></td></tr>
+      <tr><td><code>top_k</code>, <code>rms_norm</code>, <code>layer_norm</code></td><td>The split axis is outside the last axis (or the normalized axes).</td><td><a href="{{ src(g ~ 'batch_split.cc', 226, 233) }}">L226–233</a></td></tr>
+      <tr><td><code>conv2d</code>, <code>max_pool2d</code>, <code>avg_pool2d</code></td><td>Split along axis 0 only.</td><td><a href="{{ src(g ~ 'batch_split.cc', 234, 237) }}">L234–237</a></td></tr>
+      <tr><td><code>reshape</code></td><td>Some output axis has the same elements before it as the split axis had and stays a multiple of the batch: row-major order keeps each example's block whole.</td><td><a href="{{ src(g ~ 'batch_split.cc', 238, 249) }}">L238–249</a></td></tr>
+      <tr><td><code>squeeze</code>, <code>unsqueeze</code>, <code>transpose</code>, <code>slice</code></td><td>The axis is followed through; a squeeze of it is refused, and a slice may list it only if it keeps it whole.</td><td><a href="{{ src(g ~ 'batch_split.cc', 250, 274) }}">L250–274</a></td></tr>
+      <tr><td><code>broadcast_to</code></td><td>Of a split value, always; of a shared value repeated over a leading axis the size of the batch, which is then the same for every example.</td><td><a href="{{ src(g ~ 'batch_split.cc', 300, 313) }}">L300–313</a></td></tr>
+      <tr><td>anything else</td><td>Never: an op the pass does not know stops the split.</td><td><a href="{{ src(g ~ 'batch_split.cc', 275, 275) }}">L275</a></td></tr>
+    </tbody>
+  </table>
+</div>
+
+<p>
+  A worked example from the tests: x <code>[4, 3, 8]</code> is reshaped to <code>[12, 8]</code> (the batch now
+  merged with the sequence, m = 3), multiplied by a constant <code>[8, 6]</code> (rows of A), reshaped to
+  <code>[4, 3, 2, 3]</code>, transposed with perm <code>[2, 0, 1, 3]</code> (the batch moves to axis 1), soft-maxed
+  along the last axis, summed over axis 0 (the batch is back on axis 0), sliced and concatenated along axis 1.
+  Every step keeps examples apart, so the graph splits into 2 or 4 parts, and each part's output matches its
+  rows of the whole graph's (<a href="{{ src(g ~ 'batch_split_test.cc', 111, 127) }}">batch_split_test.cc
+  L111–127</a>). A <code>softmax</code> along axis 0 or a <code>matmul</code> of x by itself is refused.
+</p>
+
+<h3 id="split-size">How many parts</h3>
+
+<p>
+  <a href="{{ src(ex, 125, 147) }}"><code>PartsFor</code></a> starts from one part per thread of the default
+  pool, rounded up to a divisor of the batch, and estimates the graph's work and footprint
+  (<a href="{{ src(ex, 68, 100) }}"><code>EstimateCost</code></a>): the multiply-adds of every
+  <code>matmul</code> and <code>conv2d</code>, the mean output size of a node, and the largest batched product
+  (operands plus result). A product that would leave a part fewer than 6 rows counts for an eighth, because it
+  is bound by reading its weight, which every part would then do in full.
+</p>
+
+<ul>
+  <li><strong>No split</strong> below 2<sup>20</sup> (about 1M) multiply-adds per part, too little to pay for
+    waking the threads, or when <a href="{{ src(ex, 102, 123) }}"><code>SplittingPays</code></a> says sharing
+    out each node is cheaper. That model charges, per core, 80 multiply-adds per ns, 11 weight elements read per
+    ns and 6000 ns per synchronization: a few-row product in a part costs the slower of its arithmetic and
+    reading its whole weight, while sharing the node costs the arithmetic plus one synchronization (a 1 MB LSTM
+    weight times 2 rows is the case it guards against).</li>
+  <li><strong>Halving.</strong> Otherwise the part count doubles (to the next divisor) while a node's mean output
+    per part is over 2<sup>17</sup> elements (512 KB of f32), or a batched product's operands and result per part
+    are, about a quarter of a core's L2, so that a graph network finds each example's adjacency matrix still in
+    cache (<a href="{{ src(ex, 131, 146) }}">L131–146</a>).</li>
+</ul>
+
+<h3 id="split-run">Running the parts</h3>
+
+<p>
+  A split executor keeps the whole graph for <code>graph()</code> and input checks, a compiled
+  <code>part_</code> executor, and one buffer pool per lane, with <code>min(parts, threads)</code> lanes
+  (<a href="{{ src(ex, 152, 168) }}">L152–168</a>). <a href="{{ src(ex, 371, 411) }}"><code>RunParts</code></a>
+  allocates the whole outputs, then each lane, inside one <code>ParallelFor</code>, installs its own pool and
+  takes part numbers from an atomic counter until none are left. A part runs on row slices of the inputs
+  (views, no copy) and its outputs are copied into their block of the whole. With profiling on, parts run one
+  after the other on the calling thread so step times add up. Kernels inside a part still call
+  <code>ParallelFor</code>, which runs inline there; loops that size their work by the pool ask
+  <code>ThreadPool::available_threads()</code>, which is 1 inside another loop
+  (<a href="{{ src('rml/core/thread_pool.h', 47, 49) }}">thread_pool.h L47–49</a>).
+  <code>ExecutorOptions::split_batch = false</code> turns all of this off.
+</p>
+
+<figure class="jj-diagram">
+  <svg viewBox="0 0 640 330" role="img" aria-labelledby="ex-split-title ex-split-desc">
+    <title id="ex-split-title">A batch of 64 run as parts on four threads</title>
+    <desc id="ex-split-desc">Create checks that the graph keeps examples apart and picks the part count, here
+      four parts of 16 for four threads, and compiles the graph once at batch 16. At run time the input
+      [64, ...] is sliced into row views; four lanes, each on its own thread with its own buffer pool, take parts
+      from a shared counter and run the part executor's steps; each part's outputs are copied into its block of
+      the whole output [64, ...]. One fork and join per run instead of one per op.</desc>
+
+    <rect class="d-box" x="20" y="20" width="280" height="56" rx="6"/>
+    <text x="160" y="43" text-anchor="middle">Create: SplitBatch(graph, 4)</text>
+    <text class="d-muted" x="160" y="63" text-anchor="middle" font-size="12">PartsFor → 4; compile once at batch 16</text>
+    <rect class="d-box d-accent" x="340" y="20" width="260" height="56" rx="6"/>
+    <text x="470" y="43" text-anchor="middle">part_ executor</text>
+    <text class="d-muted" x="470" y="63" text-anchor="middle" font-size="12">steps for [16, ...]</text>
+    <line class="d-line" x1="300" y1="48" x2="340" y2="48"/>
+
+    <rect class="d-box" x="20" y="108" width="120" height="176" rx="6"/>
+    <text x="80" y="132" text-anchor="middle">input</text>
+    <text class="d-muted" x="80" y="150" text-anchor="middle" font-size="12">[64, ...]</text>
+    <text class="d-muted" x="80" y="186" text-anchor="middle" font-size="12">rows 0–15</text>
+    <text class="d-muted" x="80" y="210" text-anchor="middle" font-size="12">rows 16–31</text>
+    <text class="d-muted" x="80" y="234" text-anchor="middle" font-size="12">rows 32–47</text>
+    <text class="d-muted" x="80" y="258" text-anchor="middle" font-size="12">rows 48–63</text>
+
+    <rect class="d-box d-accent" x="180" y="120" width="280" height="30" rx="6"/>
+    <text x="320" y="140" text-anchor="middle" font-size="13">lane 0 · thread 0 · own pool</text>
+    <rect class="d-box d-accent" x="180" y="160" width="280" height="30" rx="6"/>
+    <text x="320" y="180" text-anchor="middle" font-size="13">lane 1 · thread 1 · own pool</text>
+    <rect class="d-box d-accent" x="180" y="200" width="280" height="30" rx="6"/>
+    <text x="320" y="220" text-anchor="middle" font-size="13">lane 2 · thread 2 · own pool</text>
+    <rect class="d-box d-accent" x="180" y="240" width="280" height="30" rx="6"/>
+    <text x="320" y="260" text-anchor="middle" font-size="13">lane 3 · thread 3 · own pool</text>
+    <line class="d-line" x1="140" y1="182" x2="180" y2="135"/>
+    <line class="d-line" x1="140" y1="206" x2="180" y2="175"/>
+    <line class="d-line" x1="140" y1="230" x2="180" y2="215"/>
+    <line class="d-line" x1="140" y1="254" x2="180" y2="255"/>
+    <line class="d-line" x1="400" y1="76" x2="400" y2="120"/>
+
+    <rect class="d-box" x="500" y="108" width="100" height="176" rx="6"/>
+    <text x="550" y="132" text-anchor="middle">output</text>
+    <text class="d-muted" x="550" y="150" text-anchor="middle" font-size="12">[64, ...]</text>
+    <text class="d-muted" x="550" y="200" text-anchor="middle" font-size="12">each part</text>
+    <text class="d-muted" x="550" y="218" text-anchor="middle" font-size="12">copied into</text>
+    <text class="d-muted" x="550" y="236" text-anchor="middle" font-size="12">its block</text>
+    <line class="d-line" x1="460" y1="135" x2="500" y2="135"/>
+    <line class="d-line" x1="460" y1="175" x2="500" y2="175"/>
+    <line class="d-line" x1="460" y1="215" x2="500" y2="215"/>
+    <line class="d-line" x1="460" y1="255" x2="500" y2="255"/>
+
+    <text class="d-muted" x="20" y="312" font-size="12">lanes take part numbers from one atomic counter: one fork and join per run, not per op</text>
+  </svg>
+  <figcaption>Part sizing in <a href="{{ src(ex, 125, 147) }}">executor.cc L125–147</a>, the lanes in
+    <a href="{{ src(ex, 397, 408) }}">L397–408</a>. With four parts and four threads each lane usually runs one
+    part; with more parts than lanes a lane takes the next free part.</figcaption>
 </figure>
 
 <h2 id="ops">How ops map onto kernels</h2>
@@ -175,7 +362,7 @@
   Each op's compiler in <code>ops.cc</code> returns the kernel as a closure over its attributes, so a run does
   no attribute parsing or dispatch beyond one call per step. The fast paths work on contiguous f32 data: a
   strided input is copied to contiguous first, which costs less than the generic strided loops
-  (<a href="{{ src(ops, 125, 126) }}">ops.cc L125–126</a>). The kernels named <code>*Fast</code> are in
+  (<a href="{{ src(ops, 129, 130) }}">ops.cc L129–130</a>). The kernels named <code>*Fast</code> are in
   <a href="{{ src(g ~ 'kernels.h', 4, 12) }}"><code>rml/graph/kernels.h</code></a>.
 </p>
 
@@ -183,21 +370,21 @@
   <table>
     <thead><tr><th>Ops</th><th>Kernel</th><th>Notes</th><th>Source</th></tr></thead>
     <tbody>
-      <tr><td>13 unary ops, <code>gelu</code></td><td><code>kernels::UnaryFast</code></td><td>Vectorized and threaded; <code>gelu</code> picks its tanh or erf form at compile time.</td><td><a href="{{ src(ops, 127, 137) }}">L127–137</a>, <a href="{{ src(ops, 391, 400) }}">L391</a></td></tr>
-      <tr><td><code>pow</code></td><td><code>UnaryFast</code> or <code>rml::Pow</code></td><td>Exponents 2, 3, 0.5, −0.5 and −1 map to square, cube, sqrt, rsqrt and reciprocal; 1 returns the input; anything else uses the core op.</td><td><a href="{{ src(ops, 402, 417) }}">L402–417</a></td></tr>
-      <tr><td><code>add</code> <code>sub</code> <code>mul</code> <code>div</code> <code>maximum</code> <code>minimum</code></td><td><code>kernels::BinaryFast</code></td><td>When each operand is the full output, a row repeated per row (a bias), one value per row, or a scalar against rows of the last dimension (<code>FastOperandLayout</code>). Failing that, an operand whose leading axes match the output's and whose trailing axes are all 1, such as a per-channel <code>[N, C, 1, 1]</code> against <code>[N, C, H, W]</code>, sets the row length (<code>ColumnSplit</code>: n = H·W), and both operands are laid out against the <code>[N·C, H·W]</code> view (<code>SplitLayout</code>), so the per-channel operand is one value per row. Any other broadcast falls back to the core op.</td><td><a href="{{ src(ops, 1181, 1218) }}">L1181–1218</a>, <a href="{{ src(ops, 1059, 1075) }}">L1059</a>, <a href="{{ src(ops, 1077, 1101) }}">L1077–1101</a></td></tr>
-      <tr><td>comparisons, <code>where</code>, <code>clamp</code>, <code>argmax</code></td><td><code>rml/core/ops.h</code></td><td>The readable reference ops, which broadcast and stride generally.</td><td><a href="{{ src(ops, 365, 375) }}">L365</a>, <a href="{{ src(ops, 419, 432) }}">L419–432</a></td></tr>
-      <tr><td><code>reduce_*</code></td><td><code>kernels::ReduceRowsFast</code> or core reductions</td><td>Reducing a trailing block of axes is a row reduction; otherwise one axis at a time with <code>keep_dim</code>, then a reshape.</td><td><a href="{{ src(ops, 460, 504) }}">L460–504</a></td></tr>
-      <tr><td><code>softmax</code>, <code>log_softmax</code></td><td><code>kernels::SoftmaxFast</code> or core</td><td>Fast along the last axis only.</td><td><a href="{{ src(ops, 525, 538) }}">L525–538</a></td></tr>
-      <tr><td><code>layer_norm</code></td><td><code>kernels::LayerNormFast</code></td><td>Rows of the product of the last <code>num_axes</code> dimensions.</td><td><a href="{{ src(ops, 771, 797) }}">L771–797</a></td></tr>
-      <tr><td><code>rms_norm</code></td><td>an inline loop</td><td>Accumulates the squares in double per row.</td><td><a href="{{ src(ops, 867, 894) }}">L867–894</a></td></tr>
-      <tr><td><code>matmul</code></td><td><code>linalg::MatMul</code>, or <code>MatMulPacked</code></td><td>NumPy semantics through the GEMM. A constant 2-D f32 weight with enough rows that the GEMM would pack it every call is packed once at compile time, and nodes reading the same weight share that packed copy through the executor's <code>PackedWeights</code> map.</td><td><a href="{{ src(ops, 540, 561) }}">L540–561</a>, <a href="{{ src(ops, 1120, 1141) }}">L1120–1141</a></td></tr>
-      <tr><td><code>conv2d</code></td><td><code>ShiftedConv2d</code>, or <code>Im2ColPositions</code> + <code>linalg::Gemm</code></td><td>A stride-1 convolution with a kernel wider than 1, at least 8 channels and output rows at least 4(k − 1) wide (<code>UseShiftedConv</code>) builds no patch matrix: with the input padded to H<sub>p</sub> × W<sub>p</sub>, tap (i, j) reads the padded image shifted by i·W<sub>p</sub> + j, so the conv is k·k GEMMs of one tap's filters <code>[O, C]</code> (a dense block of the filters laid out tap-major, <code>[k·k][O][C]</code>, by <code>TapMajorFilters</code>) against the padded image read in place, accumulated into <code>[O, rows·W<sub>p</sub>]</code> (constant filters are laid out once when the graph loads, others on each call); the k − 1 wrapped columns per row are dropped and the bias added when the result is compacted. Filters go in groups of at most 32 rows so the GEMM streams the image instead of packing it, and each task pads one band of output rows sized for L2. Every other convolution is one product per image: filters <code>[O, C k k]</code> times patch columns gives <code>[O, OH OW]</code>, already NCHW, with patches built in runs of output positions that fit in 1 MB (half a typical L2); a 1×1, stride-1, unpadded convolution reads the image directly. Units run in parallel when there are enough for every thread.</td><td><a href="{{ src(ops, 157, 255) }}">L157–255</a>, <a href="{{ src(ops, 257, 334) }}">L257–334</a>, <a href="{{ src(ops, 1142, 1161) }}">L1142–1161</a></td></tr>
-      <tr><td><code>max_pool2d</code>, <code>avg_pool2d</code></td><td><code>kernels::Pool2dFast</code></td><td>Each N·C plane independently.</td><td><a href="{{ src(ops, 336, 344) }}">L336–344</a></td></tr>
-      <tr><td><code>sdpa</code></td><td><code>MatMul</code>, <code>SoftmaxFast</code>, <code>MatMul</code></td><td>Scores <code>q kᵀ · scale</code> (+ mask) are materialized; a causal mask sets <code>j &gt; i + (Tk − Tq)</code> to −∞, aligned to the last query.</td><td><a href="{{ src(ops, 945, 965) }}">L945–965</a></td></tr>
-      <tr><td><code>top_k</code></td><td>an inline sort per row</td><td>Descending, ties to the lower index; values and i32 indices.</td><td><a href="{{ src(ops, 967, 1004) }}">L967–1004</a></td></tr>
-      <tr><td><code>gather</code></td><td><code>rml::IndexSelect</code></td><td>Checks every index first and returns <code>OutOfRange</code> rather than reading out of bounds.</td><td><a href="{{ src(ops, 840, 865) }}">L840–865</a></td></tr>
-      <tr><td><code>concat</code>, <code>iota</code>, <code>convert</code></td><td><code>ConcatBlocks</code> (f32) or <code>rml::Concat</code>, a fill loop, <code>Tensor::To</code></td><td>Copies. An f32 concat is viewed as <code>[outer, dim(axis)·inner]</code>, so each part adds one contiguous block per outer index, split across the pool from 256K floats (1 MB of output), since below that waking pool workers that went idle during the serial ops before a concat costs more than the copy; other dtypes use the core op.</td><td><a href="{{ src(ops, 646, 714) }}">L646–714</a>, <a href="{{ src(ops, 741, 769) }}">L741</a></td></tr>
+      <tr><td>13 unary ops, <code>gelu</code></td><td><code>kernels::UnaryFast</code></td><td>Vectorized and threaded; <code>gelu</code> picks its tanh or erf form at compile time.</td><td><a href="{{ src(ops, 131, 141) }}">L131–141</a>, <a href="{{ src(ops, 380, 389) }}">L380</a></td></tr>
+      <tr><td><code>pow</code></td><td><code>UnaryFast</code> or <code>rml::Pow</code></td><td>Exponents 2, 3, 0.5, −0.5 and −1 map to square, cube, sqrt, rsqrt and reciprocal; 1 returns the input; anything else uses the core op.</td><td><a href="{{ src(ops, 391, 406) }}">L391–406</a></td></tr>
+      <tr><td><code>add</code> <code>sub</code> <code>mul</code> <code>div</code> <code>maximum</code> <code>minimum</code></td><td><code>kernels::BinaryFast</code></td><td>When each operand is the full output, a row repeated per row (a bias), one value per row, or a scalar against rows of the last dimension (<code>FastOperandLayout</code>). Failing that, an operand whose leading axes match the output's and whose trailing axes are all 1, such as a per-channel <code>[N, C, 1, 1]</code> against <code>[N, C, H, W]</code>, sets the row length (<code>ColumnSplit</code>: n = H·W), and both operands are laid out against the <code>[N·C, H·W]</code> view (<code>SplitLayout</code>), so the per-channel operand is one value per row. Any other broadcast falls back to the core op.</td><td><a href="{{ src(ops, 1192, 1229) }}">L1192–1229</a>, <a href="{{ src(ops, 1040, 1056) }}">L1040</a>, <a href="{{ src(ops, 1058, 1082) }}">L1058–1082</a></td></tr>
+      <tr><td>comparisons, <code>where</code>, <code>clamp</code>, <code>argmax</code></td><td><code>rml/core/ops.h</code></td><td>The readable reference ops, which broadcast and stride generally.</td><td><a href="{{ src(ops, 354, 364) }}">L354</a>, <a href="{{ src(ops, 408, 421) }}">L408–421</a></td></tr>
+      <tr><td><code>reduce_*</code></td><td><code>kernels::ReduceRowsFast</code> or core reductions</td><td>Reducing a trailing block of axes is a row reduction; otherwise one axis at a time with <code>keep_dim</code>, then a reshape.</td><td><a href="{{ src(ops, 449, 493) }}">L449–493</a></td></tr>
+      <tr><td><code>softmax</code>, <code>log_softmax</code></td><td><code>kernels::SoftmaxFast</code> or core</td><td>Fast along the last axis only.</td><td><a href="{{ src(ops, 514, 527) }}">L514–527</a></td></tr>
+      <tr><td><code>layer_norm</code></td><td><code>kernels::LayerNormFast</code></td><td>Rows of the product of the last <code>num_axes</code> dimensions.</td><td><a href="{{ src(ops, 760, 786) }}">L760–786</a></td></tr>
+      <tr><td><code>rms_norm</code></td><td>an inline loop</td><td>Accumulates the squares in double per row.</td><td><a href="{{ src(ops, 848, 875) }}">L848–875</a></td></tr>
+      <tr><td><code>matmul</code></td><td><code>linalg::MatMul</code>, or <code>MatMulPacked</code></td><td>NumPy semantics through the GEMM. A constant 2-D f32 weight is packed once at compile time when the packed kernel pays for the left operand's row count (<code>PacksWeight</code>, through <code>linalg::PackedBPays</code>: from 12 rows, or from a single row with the AVX-512 kernel), and nodes reading the same weight share that packed copy through the executor's <code>PackedWeights</code> map. A product fused with its adds runs as <code>matmul+add</code> through <code>MatMulAddKernel</code>.</td><td><a href="{{ src(ops, 529, 550) }}">L529–550</a>, <a href="{{ src(ops, 1094, 1121) }}">L1094–1121</a>, <a href="{{ src(ops, 1130, 1141) }}">L1130–1141</a>, <a href="{{ src('rml/linalg/gemm.cc', 684, 687) }}">gemm.cc L684–687</a></td></tr>
+      <tr><td><code>conv2d</code></td><td><code>WinogradConv2d</code>, or <code>FastConv2d</code> on <code>linalg::PackedA</code> filters</td><td>Constant filters are prepared once when the graph loads. A stride-1 3×3 convolution with at least 16 channels on both sides and enough output tiles to fill the products' panels (<code>WinogradFilters::Pays</code>) runs Winograd F(4×4, 3×3): the filters are transformed once and each of the 36 transformed points is an ordinary matrix product across channels. Every other convolution is one product per image, filters <code>[O, C k k]</code> times patch columns <code>[C k k, OH OW]</code>, giving <code>[O, OH OW]</code>, already NCHW, without forming a patch matrix: for each panel of output positions (the micro-kernel's width, 32 columns with AVX-512) and each depth slice, the patches are copied from the image straight into the packed panel (<code>PackPatches</code>, <code>GemmPanel</code>). At stride 1 on AVX-512, unless rows would leave the vectors a quarter empty, even that copy goes: <code>GemmScatteredPanel</code> reads the patches in place through an offset table. A task covers a run of panels of one image and first copies the input rows they read into a zero-padded band of at most 1 MB (half a typical L2); with fewer images than available threads, an image is split into enough tasks for all of them. Non-constant filters are packed on each call. The algorithms are on {{ link('lowering', 'Lowering and fast CPU') }}.</td><td><a href="{{ src(ops, 161, 276) }}">L161–276</a>, <a href="{{ src(ops, 1142, 1172) }}">L1142–1172</a>, <a href="{{ src(g ~ 'winograd.h', 12, 37) }}">winograd.h L12–37</a></td></tr>
+      <tr><td><code>max_pool2d</code>, <code>avg_pool2d</code></td><td><code>kernels::Pool2dFast</code></td><td>Each N·C plane independently; max pooling at stride 1 or 2 runs a masked AVX-512 row kernel where available.</td><td><a href="{{ src(ops, 278, 286) }}">L278–286</a></td></tr>
+      <tr><td><code>sdpa</code></td><td><code>MatMul</code>, <code>SoftmaxFast</code>, <code>MatMul</code></td><td>Scores <code>q kᵀ · scale</code> (+ mask) are materialized; a causal mask sets <code>j &gt; i + (Tk − Tq)</code> to −∞, aligned to the last query.</td><td><a href="{{ src(ops, 926, 946) }}">L926–946</a></td></tr>
+      <tr><td><code>top_k</code></td><td>an inline sort per row</td><td>Descending, ties to the lower index; values and i32 indices.</td><td><a href="{{ src(ops, 948, 985) }}">L948–985</a></td></tr>
+      <tr><td><code>gather</code></td><td><code>FastGather</code>: <code>kernels::IndicesInRange</code>, <code>kernels::Gather</code></td><td>Checks every index first, in parallel and vectorized, and returns <code>OutOfRange</code> naming the first bad index rather than reading out of bounds; then copies in parallel, with a vectorized kernel when each index selects a single float (PyTorch's StableHLO unet upsamples with millions of those) and a block copy per index otherwise.</td><td><a href="{{ src(ops, 288, 333) }}">L288–333</a>, <a href="{{ src(ops, 830, 846) }}">L830–846</a></td></tr>
+      <tr><td><code>concat</code>, <code>iota</code>, <code>convert</code></td><td><code>ConcatBlocks</code> (f32) or <code>rml::Concat</code>, a fill loop, <code>Tensor::To</code></td><td>Copies. An f32 concat is viewed as <code>[outer, dim(axis)·inner]</code>, so each part adds one contiguous block per outer index, split across the pool from 256K floats (1 MB of output), since below that waking pool workers that went idle during the serial ops before a concat costs more than the copy; other dtypes use the core op.</td><td><a href="{{ src(ops, 635, 703) }}">L635–703</a>, <a href="{{ src(ops, 730, 758) }}">L730</a></td></tr>
     </tbody>
   </table>
 </div>
@@ -214,11 +401,11 @@
   <table>
     <thead><tr><th>Op</th><th>Tensor call</th><th>Copies when</th><th>Source</th></tr></thead>
     <tbody>
-      <tr><td><code>reshape</code></td><td><code>TryView(out)</code>, else <code>Reshape(out)</code></td><td>Only when no strides can read the input as the new shape: <code>TryView</code> returns a strided view whenever the dimensions being split or merged sit together in memory (<code>ViewStrides</code>), so splitting a column slice of a fused qkv projection into heads is free, while flattening a transpose copies (<a href="{{ src('rml/core/tensor.cc', 364, 371) }}">tensor.cc L364–371</a>). Quantized tensors view only when contiguous.</td><td><a href="{{ src(ops, 563, 577) }}">L563</a></td></tr>
-      <tr><td><code>transpose</code></td><td><code>Permute(perm)</code></td><td>Never.</td><td><a href="{{ src(ops, 579, 597) }}">L579</a></td></tr>
-      <tr><td><code>broadcast_to</code></td><td><code>Expand(out)</code></td><td>Never; broadcast axes get stride 0.</td><td><a href="{{ src(ops, 599, 608) }}">L599</a></td></tr>
-      <tr><td><code>slice</code></td><td><code>Slice(axis, start, end, step)</code> per cut</td><td>Never; starts and ends are clamped to the axis at compile time.</td><td><a href="{{ src(ops, 610, 644) }}">L610</a></td></tr>
-      <tr><td><code>squeeze</code>, <code>unsqueeze</code></td><td><code>Squeeze</code>, <code>Unsqueeze</code></td><td>Never.</td><td><a href="{{ src(ops, 716, 738) }}">L716–738</a></td></tr>
+      <tr><td><code>reshape</code></td><td><code>TryView(out)</code>, else <code>Reshape(out)</code></td><td>Only when no strides can read the input as the new shape: <code>TryView</code> returns a strided view whenever the dimensions being split or merged sit together in memory (<code>ViewStrides</code>), so splitting a column slice of a fused qkv projection into heads is free, while flattening a transpose copies (<a href="{{ src('rml/core/tensor.cc', 364, 371) }}">tensor.cc L364–371</a>). Quantized tensors view only when contiguous.</td><td><a href="{{ src(ops, 552, 566) }}">L552</a></td></tr>
+      <tr><td><code>transpose</code></td><td><code>Permute(perm)</code></td><td>Never.</td><td><a href="{{ src(ops, 568, 586) }}">L568</a></td></tr>
+      <tr><td><code>broadcast_to</code></td><td><code>Expand(out)</code></td><td>Never; broadcast axes get stride 0.</td><td><a href="{{ src(ops, 588, 597) }}">L588</a></td></tr>
+      <tr><td><code>slice</code></td><td><code>Slice(axis, start, end, step)</code> per cut</td><td>Never; starts and ends are clamped to the axis at compile time.</td><td><a href="{{ src(ops, 599, 633) }}">L599</a></td></tr>
+      <tr><td><code>squeeze</code>, <code>unsqueeze</code></td><td><code>Squeeze</code>, <code>Unsqueeze</code></td><td>Never.</td><td><a href="{{ src(ops, 705, 727) }}">L705–727</a></td></tr>
     </tbody>
   </table>
 </div>
@@ -297,7 +484,8 @@
   <table>
     <thead><tr><th>File</th><th>Tests</th><th>What they pin down</th></tr></thead>
     <tbody>
-      <tr><td><a href="{{ src(g ~ 'executor_test.cc') }}"><code>executor_test.cc</code></a></td><td>34</td><td>Every op against the core reference ops or a direct loop: unary and broadcasting binary sweeps, a per-channel operand (<code>[2, 3, 1, 1]</code> and <code>[3, 1, 1]</code> against <code>[2, 3, 4, 5]</code>, on either side) for every binary op, <code>ColumnSplit</code> and <code>SplitLayout</code> on matching, leading-1, scalar and full-size shapes, both GELU forms, pow and clamp, where, multi-axis reductions, argmax as i32, softmax and log-softmax, matmul batch and vector broadcasting, a constant weight packed once and two matmuls sharing one packed copy, shape ops, Python slicing, concat and the f32 block copy against core <code>Concat</code> exactly on every axis, a transposed input and above the 1 MB size where it threads, iota, conv2d against a direct loop, and the shifted-product path against it for padding 0, 1 and 2, filter groups and a single image, constant tap-major filters with and without a bias over two runs, pools, gather and its out-of-range error, layer norm over trailing axes, RMS norm, sdpa against its composition, top-k against a stable sort; a chain run twice that releases intermediates; and the <code>Create</code> and input-type errors listed on {{ link('graph-ir', 'The rml-graph IR', '#tests') }}.</td></tr>
+      <tr><td><a href="{{ src(g ~ 'executor_test.cc') }}"><code>executor_test.cc</code></a></td><td>35</td><td>Every op against the core reference ops or a direct loop: unary and broadcasting binary sweeps, a per-channel operand (<code>[2, 3, 1, 1]</code> and <code>[3, 1, 1]</code> against <code>[2, 3, 4, 5]</code>, on either side) for every binary op, <code>ColumnSplit</code> and <code>SplitLayout</code> on matching, leading-1, scalar and full-size shapes, both GELU forms, pow and clamp, where, multi-axis reductions, argmax as i32, softmax and log-softmax, matmul batch and vector broadcasting, a constant weight packed once and two matmuls sharing one packed copy, shape ops, Python slicing, concat and the f32 block copy against core <code>Concat</code> exactly on every axis, a transposed input and above the 1 MB size where it threads, iota, conv2d against a direct loop at stride 2 and 1, stride-1 convolutions for padding 0, 1 and 2, 4 to 70 filters and a single image, constant filters with and without a bias over two runs, pools, gather along an axis and against <code>IndexSelect</code> for single floats, outer slices and whole rows, and its out-of-range error, layer norm over trailing axes, RMS norm, sdpa against its composition, top-k against a stable sort; a chain run twice that releases intermediates; and the <code>Create</code> and input-type errors listed on {{ link('graph-ir', 'The rml-graph IR', '#tests') }}.</td></tr>
+      <tr><td><a href="{{ src(g ~ 'batch_split_test.cc') }}"><code>batch_split_test.cc</code></a></td><td>6</td><td>Built with the shared <code>Builder</code> in <a href="{{ src(g ~ 'graph_builder_testlib.h') }}"><code>graph_builder_testlib.h</code></a>, each part of a split graph must give its rows of the whole graph's output: the batch followed through a merging reshape, a projection, a transpose, a softmax, a reduction that moves it, a slice and a concat, at 2 and 4 parts; a constant that repeats per example is cut, one that differs refuses the split; softmax, transpose, reduction, reshape, layer norm and slice over the batch, and a matmul of the input by itself, are refused; the batch must be shared and divisible. An executor test checks that a large enough graph is split on 2 to 32 threads and matches the unsplit run over three runs, that profiling covers every step, and that a wrong input type is still rejected.</td></tr>
       <tr><td><a href="{{ src(gr ~ 'graph_run_test.cc') }}"><code>graph_run_test.cc</code></a></td><td>7</td><td>A fixture checks against its golden outputs; written outputs read back as their own reference; the profile covers every node; inputs default to zeros; a missing reference is an error; nearest-rank quantiles; timing and the JSON report.</td></tr>
       <tr><td><a href="{{ src(g ~ 'golden_test.cc') }}"><code>golden_test.cc</code></a>, <a href="{{ src(g ~ 'cross_framework_test.cc') }}"><code>cross_framework_test.cc</code></a></td><td>2 + 2</td><td>Every committed fixture through the executor against its framework, and every route of a model against the others; see {{ link('exporters', 'Exporters and the model zoo') }}.</td></tr>
     </tbody>

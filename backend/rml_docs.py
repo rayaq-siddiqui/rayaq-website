@@ -6,11 +6,11 @@ import ml_models_docs
 
 UPSTREAM = {
     "repo": "https://github.com/rayaq-siddiqui/rml",
-    "commit": "70b426f792ce4bb6e56b6e73288575b0dfd5bca6",
-    "commit_date": "2026-12-22",
+    "commit": "6e49ee70598bb199fde36e0a6ce2f853b2579578",
+    "commit_date": "2026-12-25",
     "version": "0.1.0",
     "license": "Apache-2.0",
-    "analyzed_on": "2026-12-24",
+    "analyzed_on": "2026-12-25",
 }
 
 GROUPS = [
@@ -52,7 +52,10 @@ MODULES = {
         "hf_tokenizer", "kernels", "kv_cache", "pretokenizer", "rope", "sampler", "speculative",
         "tokenizer", "unicode", "unicode_tables", "weight_source",
     ],
-    "rml/graph": ["executor", "fusion", "graph", "kernels", "ops", "shape_inference"],
+    "rml/graph": [
+        "batch_split", "cell_fusion", "executor", "fusion", "graph", "kernels", "matmul_fusion",
+        "ops", "shape_inference", "simplify", "winograd",
+    ],
     "rml/copts": ["rml"],
 }
 
@@ -113,6 +116,7 @@ PAGES = [
         "sources": [
             "rml/graph/executor.h", "rml/graph/executor.cc", "rml/graph/ops.h",
             "rml/graph/ops.cc", "rml/graph/executor_benchmark.cc", "examples/graph_run",
+            "rml/graph/batch_split.h", "rml/graph/batch_split.cc",
         ],
         "ready": True,
     },
@@ -125,7 +129,10 @@ PAGES = [
         "sources": [
             "docs/progress.md", "docs/bench/frameworks.md", "rml/graph/fusion.h",
             "rml/graph/fusion.cc", "rml/graph/kernels.h", "rml/graph/kernels.cc",
-            "rml/graph/kernels_benchmark.cc", "docs/kernels.md",
+            "rml/graph/kernels_benchmark.cc", "docs/kernels.md", "rml/graph/matmul_fusion.h",
+            "rml/graph/matmul_fusion.cc", "rml/graph/cell_fusion.h", "rml/graph/cell_fusion.cc",
+            "rml/graph/simplify.h", "rml/graph/simplify.cc", "rml/graph/winograd.h",
+            "rml/graph/winograd.cc",
         ],
         "ready": True,
     },
