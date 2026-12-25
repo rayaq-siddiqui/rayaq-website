@@ -3,17 +3,20 @@
 Running log for the rml build loop and the daily Routine. Read this first, update it last.
 The contract is `specs/rml.md` (spec v2); this file records where the build actually stands.
 
-**Last updated:** 2026-12-24 (daily run). rml build complete; maintaining daily. rml's origin/main unchanged at `70b426f` (2026-12-22); only `analyzed_on` moved. The next run follows upstream: when rml's origin/main moves, re-check every affected page and move the pin.
+**Last updated:** 2026-12-25 (daily run). rml build complete; maintaining daily. Followed rml from `70b426f` to `6e49ee7` (28 commits: the fast-CPU push of 2026-12-23 to 12-25 and the 2026-12-24 framework sweep) across 18 pages. The next run follows upstream: when rml's origin/main moves, re-check every affected page and move the pin.
 
 ## Upstream pin
 
-`rayaq-siddiqui/rml@70b426f792ce4bb6e56b6e73288575b0dfd5bca6` (committed 2026-12-22,
-"bench: re-sweep every framework and rml cell on the new host"), rml 0.1.0, Apache-2.0,
-analyzed 2026-12-24. Moved on 2026-12-23 from `9048b37` (2 commits: `6070086` adds `ColumnSplit` /
-`SplitLayout` to `rml/graph/ops.cc`/`ops.h` so a `[N, C, 1, 1]` operand runs on the fast binary
-kernel, with two new `executor_test` tests and progress.md L181; `70b426f` rewrites
-`docs/bench/frameworks.md` from a 2026-12-22 sweep on a 2.1 GHz host and adds progress.md L184). Held in
-`rml_docs.UPSTREAM`. The repository is private, so pinned links 404 until it is public.
+`rayaq-siddiqui/rml@6e49ee70598bb199fde36e0a6ce2f853b2579578` (committed 2026-12-25,
+"perf: less work per executor step"), rml 0.1.0, Apache-2.0, analyzed 2026-12-25. Moved on
+2026-12-25 from `70b426f` (28 commits): packed-GEMM work (AVX-512 transpose pack, masked stores,
+edge tiles, C prefetch, packed weights from 12 rows or 1 on AVX-512, `AInPlace`), one convolution
+path (`PackedA`, `PackPatches`, `GemmPanel`, `GemmScatteredPanel`) plus Winograd, batch
+splitting, `matmul_fusion`, `cell_fusion`, `simplify`, `HoistViews`, AVX-512 pooling, gather and
+activations, `ThreadPool::ParallelForPinned`/`available_threads`, `flatten_slice_concats`, the
+2026-12-24 sweep (108 of 114, geometric mean 1.75), Clang and `macos-15` CI fixes, and last-use
+moves in the executor. Held in `rml_docs.UPSTREAM`. The repository is private, so pinned links
+404 until it is public.
 
 ## §10 acceptance criteria
 
@@ -368,6 +371,24 @@ session-only `/loop` jobs that built pages earlier are retired.
   modules or examples. Full suite passes (1099); `/rml` and all 25 ready pages return 200 and pass
   the 390px check; no SVG changed.
 
+- 2026-12-25 — daily run. `6feec55` follows rml from `70b426f` to `6e49ee7` (28 commits, 53
+  files; rml pushed `6e49ee7` mid-run, so the pin moved twice before the commit). `lowering`: gap
+  table rebuilt against progress.md L157–208 (im2col, shifted and tap-major convs marked
+  replaced), new sections `#pipeline` (new SVG), `#hoist`, `#matmul-fusion`, `#cells`,
+  `#simplify`, `#conv` (was `#conv-bias`), GEMM table, results on the 2026-12-24 sweep;
+  `executor`: Create/Compile split, new `#batch-split`, `#split-proof`, `#split-size`,
+  `#split-run` (new SVG), last-use moves, `batch_split_test`; `benchmarks`, `stack`, `index`
+  rewritten from the 2026-12-24 report (108 of 114, 1.75; 12 PyTorch cells re-timed; 26 of 171
+  cells slower on four threads); `linalg` (dispatch SVG redrawn with `AInPlace`, new `#packed-a`),
+  `kernels` (`#recurrence` replaces the negative-result section), `quantization`, `runtime`
+  (`ParallelForPinned`, `available_threads`), `testing` (`macos-15`, `--keep_going`),
+  `exporters` (`flatten_slice_concats`, StableHLO JAX node counts), `generation` (`ParseNumber`),
+  `graph-ir`; line ranges re-mapped by diff on 18 pages and checked against the new commit.
+  `MODULES` gains `batch_split`, `cell_fusion`, `matmul_fusion`, `simplify`, `winograd`
+  (claimed by `executor` and `lowering`); no new examples, so no queue row. Full suite passes
+  (1099); `/rml` and all 25 ready pages return 200 and pass the 390px check; new and changed
+  diagrams screenshotted (an accent box in the new `lowering` SVG was black-filled and fixed).
+
 
 ## Deliberate deviations
 
@@ -447,3 +468,13 @@ session-only `/loop` jobs that built pages earlier are retired.
   comes from an arena reset each step, but no code outside `rml/core` uses `Arena` at the
   pin (re-checked at `a948ac7`; the graph executor uses a `BufferPool` instead). The
   `runtime` page presents it as available, not wired into decoding.
+
+- **`docs/progress.md` L182 and `frameworks.md` disagree on thread scaling.** At `6e49ee7` the
+  open checklist item says four threads is slower than one in 32 of 171 cells; the 2026-12-24
+  report (frameworks.md L381) says 26. `benchmarks` and `lowering` quote 26 from the report.
+- **`docs/kernels.md` L98 lags the packing rule.** It says a constant weight is packed when more
+  than 32 rows sit on the other side; `PackedBPays` (gemm.cc L1155–1158), which the graph uses,
+  packs from 12 rows (1 on AVX-512). `kernels` notes it and follows the code.
+- **`docs/progress.md` L243 may be stale on CI.** It still says CI has failed before any job
+  starts since Oct 17, while L206 says the macOS jobs moved to `macos-15` after being cancelled.
+  `stack` keeps both statements with their sources.
