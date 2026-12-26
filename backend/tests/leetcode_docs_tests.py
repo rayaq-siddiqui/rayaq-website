@@ -461,7 +461,7 @@ def test_fixed_window_helpers_match_the_page():
     assert dup["found"] == 3 and dup["steps"][-1]["window"] == [4, 7, 9]
     assert leetcode_docs.near_duplicate_trace([1, 2, 3, 1, 2, 3], 2)["found"] is None
     body = re.sub(r"\s+", " ", app_module.app.test_client().get("/leetcode/fixed-size-window").get_data(as_text=True))
-    assert "The best is 14, found with 6 constant-time updates instead of 18 additions." in body
+    assert "The best is 14, found by summing the first window once and then sliding 5 times, with one addition and one subtraction per slide." in body
     assert "The counter reaches zero at starts 2 and 6." in body
     assert "The repeat is found at index 3" in body
 
@@ -2091,6 +2091,20 @@ def test_prose_tracks_the_values_it_describes():
     assert "within the n - 1 = 4 bound" in text("bellman-ford")
     assert "lower-numbered one" not in text("dijkstra")
     assert "eight unions" not in text("union-find")
+
+    assert "Within 4?" in text("binary-search-on-answer")
+    pre, ino = [5, 1, 7, 3, 9, 8], [7, 1, 5, 9, 3, 8]
+    left = ino.index(pre[0])
+    assert f"consumes {left} values, and the right call then starts at {pre[left + 1]}." in text("tree-construction")
+    two = leetcode_docs.two_sum_trace([11, 3, 15, 8, 2, 7], 9)
+    sizes = ", ".join(str(len(step["seen"])) for step in two["steps"])
+    assert f"The map sizes in column order are {sizes}." in text("hash-maps-and-sets")
+    assert "Colour tracks the 2 values that end up in front" in text("in-place-array-tricks")
+    window = text("fixed-size-window")
+    assert "then sliding 5 times" in window and "needed 5 such updates" in window
+    best = leetcode_docs.coin_change_trace([1, 4, 5], 13)["table"]
+    assert (best[4], best[8], best[13]) == (1, 2, 3)
+    assert "Greedy takes a second 5" in text("knapsack-dp")
 
 
 def _css(name):
