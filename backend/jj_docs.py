@@ -2,10 +2,10 @@ import re
 
 UPSTREAM = {
     "repo": "https://github.com/jj-vcs/jj",
-    "commit": "7a99cd56a23b4eb4a1254e843ca49e687505a12d",
-    "commit_date": "2026-12-25",
+    "commit": "a673827ec78892d67d8d66f63e14541c15a2de07",
+    "commit_date": "2026-12-26",
     "version": "0.48.0",
-    "analyzed_on": "2026-12-25",
+    "analyzed_on": "2026-12-26",
 }
 
 TOPICS = [
