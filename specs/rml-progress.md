@@ -3,20 +3,16 @@
 Running log for the rml build loop and the daily Routine. Read this first, update it last.
 The contract is `specs/rml.md` (spec v2); this file records where the build actually stands.
 
-**Last updated:** 2026-12-25 (daily run). rml build complete; maintaining daily. Followed rml from `70b426f` to `6e49ee7` (28 commits: the fast-CPU push of 2026-12-23 to 12-25 and the 2026-12-24 framework sweep) across 18 pages. The next run follows upstream: when rml's origin/main moves, re-check every affected page and move the pin.
+**Last updated:** 2026-12-26 (daily run). rml build complete; maintaining daily. Followed rml from `6e49ee7` to `d4573da` (10 commits: x86 quantized kernels, prompt panels, the llama.cpp comparisons, manual-only CI). The next run follows upstream: when rml's origin/main moves, re-check every affected page and move the pin.
 
 ## Upstream pin
 
-`rayaq-siddiqui/rml@6e49ee70598bb199fde36e0a6ce2f853b2579578` (committed 2026-12-25,
-"perf: less work per executor step"), rml 0.1.0, Apache-2.0, analyzed 2026-12-25. Moved on
-2026-12-25 from `70b426f` (28 commits): packed-GEMM work (AVX-512 transpose pack, masked stores,
-edge tiles, C prefetch, packed weights from 12 rows or 1 on AVX-512, `AInPlace`), one convolution
-path (`PackedA`, `PackPatches`, `GemmPanel`, `GemmScatteredPanel`) plus Winograd, batch
-splitting, `matmul_fusion`, `cell_fusion`, `simplify`, `HoistViews`, AVX-512 pooling, gather and
-activations, `ThreadPool::ParallelForPinned`/`available_threads`, `flatten_slice_concats`, the
-2026-12-24 sweep (108 of 114, geometric mean 1.75), Clang and `macos-15` CI fixes, and last-use
-moves in the executor. Held in `rml_docs.UPSTREAM`. The repository is private, so pinned links
-404 until it is public.
+`rayaq-siddiqui/rml@d4573da8df639e0efbe3748e59830a8b0934f4db` (committed 2026-12-26,
+"perf: AVX2 panels for prompts on CPUs without AVX-512"), rml 0.1.0, Apache-2.0, analyzed 2026-12-26. Moved
+on 2026-12-26 from `6e49ee7` (10 commits): AVX2 and AVX-512 VNNI dot products (`dot_x86`),
+`PanelDots`, weight prefetching, F16C and AVX2 attention, `docs/bench/llm.md`, the Linux-first
+target, and a manual-only CI workflow. Held in `rml_docs.UPSTREAM`. The repository is private, so
+pinned links 404 until it is public.
 
 ## §10 acceptance criteria
 
@@ -389,22 +385,31 @@ session-only `/loop` jobs that built pages earlier are retired.
   (1099); `/rml` and all 25 ready pages return 200 and pass the 390px check; new and changed
   diagrams screenshotted (an accent box in the new `lowering` SVG was black-filled and fixed).
 
+- 2026-12-26 — daily run. `f9384fa` follows rml from `6e49ee7` to `6f18fb0` (9 commits, 22 files).
+  `quantization`: new `#x86` and `#panels` (new SVG); `kernels`: new `#llama-cpp`, planned table and
+  map SVG updated; `decoder`: `BlockDots`, 60-token chunks, AVX2 attention; `testing`: `#ci` now
+  leads with the local runs, workflow SVG relabelled, counts redone (129 test files, 881
+  definitions; the old 125 and 846 were already stale at the last pin); `benchmarks`, `lowering`,
+  `stack`: the 2026-12-25 JAX re-timing; `models-memory`, `index`: the Linux-first target and the
+  Qwen3 8B result; `tensors` (`FloatToHalf`, link labels), `runtime`, `linalg`, `generation`,
+  `examples`; line ranges re-mapped on 16 pages. `6ca5cae` then follows `d4573da`, pushed
+  mid-run: AVX2 panels (`quantization`), the AVX2-only llama.cpp table (`kernels`), `RML_X86_ISA`,
+  882 test definitions. `MODULES` gains `dot_x86`; `docs/bench/llm.md` is
+  claimed by `kernels` and `models-memory`. No new modules or examples, so no queue row. Full suite
+  passes (1099); `/rml` and all 25 ready pages return 200 and pass the 390px check; all 2097 source
+  links resolve at the pin; the three changed diagrams were screenshotted.
 
 ## Deliberate deviations
 
 - **Commit-message numbers are not quoted.** Several upstream commits carry timings in their
   messages (for example the small-ops grain change); pages quote only `docs/progress.md`,
-  `docs/kernels.md` and `docs/bench/frameworks.md`.
+  `docs/kernels.md`, `docs/bench/frameworks.md` and `docs/bench/llm.md`.
 
 - 2026-12-24 — daily run. rml's origin/main unchanged at `70b426f` (2026-12-22); no page
   changed, `analyzed_on` moved to today. The full suite passes (1099); `/rml` and all 25 ready
   pages return 200 and pass the 390px check. Open gaps unchanged (no upstream change).
 
 ## Open gaps / questions for the owner
-
-- **`docs/progress.md` L182 still says 32 of 171.** The open small-ops item quotes the
-  2026-11-03 count; the 2026-12-22 report (`frameworks.md` L377) has 27 of 171. `benchmarks`,
-  `lowering` and `stack` quote 27 from the report and link L182 as the open item.
 
 - **`docs/models.md` L44 rounds the int8 KV cache to half of f16.** It gives 0.54 GB for Llama
   3.1 8B at 8K tokens, but `KvCache`'s int8 rows carry one f32 scale per 32 channels
@@ -469,12 +474,18 @@ session-only `/loop` jobs that built pages earlier are retired.
   pin (re-checked at `a948ac7`; the graph executor uses a `BufferPool` instead). The
   `runtime` page presents it as available, not wired into decoding.
 
-- **`docs/progress.md` L182 and `frameworks.md` disagree on thread scaling.** At `6e49ee7` the
+- **`docs/progress.md` L186 and `frameworks.md` disagree on thread scaling.** At `d4573da` the
   open checklist item says four threads is slower than one in 32 of 171 cells; the 2026-12-24
-  report (frameworks.md L381) says 26. `benchmarks` and `lowering` quote 26 from the report.
+  report (frameworks.md L386) says 26. `benchmarks` and `lowering` quote 26 from the report.
 - **`docs/kernels.md` L98 lags the packing rule.** It says a constant weight is packed when more
   than 32 rows sit on the other side; `PackedBPays` (gemm.cc L1155–1158), which the graph uses,
   packs from 12 rows (1 on AVX-512). `kernels` notes it and follows the code.
-- **`docs/progress.md` L243 may be stale on CI.** It still says CI has failed before any job
-  starts since Oct 17, while L206 says the macOS jobs moved to `macos-15` after being cancelled.
-  `stack` keeps both statements with their sources.
+- **`docs/progress.md` L251–253 is stale on CI.** It still says CI fails before any job starts,
+  while L214–216 and `ci.yml` say the workflow is manual-only. `stack` and `testing` follow the latter.
+- **`docs/kernels.md` L135–178 lags the x86 kernels.** It describes only the `sdot` and SSE2 loops,
+  an `EXPECT_FLOAT_EQ` comparison and row grains of 16 with one `VecDot` each, and its attention and
+  dot timings predate AVX2, VNNI and F16C. `kernels` says so and follows the code.
+- **`dot_x86.cc` L420 overstates the panel size.** The comment says every input reuses "the unpacked
+  16 KiB"; `PanelBlock::q` is 64 × 64 bytes, 4 KiB. `quantization` gives 4096 bytes.
+- **`docs/models.md` is still written for a 16 GB Mac,** while AGENTS.md, the README and progress.md
+  now target Linux x86-64. `models-memory` notes both.
