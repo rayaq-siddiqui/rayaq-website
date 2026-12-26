@@ -4,7 +4,7 @@ This is the running log for the leetcode Routine. Read it first and update it la
 contract is `specs/leetcode.md` (spec v1, read-only without the owner's say-so). This file
 records where the build actually stands.
 
-**Last updated:** 2026-12-19 (eighteenth audit run). All 58 pages are ready and the queue is empty. This audit found and fixed one gap: LeetCode's own example inputs reused in worked examples on 17 pages. So **the next run is another audit run** (spec §8.1). This session had no `update_trigger` tool either (see Known gaps). Before any other work, the next run moves this Routine to weekly: `update_trigger` on `trig_01XkmtUwbN1iL5esk5KeGRPa` with `CRON_TZ=America/Los_Angeles 14 4 * * 2`.
+**Last updated:** 2026-12-26 (nineteenth audit run). All 58 pages are ready and the queue is empty. This audit re-read the 17 pages rewritten on 2026-12-19 and fixed seven of them where the prose no longer matched the new values. So **the next run is another audit run** (spec §8.1). This session had no `update_trigger` tool either (see Known gaps). Before any other work, the next run moves this Routine to weekly: `update_trigger` on `trig_01XkmtUwbN1iL5esk5KeGRPa` with `CRON_TZ=America/Los_Angeles 14 4 * * 2`.
 
 ## The Routine
 
@@ -213,7 +213,7 @@ build once research is done.
   recorded the request had no `update_trigger` tool. The next run calls `update_trigger` on
   `trig_01XkmtUwbN1iL5esk5KeGRPa` with `CRON_TZ=America/Los_Angeles 14 4 * * 2` and clears this
   gap. If it can't, the owner can change the schedule by hand under the Routine's settings at
-  claude.ai/code. The seventh through eighteenth audits' sessions had no `update_trigger` tool either. The build is
+  claude.ai/code. The seventh through nineteenth audits' sessions had no `update_trigger` tool either. The build is
   complete (tenth audit), so the 5-hour schedule now only re-runs audits; please move it to weekly by hand. The tenth through thirteenth audits ran exactly a week apart (all Saturdays), so the schedule may already be weekly, but on Saturdays rather than the Tuesdays 04:14 the owner asked for; please confirm it under the Routine's settings.
 
 - **Light mode (2026-12-12).** Spec §3.1 asks for diagrams that work in light and dark mode, but
@@ -707,3 +707,29 @@ word-ladder helper tests). They are never published, so they were left alone. Co
 unchanged at 100% (Blind 75 75/75, Grind 169 169/169, NeetCode 150 150/150, NeetCode 250
 250/250). This session had no `update_trigger` tool, so the schedule could not be moved. Next:
 another audit run, which moves the schedule first.
+
+### 2026-12-26 — audit run (nineteenth)
+
+Gap fixed: some prose on the pages rewritten on 2026-12-19 no longer matched the new example
+values, or had been imprecise before. All 17 pages were read against their rendered values; seven
+needed corrections:
+- `binary-search-on-answer`: the ship table header said "Within 5?" for a 4-day limit.
+- `tree-construction`: quiz 1 said the two-value left block consumes one value and gave the wrong
+  start for the right call (it is 3).
+- `hash-maps-and-sets`: the diagram description listed five map sizes for six columns.
+- `in-place-array-tricks`: the rotation diagram coloured three values for a rotation by 2.
+- `fixed-size-window`: six windows were called six updates; there are five slides after the first
+  window. The existing test pinned the old sentence and was corrected with it.
+- `knapsack-dp`: the caption blamed greedy's first 5, but the best answer 4 + 4 + 5 also uses one;
+  the mistake is the second 5.
+- `two-pointers`: the diagram description ran its steps together without a space.
+
+The first five now take these values from the helpers or page inputs, and
+`test_prose_tracks_the_values_it_describes` covers every correction except the `two-pointers`
+spacing. A browser check at 1200px found no text overlapping or leaving its frame in the section's
+diagrams (diagrams that use group transforms were not measured). `/leetcode` and all 58 pages
+return 200 and the phone check passed on `/`, `/leetcode` and every ready page. pytest is green
+under the sandbox's Python 3.13 (1099 passed). Coverage is unchanged at 100% (Blind 75 75/75,
+Grind 169 169/169, NeetCode 150 150/150, NeetCode 250 250/250). This session had no
+`update_trigger` tool, so the schedule could not be moved. Next: another audit run, which moves
+the schedule first.
