@@ -19,7 +19,7 @@
   TensorFlow on average at every batch and thread count. Against the best framework and mode per cell it
   wins 108 of 114 cells, a geometric mean of 1.75, and every model beats PyTorch on average. Re-timed with
   interleaved runs, one cell stays behind PyTorch (the LSTM at batch 64 on one thread, 0.95×), and JAX leads
-  on the small recurrences at batch 1. Four threads is slower than one in 26 of 171 rml cells, and the
+  on the SSM at batch 1 and, on one thread, the RNN at batch 1. Four threads is slower than one in 26 of 171 rml cells, and the
   StableHLO route runs 2–11% slower than the direct exporters on average.
 </p>
 
@@ -286,7 +286,7 @@
   The sweep times a framework and rml at different moments, and slow spells of the host moved single cells by
   up to 1.7× (<a href="{{ src(fw, 346, 347) }}">L346–347</a>). So rml timed the 12 cells it lost to PyTorch
   again, alternating PyTorch and rml over 5 to 9 rounds; this checks only the lost cells and is not a second
-  score for the table (<a href="{{ src(fw, 370, 380) }}">L370–380</a>):
+  score for the table (<a href="{{ src(fw, 370, 385) }}">L370–385</a>):
 </p>
 
 <div class="jj-table-wrap">
@@ -296,10 +296,33 @@
       <tr><td>Ahead on re-timing (9)</td><td><code>encoder</code> 1.09×, <code>tiny_gpt</code> 1.07× and <code>vit</code> 1.11× at batch 8 on 1 thread; <code>ssm</code> 1.04×, <code>moe</code> 1.01× and <code>tiny_gpt</code> 1.15× at batch 64 on 1 thread; <code>mlp</code> 2.3× and <code>vit</code> 1.03× at batch 1 on 4 threads; <code>gan_generator</code> 1.34× at batch 64 on 4 threads</td></tr>
       <tr><td>Tied (2)</td><td><code>lstm</code> at batch 8 and <code>gcn</code> at batch 64, both on 1 thread</td></tr>
       <tr><td>Behind (1)</td><td><code>lstm</code> at batch 64 on 1 thread: 19.3 against 18.3 ms (0.95×); its product already runs at about 90% of peak GEMM rate</td></tr>
-      <tr><td>Behind JAX, not re-timed</td><td><code>ssm</code> at batch 1 (0.18 ms jax.jit against 0.41 ms on 1 thread and 0.66 ms on 4 from JAX's graph) and <code>rnn</code> at batch 1 (0.19 against 0.27 ms on 1 thread)</td></tr>
+      <tr><td>Behind JAX in the sweep</td><td><code>ssm</code> at batch 1 (0.18 ms jax.jit against 0.41 ms on 1 thread and 0.66 ms on 4 from JAX's graph) and <code>rnn</code> at batch 1 (0.19 against 0.27 ms on 1 thread)</td></tr>
     </tbody>
   </table>
 </div>
+
+<p>
+  After the sweep, rml taught the executor to fuse JAX's scans into one step, and timed the two recurrences again on
+  2026-12-25 with JAX and rml alternating. The sweep's tables do not include this. Ratios are compiled JAX time over rml
+  time, so above 1× rml is faster (<a href="{{ src(fw, 381, 385) }}">L381–385</a>):
+</p>
+
+<div class="jj-table-wrap">
+  <table>
+    <thead><tr><th>Model</th><th>Threads</th><th>Batch 1</th><th>Batch 8</th><th>Batch 64</th></tr></thead>
+    <tbody>
+      <tr><td rowspan="2"><code>ssm</code></td><td>1</td><td>0.75×</td><td>1.37×</td><td>2.35×</td></tr>
+      <tr><td>4</td><td>0.80×</td><td>2.20×</td><td>2.87×</td></tr>
+      <tr><td rowspan="2"><code>rnn</code></td><td>1</td><td>0.81×</td><td>1.03×</td><td>1.13×</td></tr>
+      <tr><td>4</td><td>1.02×</td><td>1.20×</td><td>2.32×</td></tr>
+    </tbody>
+  </table>
+</div>
+
+<p>
+  JAX keeps <code>ssm</code> at batch 1 and <code>rnn</code> at batch 1 on one thread, by about 0.05 ms. The fusion
+  is on {{ link('lowering', 'Lowering and fast CPU', '#hoist') }}.
+</p>
 
 <h3 id="lstm">Worked example: the LSTM</h3>
 
@@ -333,12 +356,12 @@
 
 <p>
   Four threads is slower than one in 26 of rml's 171 cells (19 models × 3 batches × 3 exports), most of them
-  small models (<a href="{{ src(fw, 381, 381) }}">L381</a>). <code>mlp</code> from PyTorch at batch 1 is
+  small models (<a href="{{ src(fw, 386, 386) }}">L386</a>). <code>mlp</code> from PyTorch at batch 1 is
   0.0354 ms on one thread and 0.0531 on four, while from JAX's export it goes from 0.0396 to 0.0181
   (<a href="{{ src(fw, 13, 14) }}">L13–14</a>). Waking a pool costs more than such small work saves; the
   grains that keep small ops on the calling thread are on {{ link('lowering', 'Lowering and fast CPU', '#threads') }},
-  and rml's checklist keeps the item open (<a href="{{ src('docs/progress.md', 182, 182) }}">progress.md
-  L182</a>).
+  and rml's checklist keeps the item open (<a href="{{ src('docs/progress.md', 185, 185) }}">progress.md
+  L185</a>).
 </p>
 
 <h2 id="routes">Direct against StableHLO</h2>
@@ -348,14 +371,14 @@
   the same model (<a href="{{ src(fw, 220, 339) }}">L220–339</a>). The factor is direct / StableHLO, so above 1×
   the StableHLO graph runs faster. The geometric means are 0.89 for PyTorch, 0.98 for JAX and 0.95 for
   TensorFlow: on average the StableHLO route is 2–11% slower than the direct one, and the worst single cells
-  are about 2.3× slower (<a href="{{ src(fw, 382, 384) }}">L382–384</a>). Single cells swing both ways;
+  are about 2.3× slower (<a href="{{ src(fw, 387, 389) }}">L387–389</a>). Single cells swing both ways;
   <code>mlp</code> at batch 1 on four threads is 0.0531 ms direct and 0.0258 ms through StableHLO from PyTorch
   (<a href="{{ src(fw, 227, 227) }}">L227</a>), while <code>cnn</code> at batch 64 on one thread is 1.62 ms
   direct and 3.61 ms through StableHLO from TensorFlow (<a href="{{ src(fw, 236, 236) }}">L236</a>). The
   previous sweep's outliers are gone: <code>ssm</code> from JAX at batch 64 on four threads is 6.58 ms against
   4.57 direct (<a href="{{ src(fw, 285, 285) }}">L285</a>; 306 against 10 ms on 2026-12-22,
-  <a href="{{ src('docs/progress.md', 184, 184) }}">progress.md L184</a>), since the exporter now turns a JAX
-  scan's stacked output into one concat (<a href="{{ src('docs/progress.md', 191, 191) }}">L191</a>), and <code>unet</code> from PyTorch is 10.6 against 9.54 ms
+  <a href="{{ src('docs/progress.md', 187, 187) }}">progress.md L187</a>), since the exporter now turns a JAX
+  scan's stacked output into one concat (<a href="{{ src('docs/progress.md', 194, 194) }}">L194</a>), and <code>unet</code> from PyTorch is 10.6 against 9.54 ms
   (<a href="{{ src(fw, 315, 315) }}">L315</a>). Both routes are described on
   {{ link('exporters', 'Exporters and the model zoo') }}.
 </p>
@@ -369,7 +392,7 @@
   <li><strong>One sweep, one host.</strong> Every framework and rml cell in this report was timed in one
     sweep. That host is not the one the 2026-12-22 sweep ran on, so absolute times are not comparable across
     the two reports, only ratios (<a href="{{ src(fw, 344, 346) }}">L344–346</a>).</li>
-  <li><strong>Not the target hardware.</strong> Apple Silicon numbers, with NEON and Accelerate, have not been
+  <li><strong>x86-64 only.</strong> Apple Silicon numbers, with NEON and Accelerate, have not been
     produced (<a href="{{ src(fw, 347, 348) }}">L347–348</a>).</li>
 </ul>
 

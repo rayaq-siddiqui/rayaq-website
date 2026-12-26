@@ -6,11 +6,11 @@ import ml_models_docs
 
 UPSTREAM = {
     "repo": "https://github.com/rayaq-siddiqui/rml",
-    "commit": "6e49ee70598bb199fde36e0a6ce2f853b2579578",
-    "commit_date": "2026-12-25",
+    "commit": "6f18fb0daad9712771a12b350a9be0d01b58a6ed",
+    "commit_date": "2026-12-26",
     "version": "0.1.0",
     "license": "Apache-2.0",
-    "analyzed_on": "2026-12-25",
+    "analyzed_on": "2026-12-26",
 }
 
 GROUPS = [
@@ -45,7 +45,7 @@ MODULES = {
         "logistic_regression", "naive_bayes", "pca", "random_forest", "svm",
     ],
     "rml/retrieval": ["ivf", "similarity"],
-    "rml/quant": ["blocks", "dequantize", "dot", "ggml_type"],
+    "rml/quant": ["blocks", "dequantize", "dot", "dot_x86", "ggml_type"],
     "rml/io": ["checkpoint", "gguf", "mapped_file", "safetensors", "safetensors_model"],
     "rml/llm": [
         "attention", "chat_template", "config", "decoder", "generation", "gguf_tokenizer",
@@ -308,10 +308,11 @@ PAGES = [
         "title": "Kernels",
         "group": "Project",
         "summary": "What docs/kernels.md describes: the GEMM, quantized dot, attention and "
-        "fused decoder kernels that exist, and the ones still planned.",
+        "fused decoder kernels that exist, how rml compares with llama.cpp, and what is planned.",
         "sources": [
             "docs/kernels.md", "rml/llm/kernels.h", "rml/linalg/gemm.h", "rml/quant/dot.h",
             "rml/llm/attention.h", "rml/graph/kernels.h", "rml/core/tensor.cc",
+            "docs/bench/llm.md", "rml/quant/dot_x86.cc",
         ],
         "ready": True,
     },
@@ -321,7 +322,9 @@ PAGES = [
         "group": "Project",
         "summary": "Target models and the memory math behind them, and the status of each "
         "model family.",
-        "sources": ["docs/models.md", "README.md", "tools/download_model.py"],
+        "sources": [
+            "docs/models.md", "README.md", "tools/download_model.py", "docs/bench/llm.md",
+        ],
         "ready": True,
     },
     {
