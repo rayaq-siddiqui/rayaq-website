@@ -3,13 +3,13 @@
 Running log for the daily jj architecture Routine. Read this first, update it last.
 The contract is `specs/jj.md` (spec v2); this file records where the build actually stands.
 
-**Last updated:** 2026-12-25 (124th run): pin moved `4bdf736..7a99cd5` (0.48.0). **The
+**Last updated:** 2026-12-26 (125th run): pin moved `7a99cd5..a673827` (0.48.0). **The
 build is complete: every §8A.1 command and every §5 topic has a page.** Later runs are maintenance only.
 
 ## Upstream pin
 
-`jj-vcs/jj@7a99cd56a23b4eb4a1254e843ca49e687505a12d` (committed 2026-12-25, version
-0.48.0), analyzed 2026-12-25. Held in `jj_docs.UPSTREAM`. Previous pin: `4bdf736`.
+`jj-vcs/jj@a673827ec78892d67d8d66f63e14541c15a2de07` (committed 2026-12-26, version
+0.48.0), analyzed 2026-12-26. Held in `jj_docs.UPSTREAM`. Previous pin: `7a99cd5`.
 
 ## §10 acceptance criteria
 
@@ -33,16 +33,17 @@ build is complete: every §8A.1 command and every §5 topic has a page.** Later 
 - [x] The daily Routine has run in maintenance mode (second and third runs: no change; fourth
       run: pin bumped; fiftieth to 122nd runs: pin bumped or re-checked).
 
-## Sixty-fourth to 124th runs (2026-10-20 to 2026-12-25)
+## Sixty-fourth to 125th runs (2026-10-20 to 2026-12-26)
 
+- `30789fd` `7a99cd5..a673827`: template engine passes its context by argument; no page covers it, one
+  link shift (workspace-list). No command or proto changes; no new gaps.
 - `69eafcc` `4bdf736..7a99cd5`: git init/clone load the new workspace's settings before reading
   `git.colocate`/`git.object-hash`, so conditional config applies to both (git-init, git-clone prose,
-  diagrams, links); COMMANDS `git init` line 69. Two clippy commits change no page. No proto changes.
+  diagrams, links); COMMANDS `git init` line 69. No proto changes.
 - `7615234`, `7cb3b98` `cfad040..4bdf736`: conflicts covers `SimplificationMapping`; revsets moves
   `MAX_TREE_DEPTH` to `dsl_util.rs` and notes the depth check during alias expansion; git-export and
   git-import note unparsable stored refs are skipped; COMMANDS `config list` line 45; line shifts on 17
   pages. Templater `if()` change is on no page. No proto changes; no new gaps.
-
 - `4910b25` `49e88bb..cfad040`: `jj config gc [PATHS]...` filters collected configs (config-gc);
   `jj new --editor` opens the draft description (new); COMMANDS `new` 55, `config gc` 33.
 - `366b76e` `afa1119..49e88bb`: `WorkspaceOperationRunner` bodies move to `frontend/src/runner.rs`, messages
@@ -117,7 +118,6 @@ To mark a command page ready, add its slug to `COMMAND_PAGE_OVERRIDES` with
 - **Nested subcommands.** `git colocation`, `git remote` and `util backend` each get one
   page covering their own subcommands, and `debug`/`bench` are one group page each, while each `util` subcommand has its own page (§8A.2 allows
   shared pages for Tier C; the first three are a judgment call to keep slugs to two levels).
-
 - **Tier B section 5.** §8A.2 renames item 5 for read-only commands, so Tier B pages use
   `<h2 id="reads">` ("What it reads, and snapshotting") instead of `transaction`, and need one SVG
   (the flow) rather than two; `test_ready_tier_b_command_pages_cover_every_section` checks this.
@@ -181,8 +181,7 @@ To mark a command page ready, add its slug to `COMMAND_PAGE_OVERRIDES` with
   multiple remotes", but `--remote` is repeatable, takes patterns, and the code pushes to every
   matching remote (and `git.push` accepts a list). The page describes the code.
 - **`jj split` help text vs code.** The help text says splitting an empty commit "is not supported",
-  but the code has no such check, and upstream's `test_split_empty` splits one successfully. The page
-  states both.
+  but the code has no such check, and upstream's `test_split_empty` splits one. The page states both.
 - **Worked example for `undo`.** No commits change, so the page draws the *operation log* from
   `test_jump_over_old_undo_stack` instead (§8A.3 item 8). Same for `redo` and the `op` commands.
 - **`jj undo` with unrecorded edits.** From the code, the snapshot taken on load is committed as its
