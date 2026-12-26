@@ -19,7 +19,7 @@
   prompts), <code>Attend</code> (tiled online softmax over an f32, f16
   or int8 KV cache), the decoder fusions in <code>rml/llm/kernels.h</code>, and <code>StridedCopy</code>. On a
   4-vCPU Xeon, rml writes Qwen3 8B at 7.7 tok/s to llama.cpp's 4.9 and reads a prompt at 53 to 48. All numbers come
-  from Linux x86-64, the platform rml now optimizes for. AVX2 panels, the Accelerate comparison, the
+  from Linux x86-64, the platform rml now optimizes for. Q8_0 and Q4_0 panels, the Accelerate comparison, the
   <code>smmla</code> prefill path, Metal and the <code>backend</code> dispatch module are planned.
 </p>
 
@@ -212,13 +212,13 @@
     (<a href="{{ src('rml/quant/dot.cc', 72, 88) }}">dot.cc L72–88</a>).</li>
   <li><strong>x86-64 with AVX-512 VNNI or AVX2</strong>, picked when the program runs: <code>vpdpbusd</code> or
     <code>vpmaddubsw</code>, prefetching the weights 1536 bytes ahead
-    (<a href="{{ src('rml/quant/dot_x86.cc', 25, 43) }}">dot_x86.cc L25–43</a>).</li>
+    (<a href="{{ src('rml/quant/dot_x86.cc', 27, 45) }}">dot_x86.cc L27–45</a>).</li>
   <li><strong>Anything else</strong>: a widening loop that SSE2 lowers to <code>pmaddwd</code>.</li>
 </ul>
 
 <p>
-  With at least four inputs and K-quant weights on AVX-512 VNNI, <code>PanelDots</code> unpacks 16 rows once and runs them
-  against ten inputs at a time. It is drawn on {{ link('quantization', 'Quantization', '#panels') }}.
+  With at least four inputs and K-quant weights on either x86 set, <code>PanelDots</code> unpacks 16 rows once and runs
+  them against ten inputs at a time, or six on AVX2. It is drawn on {{ link('quantization', 'Quantization', '#panels') }}.
   <code>dot_test</code> holds every kernel within 1e-6 of the sum of the terms' magnitudes of <code>VecDotRef</code>, since
   the x86 kernels add their f32 lanes in another order; <code>docs/kernels.md</code> still describes only the
   <code>sdot</code> and SSE2 loops and an <code>EXPECT_FLOAT_EQ</code> comparison.
@@ -289,12 +289,38 @@
   prefetching helps the reply, which reads every weight from memory once per token and so runs at memory speed.
 </p>
 
+<h3 id="avx2-only">With AVX2 only</h3>
+
 <p>
-  <strong>The same text?</strong> rml's greedy text is identical before and after these changes. Against llama.cpp, a
-  48-token greedy reply agreed until a near-tie (" because" at 36.86, " due" at 36.74 in llama.cpp's logits) and went on
-  with the other word (<a href="{{ src(lb, 35, 40) }}">L35–40</a>). <strong>Limits.</strong> This is one model, one
-  machine and short contexts. The AVX2 kernels are tested under QEMU but not timed, and without AVX-512 VNNI prompts still
-  go row by row, so rml expects to be slower than llama.cpp there (<a href="{{ src(lb, 42, 46) }}">L42–46</a>).
+  Most desktops have AVX2 but not AVX-512 VNNI. To see what they would run, rml was capped with
+  <code>RML_X86_ISA=avx2</code> and llama.cpp built without its native flags but with AVX2, FMA, F16C and BMI2. The machine
+  is the same VM type on another day, at 2.30 GHz and slower throughout, so compare only within this table; again medians
+  of three alternating runs (<a href="{{ src(lb, 35, 48) }}">L35–48</a>):
+</p>
+
+<div class="jj-table-wrap">
+  <table>
+    <thead><tr><th>Qwen3 8B Q4_K_M, 4 vCPUs @ 2.30 GHz</th><th>rml</th><th>llama.cpp</th><th>rml / llama.cpp</th></tr></thead>
+    <tbody>
+      <tr><td>AVX2, 172-token prompt</td><td>20.3 tok/s</td><td>14.3 tok/s</td><td>1.42×</td></tr>
+      <tr><td>AVX2, 24-token reply</td><td>5.5 tok/s</td><td>4.8 tok/s</td><td>1.14×</td></tr>
+      <tr><td>Everything the CPU has, prompt</td><td>39.3 tok/s</td><td>37.9 tok/s</td><td>1.04×</td></tr>
+      <tr><td>Everything the CPU has, reply</td><td>5.9 tok/s</td><td>3.8 tok/s</td><td>1.55×</td></tr>
+    </tbody>
+  </table>
+</div>
+
+<p>
+  This is a server CPU running AVX2 code, not a desktop, whose core count, clock and memory differ.
+</p>
+
+<p>
+  <strong>The same text?</strong> A 48-token greedy reply is the same from rml's scalar, AVX2 and AVX-512 kernels and
+  from llama.cpp, except at one near-tie. After "The sky appears blue", llama.cpp and rml's scalar and AVX2 kernels
+  continue " because", and rml's AVX-512 kernels " due". llama.cpp puts the two 0.1 to 1 apart in logits, and the order of
+  f32 additions is enough to tip that (<a href="{{ src(lb, 50, 57) }}">L50–57</a>). <strong>Limits.</strong> This is one
+  model, with short contexts and no real desktop yet, and Q8_0 and Q4_0 prompts still go row by row
+  (<a href="{{ src(lb, 59, 62) }}">L59–62</a>).
 </p>
 
 <h2 id="attention">Attention</h2>
@@ -454,15 +480,15 @@
     <tbody>
       <tr><td><code>cblas_sgemm</code> (Accelerate) in the GEMM benchmark, macOS only</td><td><span class="rml-planned">planned</span>; no Accelerate code in the tree</td><td><a href="{{ src(k, 306, 308) }}">kernels.md L306–308</a>, <a href="{{ src('docs/progress.md', 65, 65) }}">progress.md L65</a></td></tr>
       <tr><td><code>smmla</code> (ARMv8.6 i8mm) for prefill: two weight rows against two activation rows per instruction, M2 and later</td><td><span class="rml-planned">planned</span></td><td><a href="{{ src(k, 309, 310) }}">kernels.md L309–310</a>, <a href="{{ src('docs/progress.md', 67, 67) }}">progress.md L67</a></td></tr>
-      <tr><td>AVX2 panels for prompts on CPUs without AVX-512 VNNI, and panels for Q8_0 and Q4_0</td><td><span class="rml-planned">planned</span>, first on rml's list of next steps, with a timing on a real AVX2 machine</td><td><a href="{{ src('docs/progress.md', 74, 74) }}">progress.md L74</a>, <a href="{{ src('docs/progress.md', 331, 333) }}">L331–333</a></td></tr>
-      <tr><td>Metal backend (macOS only)</td><td><span class="rml-planned">planned</span></td><td><a href="{{ src('docs/progress.md', 81, 81) }}">progress.md L81</a></td></tr>
+      <tr><td>Panels for Q8_0 and Q4_0 prompts</td><td><span class="rml-planned">planned</span>, first on rml's list of next steps, with a timing on a real AVX2 desktop</td><td><a href="{{ src('docs/progress.md', 75, 75) }}">progress.md L75</a>, <a href="{{ src('docs/progress.md', 332, 333) }}">L332–333</a></td></tr>
+      <tr><td>Metal backend (macOS only)</td><td><span class="rml-planned">planned</span></td><td><a href="{{ src('docs/progress.md', 82, 82) }}">progress.md L82</a></td></tr>
       <tr><td><code>backend</code> module: kernel dispatch chosen at load time from <code>__ARM_NEON</code>, <code>__ARM_FEATURE_DOTPROD</code>, <code>__ARM_FEATURE_MATMUL_INT8</code>, Accelerate and Metal</td><td><span class="rml-planned">planned</span>; no <code>rml/backend</code> directory. Dispatch today is local: GEMM and the x86 dot products pick a kernel at run time, the <code>sdot</code> path is a compile-time check, and the graph kernels use <code>target_clones</code></td><td><a href="{{ src('docs/architecture.md', 83, 90) }}">architecture.md L83–90</a></td></tr>
     </tbody>
   </table>
 </div>
 
 <p>
-  Done in Phase 5 (<a href="{{ src('docs/progress.md', 62, 74) }}">progress.md L62–74</a>): the packed f32 GEMM, the
+  Done in Phase 5 (<a href="{{ src('docs/progress.md', 62, 75) }}">progress.md L62–75</a>): the packed f32 GEMM, the
   quantized GEMV with on-the-fly int8 activations and its x86-64 kernels, fused tiled
   attention, the f16 KV cache, the decoder fusions, zero allocations per decoded token, verified by
   <code>decoder_alloc_test</code>, and the llama.cpp comparison. rml's goal, decoding within about 1.5× of llama.cpp's CPU
@@ -477,7 +503,7 @@
     <thead><tr><th>File</th><th>Tests</th><th>Fast kernel against reference</th></tr></thead>
     <tbody>
       <tr><td><a href="{{ src('rml/linalg/gemm_test.cc') }}"><code>gemm_test.cc</code></a></td><td>11</td><td>Every supported micro-kernel and <code>kAuto</code> against <code>GemmRef</code>, within 4e-6 · (k + 1), directly and through a <code>PackedB</code>; packed weights at 1–33 rows; summed products with row and full addends; <code>GemmPackedBColumns</code>; <code>GemmPanel</code> and <code>GemmScatteredPanel</code>.</td></tr>
-      <tr><td><a href="{{ src('rml/quant/dot_test.cc') }}"><code>dot_test.cc</code></a></td><td>9</td><td><code>VecDot</code>, each supported x86 set and <code>PanelDots</code> against <code>VecDotRef</code>, extreme bytes included; the reference against the f64 dot of dequantized rows and the true f32 dot.</td></tr>
+      <tr><td><a href="{{ src('rml/quant/dot_test.cc') }}"><code>dot_test.cc</code></a></td><td>10</td><td><code>VecDot</code>, each supported x86 set and <code>PanelDots</code> against <code>VecDotRef</code>, extreme bytes included; the reference against the f64 dot of dequantized rows and the true f32 dot.</td></tr>
       <tr><td><a href="{{ src('rml/llm/attention_test.cc') }}"><code>attention_test.cc</code></a></td><td>4</td><td><code>Attend</code> within 2e-5 of <code>AttendRef</code> for f32, f16 and int8 caches; threaded equal to serial.</td></tr>
       <tr><td><a href="{{ src('rml/llm/kernels_test.cc') }}"><code>kernels_test.cc</code></a> (llm)</td><td>15</td><td><code>MatMul</code> against <code>MatMulRef</code>; 71 inputs through the K-quant panels equal to one input at a time; fused kernels bit-identical to the unfused sequence.</td></tr>
       <tr><td><a href="{{ src('rml/graph/kernels_test.cc') }}"><code>kernels_test.cc</code></a> (graph)</td><td>7</td><td>Each <code>*Fast</code> kernel against its <code>*Ref</code>; NaN and signed zero through the tile kernels; <code>PackPatches</code> against its definition.</td></tr>

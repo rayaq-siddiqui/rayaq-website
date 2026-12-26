@@ -6,7 +6,7 @@ import ml_models_docs
 
 UPSTREAM = {
     "repo": "https://github.com/rayaq-siddiqui/rml",
-    "commit": "6f18fb0daad9712771a12b350a9be0d01b58a6ed",
+    "commit": "d4573da8df639e0efbe3748e59830a8b0934f4db",
     "commit_date": "2026-12-26",
     "version": "0.1.0",
     "license": "Apache-2.0",

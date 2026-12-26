@@ -263,7 +263,7 @@ Each call is one command over SSH — deliberately kept to single, auditable com
   `rml_docs.UPSTREAM`; links to `/ml-models` go through `rml_docs.ml_models_link`, which only
   links ready pages. Since spec v2 the section leads with the **Inference stack** group
   (exporters, the rml-graph IR, the executor, lowering and benchmarks against PyTorch, JAX and
-  TensorFlow). Anything only rml's `docs/` describe (`backend`, `profile`, Metal, `smmla`, AVX2 panels) is
+  TensorFlow). Anything only rml's `docs/` describe (`backend`, `profile`, Metal, `smmla`) is
   marked *planned*; the StableHLO route, the fusion layer, the fast-CPU kernels and the x86 quantized kernels have landed. The section reuses `jj.css` and never edits other
   sections' files. A daily Routine ("rayaq.ca/rml — architecture reference agent", 12:44 UTC)
   clones rml, follows upstream changes, builds queued pages and moves the pin; before pushing it runs
