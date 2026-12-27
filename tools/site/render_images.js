@@ -18,7 +18,7 @@ const icon = fs.readFileSync(path.join(STATIC, 'favicon.svg'), 'utf8');
   const iconPage = (size, background) =>
     `<style>body{margin:0;background:${background}}svg{display:block;width:${size}px;height:${size}px}</style>${icon}`;
   await shoot(iconPage(48, 'transparent'), 48, 48, 'favicon.png', true);
-  await shoot(iconPage(180, '#0b57d0'), 180, 180, 'apple-touch-icon.png', false);
+  await shoot(iconPage(180, '#3b6b5e'), 180, 180, 'apple-touch-icon.png', false);
   await shoot(fs.readFileSync(path.join(__dirname, 'og.html'), 'utf8'), 1200, 630, 'og.png', false);
   await browser.close();
 })();
