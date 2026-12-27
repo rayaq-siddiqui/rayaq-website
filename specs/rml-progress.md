@@ -3,12 +3,12 @@
 Running log for the rml build loop and the daily Routine. Read this first, update it last.
 The contract is `specs/rml.md` (spec v2); this file records where the build actually stands.
 
-**Last updated:** 2026-12-26 (daily run). rml build complete; maintaining daily. Followed rml from `6e49ee7` to `d4573da` (10 commits: x86 quantized kernels, prompt panels, the llama.cpp comparisons, manual-only CI). The next run follows upstream: when rml's origin/main moves, re-check every affected page and move the pin.
+**Last updated:** 2026-12-27 (daily run). rml build complete; maintaining daily. rml's origin/main is unchanged at `d4573da`, so no page changed. The next run follows upstream: when rml's origin/main moves, re-check every affected page and move the pin.
 
 ## Upstream pin
 
 `rayaq-siddiqui/rml@d4573da8df639e0efbe3748e59830a8b0934f4db` (committed 2026-12-26,
-"perf: AVX2 panels for prompts on CPUs without AVX-512"), rml 0.1.0, Apache-2.0, analyzed 2026-12-26. Moved
+"perf: AVX2 panels for prompts on CPUs without AVX-512"), rml 0.1.0, Apache-2.0, analyzed 2026-12-27. Moved
 on 2026-12-26 from `6e49ee7` (10 commits): AVX2 and AVX-512 VNNI dot products (`dot_x86`),
 `PanelDots`, weight prefetching, F16C and AVX2 attention, `docs/bench/llm.md`, the Linux-first
 target, and a manual-only CI workflow. Held in `rml_docs.UPSTREAM`. The repository is private, so
@@ -398,6 +398,9 @@ session-only `/loop` jobs that built pages earlier are retired.
   claimed by `kernels` and `models-memory`. No new modules or examples, so no queue row. Full suite
   passes (1099); `/rml` and all 25 ready pages return 200 and pass the 390px check; all 2097 source
   links resolve at the pin; the three changed diagrams were screenshotted.
+- 2026-12-27 — daily run. rml's origin/main unchanged at `d4573da` (2026-12-26); no page
+  changed, `analyzed_on` moved to today (`fd18780`). Full suite passes (1099); `/rml` and all 25
+  ready pages return 200 and pass the 390px check. Open gaps unchanged (no upstream change).
 
 ## Deliberate deviations
 
