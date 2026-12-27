@@ -3,13 +3,13 @@
 Running log for the daily jj architecture Routine. Read this first, update it last.
 The contract is `specs/jj.md` (spec v2); this file records where the build actually stands.
 
-**Last updated:** 2026-12-26 (125th run): pin moved `7a99cd5..a673827` (0.48.0). **The
+**Last updated:** 2026-12-27 (126th run): pin moved `a673827..2fb9383` (0.48.0). **The
 build is complete: every §8A.1 command and every §5 topic has a page.** Later runs are maintenance only.
 
 ## Upstream pin
 
-`jj-vcs/jj@a673827ec78892d67d8d66f63e14541c15a2de07` (committed 2026-12-26, version
-0.48.0), analyzed 2026-12-26. Held in `jj_docs.UPSTREAM`. Previous pin: `7a99cd5`.
+`jj-vcs/jj@2fb9383f75ef8940e840bdf6f31823d07724308c` (committed 2026-12-27, version
+0.48.0), analyzed 2026-12-27. Held in `jj_docs.UPSTREAM`. Previous pin: `a673827`.
 
 ## §10 acceptance criteria
 
@@ -33,8 +33,11 @@ build is complete: every §8A.1 command and every §5 topic has a page.** Later 
 - [x] The daily Routine has run in maintenance mode (second and third runs: no change; fourth
       run: pin bumped; fiftieth to 122nd runs: pin bumped or re-checked).
 
-## Sixty-fourth to 125th runs (2026-10-20 to 2026-12-26)
+## Sixty-fourth to 126th runs (2026-10-20 to 2026-12-27)
 
+- `a8e4293` `a673827..2fb9383`: legacy in-repo config files are only warned about, not migrated
+  (config-path); `nvim` merge tool (resolve); link shifts on 16 pages. No command or proto changes;
+  no new gaps.
 - `30789fd` `7a99cd5..a673827`: template engine passes its context by argument; no page covers it, one
   link shift (workspace-list). No command or proto changes; no new gaps.
 - `69eafcc` `4bdf736..7a99cd5`: git init/clone load the new workspace's settings before reading
