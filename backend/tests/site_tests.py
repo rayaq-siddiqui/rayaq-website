@@ -181,8 +181,34 @@ def test_rml_highlights_match_the_page_they_link_to(client, highlight):
     assert " ".join(highlight["evidence"].split()) in " ".join(page.split())
     if "anchor" in highlight:
         assert f'id="{highlight["anchor"][1:]}"' in page
-    for path in ["/", "/rml"]:
-        assert highlight["value"] in client.get(path).get_data(as_text=True)
+    assert highlight["value"] in client.get("/rml").get_data(as_text=True)
+
+
+def test_home_shows_only_the_headline_rml_highlight(client):
+    html = client.get("/").get_data(as_text=True)
+    headline, *others = rml_docs.HIGHLIGHTS
+    assert headline["value"] in html
+    assert headline["label"] in html
+    assert not [highlight["value"] for highlight in others if highlight["value"] in html]
+
+
+@pytest.mark.parametrize("highlight", rml_docs.HIGHLIGHTS, ids=lambda highlight: highlight["value"])
+def test_rml_highlight_charts_agree_with_their_value(highlight):
+    chart = highlight["chart"]
+    if "won" in chart:
+        assert highlight["value"] == f"{chart['won']} of {chart['total']}"
+        return
+    (_, ours), (_, theirs) = chart["bars"]
+    assert ours / theirs == pytest.approx(float(highlight["value"].rstrip("×")), abs=0.02)
+
+
+@pytest.mark.parametrize("path", sorted(site_index.PAGES_WITH_ICONS))
+def test_every_listed_page_has_an_icon(client, path):
+    assert client.get(f"/static/{site_index.icon_for(path)}").mimetype == "image/svg+xml"
+
+
+def test_every_section_has_its_own_icon():
+    assert set(SECTION_PATHS) <= set(site_index.PAGES_WITH_ICONS)
 
 
 def test_rml_comes_before_every_other_project(client):

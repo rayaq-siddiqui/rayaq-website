@@ -144,7 +144,7 @@ EXPERIENCES = [
             "Replaced library implementations with hand-written algorithms across two repositories, speeding up "
             "selected components by 2–8x",
         ],
-        "icon": {"type": "initials", "initials": "P", "bg": "#0EA5E9", "fg": "#ffffff"},
+        "icon": {"type": "initials", "initials": "P", "bg": "#0369A1", "fg": "#ffffff"},
     },
 ]
 

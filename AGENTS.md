@@ -36,6 +36,11 @@ backend/            Flask app (Python) — all server-side logic
   site_index.py     SECTIONS and ENTRIES: every public page's path, title and summary. The
                      sitemap, search and 404 page all read it; a new section goes here
   site_search.py    Ranks site_index.ENTRIES against a query (titles and summaries only)
+  blog.py           Blog posts, settings and sign-in state in SQLite, outside the git tree
+  blog_markdown.py  Small stdlib Markdown renderer; escapes raw HTML and unsafe links
+  blog_auth.py      Admin sign-in: password check, lockout, sessions and CSRF
+  blog_routes.py    Blueprint for /blog, its Atom feed and /blog/admin
+  set_blog_password.py  Run on the VM to set or change the admin password
   compression.py    Gzips text responses; reference pages are stored already gzipped
   requirements.txt       Runtime deps
   requirements-dev.txt   Runtime + pytest, for local dev / CI
@@ -58,6 +63,9 @@ backend/            Flask app (Python) — all server-side logic
                      build-queue order and marks, and the page format
     rml_docs_tests.py Same checks for /rml, plus module/example coverage and the
                      decoder page's sections
+
+    blog_tests.py    Posts, admin sign-in, lockout, CSRF, feed and export
+    blog_markdown_tests.py  Markdown output and escaping
 
     site_tests.py    Sitemap, robots, link previews, icons, search, 404, gzip, and the
                      evidence behind rml_docs.HIGHLIGHTS
@@ -85,13 +93,18 @@ frontend/
                      jj_dojo/, jj_vfs/ and jj_cloud/ are the same for /jj-dojo,
                      /jj-vfs-poc and /jj-commit-cloud-poc; ml_models/, leetcode/
                      and rml/ are the same for /ml-models, /leetcode and /rml
-  static/            style.css (shared/global, plus the light/dark `--site-*` tokens and
-                     homepage and /weather styles for pages with `<body class="site">`), resume.css, jj.css, jj_dojo.css,
-                     jj_vfs.css, jj_cloud.css, ml_models.css, leetcode.css, rml.css,
-                     ml_models.js (optional step-through for /ml-models figures),
-                     script.js (weather chart only), search.js (live search results; the
-                     form works without it), favicon.svg/png, apple-touch-icon.png and
-                     og.png (regenerate the images with tools/site/render_images.js)
+                     _topbar.html, _footer.html and _sections.html (icon list of sections)
+                     are shared by every page; blog/ holds the blog and its admin pages
+  static/            style.css (tokens and everything shared), then one file per surface:
+                     home.css, resume.css, blog.css, jj.css (layout, tables, code and
+                     diagrams for all reference sections), jj_dojo.css, jj_vfs.css,
+                     jj_cloud.css, ml_models.css, leetcode.css, rml.css.
+                     Scripts are all optional enhancement: site.js (navigation and on-page contents),
+                     search.js, home.js, resume.js, blog_admin.js, ml_models.js, and
+                     script.js (weather chart only). fonts/ (Onest and JetBrains Mono, with
+                     their licence), icons/ (one hand-drawn SVG per section), avatar.webp,
+                     favicon.svg/png, apple-touch-icon.png and og.png (regenerate with
+                     `node tools/site/render_images.js [file ...]`)
 
 deploy/
   Caddyfile           Reverse proxy config — proxies rayaq.ca/www.rayaq.ca to
@@ -111,7 +124,7 @@ vmrun.sh            Convenience wrapper: `./vmrun.sh '<command>'` runs a single 
 
 | Route | Purpose |
 |---|---|
-| `/` | Homepage — name, headline and links (Resume first), a short "About me" intro, then "Fun projects" (a grid linking every section) |
+| `/` | Homepage — avatar, name, one line and icon links (Resume first), then "Fun projects" icon tiles, then the latest blog posts |
 | `/weather` | Live weather dashboard for 4 fixed cities, click a card for an hourly chart |
 | `/resume` | Resume page, linked from the top of the homepage |
 | `/jj` | jj architecture reference: overview, big diagram, index of deep-dive pages |
@@ -128,6 +141,8 @@ vmrun.sh            Convenience wrapper: `./vmrun.sh '<command>'` runs a single 
 | `/leetcode/<slug>` | One pattern page per topic in `leetcode_docs.PAGES` that is marked ready; 404 otherwise |
 | `/rml` | rml (the owner's C++ ML library) architecture reference: goals, module-layering diagram, module map, pages by group |
 | `/rml/<slug>` | One deep-dive page per topic in `rml_docs.PAGES` that is marked ready; 404 otherwise |
+| `/blog`, `/blog/<slug>`, `/blog/feed.xml` | Published posts, one post, and the Atom feed; drafts are 404 |
+| `/blog/admin…` | Write, preview, publish, delete and export posts; 404 until a password is set |
 | `/search`, `/search.json` | Search over page titles and summaries (HTML page, and JSON for the search box) |
 | `/sitemap.xml`, `/robots.txt` | Generated from `site_index.ENTRIES` |
 | `/health` | Returns `{"status": "ok"}`, 200. Used to verify a deploy actually succeeded. |
@@ -193,13 +208,36 @@ Each call is one command over SSH — deliberately kept to single, auditable com
 
 - **Every page** includes `_meta.html` with a title and description. Section pages go through
   `reference_page` in `app.py`, which caches the gzipped HTML.
-- **rml highlights**: `rml_docs.HIGHLIGHTS` holds the headline numbers shown on the homepage and
-  `/rml`. Each names the page and the text that proves it, and a test checks that the text is
+- **rml highlights**: `rml_docs.HIGHLIGHTS` holds the headline numbers shown on `/rml`; the homepage
+  shows only the first. Each names the page and the text that proves it, and a test checks that the text is
   still there, so when a benchmark changes, update the page and the highlight together.
 
 - **Cost optimization**: a weekly Routine looks for measurable savings in the application code (not server config) and logs each run in `docs/COST_OPTIMIZATION.md`.
+- **Blog** (`blog*.py` + `templates/blog/` + `blog.css`): the owner writes posts at `/blog/admin`.
+  - Posts live in `~/.rayaq-website/blog.db` on the VM (or `BLOG_DATA_DIR`), never in the git
+    tree, so deploys don't touch them. Nothing backs them up automatically; the admin page can
+    download every post as a zip.
+  - Set the password by running `set_blog_password.py` on the VM as the `rayaq` user. Only its
+    hash is stored. Never commit a password or put one in a command line.
+  - No public page links to the admin. Previewing never saves. Images are by URL only.
+  - `tests/conftest.py` gives every test its own empty data folder.
 - **Weather** (`weather.py`): Open-Meteo API, no API key required. Results are cached in-process per city for 1 hour (`_CACHE_TTL_SECONDS`) to avoid hammering the API — this is a lazy/on-demand cache (only refetches on a request after the TTL expires), not a background poller. Cities are hardcoded in `CITIES` — order matters, it's the display order on the page.
-- **Homepage** (`home.html`): the hero and "About me" intro come from `resume_data.py` (headline, location, contact, summary), plus one hand-written sentence from resume facts. The resume is linked from the hero, not inlined — the owner wants the homepage short. "Fun projects" is a static list in the template — when a new section ships, add its card there and its path to `PROJECT_LINKS` in `tests/app_tests.py`. The phone number stays off.
+- **Design system**: the site looks like a monorepo open in code search (`//section` labels, a
+  search omnibox), with chalkboard green as the accent moment.
+  - Colors, radii and fonts are tokens on `:root` in `style.css`, redefined once for dark mode.
+    Use tokens, never raw colors, so both themes work. Keep `--site-*` colors as 6-digit hex:
+    `script.js` and the contrast tests parse them.
+  - Each reference section sets `data-hue="green|amber|red|blue"` on `<body>`, which drives
+    `--hue*`. The `--jj-*` tokens the page fragments use are aliases of the site tokens.
+  - A new section needs an entry in `site_index.py`, an icon at `static/icons/<path>.svg`
+    (use it through `<img>`), a `base.html` like the existing ones and a tile in `home.html`.
+  - Put wide tables in `.jj-table-wrap`, and check 390px for sideways scrolling.
+- **Homepage** (`home.html` + `home.css` + `home.js`): the owner wants it minimal: who this is on
+  the first screen, icon tiles with a few words each, no paragraphs or stat grids. The chalkboard
+  avatar is the one creative moment. Name, role, location and links come from `resume_data.py`;
+  the resume is linked, not inlined. rml is the lead tile. When a section ships, add its tile and
+  add its path to `PROJECT_LINKS` in `tests/app_tests.py`. The Blog section always shows, with one
+  short line when `posts` is empty. The phone number stays off.
 - **Resume** (`resume_data.py` + `_resume.html`, included by `resume.html`): all content lives in `resume_data.py` as plain data — edit that file, not the templates, to change resume content. Colors come from the `--site-*` tokens in `style.css`, so it works in light and dark mode. Company/project logos: `cdn.simpleicons.org` for brands that have an icon there (checked availability before using — not every brand does), fallback to a colored initials badge (`{"type": "initials", ...}`) otherwise. Bullets that need an inline link are pre-authored as HTML strings and rendered with Jinja's `| safe` filter — this is safe because the content is fully author-controlled, not user input; don't apply `| safe` to anything that isn't.
 - **jj** (`jj_docs.py` + `templates/jj/` + `jj.css`): a static, source-linked reference to
   Jujutsu's internals at `/jj`. Read `specs/jj.md` before changing anything here, and

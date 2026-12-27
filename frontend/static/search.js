@@ -82,10 +82,22 @@
     if (!form.contains(event.relatedTarget)) close();
   });
 
-  document.addEventListener("keydown", (event) => {
-    const typing = event.target.closest("input, textarea, select, [contenteditable]");
-    if (event.key !== "/" || typing || event.ctrlKey || event.metaKey || event.altKey) return;
-    event.preventDefault();
+  const overlay = form.closest("[popover]");
+  overlay?.addEventListener("toggle", (event) => {
+    if (event.newState === "open") input.focus();
+  });
+  const openSearch = () => {
+    if (overlay && !overlay.matches(":popover-open")) overlay.showPopover();
     input.focus();
+    input.select();
+  };
+
+  document.addEventListener("keydown", (event) => {
+    const palette = event.key.toLowerCase() === "k" && (event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey;
+    const typing = event.target.closest("input, textarea, select, [contenteditable]");
+    const slash = event.key === "/" && !typing && !event.ctrlKey && !event.metaKey && !event.altKey;
+    if (!palette && !slash) return;
+    event.preventDefault();
+    openSearch();
   });
 })();

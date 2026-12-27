@@ -5,6 +5,7 @@ _COMPRESSIBLE_TYPES = {
     "application/javascript",
     "application/json",
     "application/xml",
+    "application/atom+xml",
     "image/svg+xml",
     "text/css",
     "text/html",

@@ -35,13 +35,14 @@ def _term_score(term, title, summary, section):
     return 0
 
 
-def search(query, limit=30):
+def search(query, extra_entries=(), limit=30):
     terms = _words(query[:MAX_QUERY_LENGTH])
     if not terms:
         return []
     phrase = " ".join(terms)
     scored = []
-    for position, (entry, title_text, title, summary, section) in enumerate(_PREPARED):
+    prepared = [*_PREPARED, *map(_prepare, extra_entries)]
+    for position, (entry, title_text, title, summary, section) in enumerate(prepared):
         scores = [_term_score(term, title, summary, section) for term in terms]
         if not all(scores):
             continue

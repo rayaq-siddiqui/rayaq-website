@@ -11,42 +11,49 @@ BASE_URL = "https://rayaq.ca"
 SECTIONS = [
     {
         "path": "/rml",
+        "name": "rml",
         "title": "rml",
         "summary": "A machine learning library and CPU inference stack written from scratch in C++20.",
         "docs": rml_docs,
     },
     {
         "path": "/leetcode",
+        "name": "LeetCode",
         "title": "LeetCode patterns",
         "summary": "Every algorithmic pattern behind Blind 75, Grind 169, NeetCode 150 and NeetCode 250.",
         "docs": leetcode_docs,
     },
     {
         "path": "/ml-models",
+        "name": "ML models",
         "title": "ML models",
         "summary": "Machine learning from the math to training and serving systems.",
         "docs": ml_models_docs,
     },
     {
         "path": "/jj",
+        "name": "jj",
         "title": "jj internals",
         "summary": "A source-linked architecture reference for the Jujutsu version control system.",
         "docs": jj_docs,
     },
     {
         "path": "/jj-dojo",
+        "name": "jj-dojo",
         "title": "jj-dojo internals",
         "summary": "How Jujutsu Dojo, the VS Code extension for jj, is built.",
         "docs": jj_dojo_docs,
     },
     {
         "path": "/jj-vfs-poc",
+        "name": "jj VFS",
         "title": "jj VFS internals",
         "summary": "How jj-vfs-poc serves a jj repository as a read-only FUSE file system.",
         "docs": jj_vfs_docs,
     },
     {
         "path": "/jj-commit-cloud-poc",
+        "name": "Commit Cloud",
         "title": "jj Commit Cloud internals",
         "summary": "How jj-commit-cloud-poc stores a jj repository behind a gRPC server.",
         "docs": jj_cloud_docs,
@@ -54,14 +61,23 @@ SECTIONS = [
 ]
 
 STANDALONE_PAGES = [
-    {"path": "/", "title": "Rayaq Siddiqui", "summary": "About me and fun projects."},
+    {"path": "/", "title": "Rayaq Siddiqui", "summary": "Who I am, fun projects and the blog."},
     {"path": "/resume", "title": "Resume", "summary": "Experience, projects, education and skills."},
+    {"path": "/blog", "title": "Blog", "summary": "Posts by Rayaq Siddiqui."},
     {
         "path": "/weather",
         "title": "Weather",
         "summary": "Live conditions and hourly forecasts for San Francisco, Cambridge, San Jose and Toronto.",
     },
 ]
+
+
+PAGES_WITH_ICONS = {section["path"] for section in SECTIONS} | {"/resume", "/weather", "/blog"}
+
+
+def icon_for(path):
+    root = path.strip("/").split("/")[0]
+    return f"icons/{root}.svg" if f"/{root}" in PAGES_WITH_ICONS else "icons/site.svg"
 
 
 def _build_entries():

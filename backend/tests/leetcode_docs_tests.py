@@ -2131,25 +2131,33 @@ def _contrast(a, b):
     return (high + 0.05) / (low + 0.05)
 
 
-def test_footer_text_is_readable():
-    tokens = {
-        name: _hex_rgb(value)
-        for name, value in re.findall(r"--(jj-[a-z0-9-]+):\s*(#[0-9a-fA-F]{6})", _css("jj.css"))
+def _theme_tokens(theme):
+    light, dark = _css("style.css").split("@media (prefers-color-scheme: dark)")[:2]
+    palette = dict(re.findall(r"--([a-z0-9-]+):\s*(#[0-9a-fA-F]{6});", light))
+    if theme == "dark":
+        palette.update(re.findall(r"--([a-z0-9-]+):\s*(#[0-9a-fA-F]{6});", dark))
+    return {
+        name: _hex_rgb(palette[source])
+        for name, source in re.findall(r"--(jj-[a-z0-9-]+):\s*var\(--([a-z0-9-]+)\);", _css("jj.css"))
     }
+
+
+def test_footer_text_is_readable():
     colour = re.search(
         r"\.jj-footer\.lc-footer\s*\{\s*color:\s*var\(--(jj-[a-z]+)\);", _css("leetcode.css")
     )
-    assert colour and _contrast(tokens[colour.group(1)], tokens["jj-bg"]) >= 4.5
+    assert colour
+    for theme in ("light", "dark"):
+        tokens = _theme_tokens(theme)
+        assert _contrast(tokens[colour.group(1)], tokens["jj-bg"]) >= 4.5, theme
     with app_module.app.test_client() as client:
         for path in ["/leetcode"] + [f"/leetcode/{slug}" for slug in sorted(leetcode_docs.READY)]:
             assert '<footer class="jj-footer lc-footer">' in client.get(path).get_data(as_text=True), path
 
 
-def test_diagram_labels_stay_readable_on_highlight_fills():
-    tokens = {
-        name: _hex_rgb(value)
-        for name, value in re.findall(r"--(jj-[a-z0-9-]+):\s*(#[0-9a-fA-F]{6})", _css("jj.css"))
-    }
+@pytest.mark.parametrize("theme", ["light", "dark"])
+def test_diagram_labels_stay_readable_on_highlight_fills(theme):
+    tokens = _theme_tokens(theme)
     fills = re.findall(
         r"\.lc-fill-\w+\s*\{\s*fill:\s*var\(--(jj-[a-z]+)\);\s*opacity:\s*([\d.]+);",
         _css("leetcode.css"),

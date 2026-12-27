@@ -1,8 +1,12 @@
 import re
+from datetime import datetime
 from pathlib import Path
+
+from flask import render_template
 
 import app as app_module
 import resume_data
+import rml_docs
 
 PHONE_NUMBER = re.compile(r"\(?\b\d{3}\)?[\s.-]\d{3}[\s.-]\d{4}\b")
 
@@ -324,15 +328,15 @@ def projects_section(body):
     return body[body.index('id="projects"'):]
 
 
-def test_home_has_about_then_projects_sections():
+def test_home_has_name_then_projects_then_blog():
     client = app_module.app.test_client()
 
     body = client.get("/").get_data(as_text=True)
 
     assert body.count("<h1") == 1
-    assert "About me</h2>" in body
+    assert "Rayaq Siddiqui</h1>" in body
     assert "Fun projects</h2>" in body
-    assert body.index('id="about"') < body.index('id="projects"')
+    assert body.index("</h1>") < body.index('id="projects"') < body.index('id="blog"')
 
 
 def test_home_links_every_project_section_in_order():
@@ -359,11 +363,39 @@ def test_home_links_to_resume_at_the_top_without_inlining_it():
     body = client.get("/").get_data(as_text=True)
 
     assert resume_data.HEADLINE in body
-    assert resume_data.SUMMARY.replace("'", "&#39;") in body
-    assert body.index('href="/resume"') < body.index('id="about"')
+    assert body.index('data-tip="Resume"') < body.index('id="projects"')
+    assert body.index('href="/resume"') < body.index('id="projects"')
     assert "resume-section-title" not in body
     assert "Kids Caring for Kids Cancer Drive" not in body
     assert "Deep Learning Specialization" not in body
+
+
+def test_home_shows_the_blog_section_without_posts():
+    client = app_module.app.test_client()
+
+    body = client.get("/").get_data(as_text=True)
+    blog = body[body.index('id="blog"'):]
+
+    assert 'href="/blog"' in blog
+    assert "First post is still in code review." in blog
+
+
+def test_home_lists_the_three_latest_posts():
+    posts = [
+        {"slug": f"post-{number}", "title": f"Post <{number}>", "published_at": datetime(2026, 1, number)}
+        for number in range(1, 5)
+    ]
+
+    with app_module.app.test_request_context("/"):
+        body = render_template(
+            "home.html", posts=posts, highlights=rml_docs.HIGHLIGHTS, contact=resume_data.CONTACT
+        )
+    blog = body[body.index('id="blog"'):]
+
+    assert [f'href="/blog/post-{number}"' in blog for number in range(1, 5)] == [True, True, True, False]
+    assert "Post &lt;1&gt;" in blog
+    assert "Jan 1, 2026" in blog
+    assert "First post is still in code review." not in blog
 
 
 def test_home_drops_the_coming_soon_card():

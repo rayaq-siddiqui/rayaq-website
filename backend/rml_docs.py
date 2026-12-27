@@ -23,6 +23,7 @@ HIGHLIGHTS = [
         "detail": "Geometric mean over 19 models on a 4-vCPU Xeon",
         "page": "benchmarks",
         "evidence": "geometric mean against that best is 1.75",
+        "chart": {"unit": "×", "bars": [("rml", 1.75), ("best framework", 1.0)]},
     },
     {
         "value": "108 of 114",
@@ -30,6 +31,7 @@ HIGHLIGHTS = [
         "detail": "Each model, batch size and thread count, against the best framework mode",
         "page": "benchmarks",
         "evidence": "wins 108 of the 114",
+        "chart": {"won": 108, "total": 114},
     },
     {
         "value": "1.58×",
@@ -38,6 +40,7 @@ HIGHLIGHTS = [
         "page": "kernels",
         "anchor": "#llama-cpp",
         "evidence": "<td>7.7 tok/s</td><td>4.9 tok/s</td><td>1.58×</td>",
+        "chart": {"unit": " tok/s", "bars": [("rml", 7.7), ("llama.cpp", 4.9)]},
     },
     {
         "value": "0.49×",
@@ -46,6 +49,7 @@ HIGHLIGHTS = [
         "page": "kernels",
         "anchor": "#llama-cpp",
         "evidence": "<td>4.7 GB</td><td>9.6 GB</td><td>0.49×</td>",
+        "chart": {"unit": " GB", "bars": [("rml", 4.7), ("llama.cpp", 9.6)]},
     },
 ]
 

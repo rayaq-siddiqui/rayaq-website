@@ -88,32 +88,42 @@ document.addEventListener("DOMContentLoaded", () => {
 
   colorScheme.addEventListener("change", applyTheme);
 
-  function closeChart() {
-    section.classList.remove("open");
-    document
-      .querySelectorAll(".city-card")
-      .forEach((c) => c.classList.remove("selected"));
-    selectedIndex = null;
+  const cards = [...document.querySelectorAll(".city-card")];
+
+  function select(card) {
+    for (const other of cards) {
+      other.classList.toggle("selected", other === card);
+      if (other.hasAttribute("aria-expanded")) other.setAttribute("aria-expanded", other === card);
+    }
+    selectedIndex = card ? card.dataset.index : null;
   }
 
-  document.querySelectorAll(".city-card").forEach((card) => {
-    card.addEventListener("click", () => {
-      const index = card.dataset.index;
-      const city = window.CITY_WEATHER[index];
-      if (!city.hourly || city.hourly.length === 0) return;
+  function closeChart() {
+    section.classList.remove("open");
+    select(null);
+  }
 
-      if (selectedIndex === index) {
-        closeChart();
-        return;
-      }
+  function toggle(card) {
+    const index = card.dataset.index;
+    const city = window.CITY_WEATHER[index];
+    if (!city.hourly || city.hourly.length === 0) return;
 
-      document
-        .querySelectorAll(".city-card")
-        .forEach((c) => c.classList.remove("selected"));
-      card.classList.add("selected");
-      selectedIndex = index;
-      openChart(index);
-      section.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    if (selectedIndex === index) {
+      closeChart();
+      return;
+    }
+
+    select(card);
+    openChart(index);
+    section.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  }
+
+  for (const card of cards) {
+    card.addEventListener("click", () => toggle(card));
+    card.addEventListener("keydown", (event) => {
+      if (event.key !== "Enter" && event.key !== " ") return;
+      event.preventDefault();
+      toggle(card);
     });
-  });
+  }
 });

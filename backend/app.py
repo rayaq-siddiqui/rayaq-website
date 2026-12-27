@@ -2,6 +2,8 @@ from datetime import datetime
 
 from flask import Flask, Response, abort, jsonify, render_template, request
 
+import blog
+import blog_routes
 import compression
 import jj_docs
 import jj_dojo_docs
@@ -24,6 +26,7 @@ app = Flask(
 )
 # Asset URLs carry the file's mtime, so a deploy that changes a file changes its URL.
 app.config["SEND_FILE_MAX_AGE_DEFAULT"] = static_assets.MAX_AGE_SECONDS
+app.register_blueprint(blog_routes.pages)
 
 
 @app.url_defaults
@@ -34,7 +37,11 @@ def version_static_urls(endpoint, values):
 
 @app.context_processor
 def site_context():
-    return {"site_url": site_index.absolute_url}
+    return {
+        "site_url": site_index.absolute_url,
+        "site_sections": site_index.SECTIONS,
+        "icon_for": site_index.icon_for,
+    }
 
 
 @app.after_request
@@ -71,7 +78,12 @@ def resume_context():
 
 @app.route("/")
 def home():
-    return render_template("home.html", highlights=rml_docs.HIGHLIGHTS, **resume_context())
+    return render_template(
+        "home.html",
+        highlights=rml_docs.HIGHLIGHTS,
+        posts=blog.published_posts(limit=3),
+        **resume_context(),
+    )
 
 
 @app.route("/weather")
@@ -136,19 +148,19 @@ def search():
     return render_template(
         "search.html",
         query=query,
-        results=site_search.search(query),
+        results=site_search.search(query, blog.page_entries()),
         sections=site_index.SECTIONS,
     )
 
 
 @app.route("/search.json")
 def search_json():
-    return jsonify(results=site_search.search(request.args.get("q", ""), limit=8))
+    return jsonify(results=site_search.search(request.args.get("q", ""), blog.page_entries(), limit=8))
 
 
 @app.route("/sitemap.xml")
 def sitemap():
-    xml = render_template("sitemap.xml", entries=site_index.ENTRIES)
+    xml = render_template("sitemap.xml", entries=[*site_index.ENTRIES, *blog.page_entries()])
     return Response(xml, mimetype="application/xml")
 
 
