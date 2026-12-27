@@ -3,6 +3,7 @@ import heapq
 import itertools
 import math
 import re
+from html import unescape
 
 LISTS = [
     {"slug": "blind-75", "title": "Blind 75", "size": 75},
@@ -7514,7 +7515,7 @@ def find_page(slug):
 
 def table_of_contents(html):
     return [
-        {"level": int(level), "id": anchor, "text": _TAG.sub("", text).strip()}
+        {"level": int(level), "id": anchor, "text": unescape(_TAG.sub("", text)).strip()}
         for level, anchor, text in _HEADING.findall(html)
     ]
 

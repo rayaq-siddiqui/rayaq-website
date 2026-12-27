@@ -12,6 +12,7 @@ import random
 import re
 import statistics
 import struct
+from html import unescape
 
 
 # Python 3.12 made the built-in sum() compensate float rounding. The worked examples show
@@ -1870,7 +1871,7 @@ def find_page(slug):
 
 def table_of_contents(html):
     return [
-        {"level": int(level), "id": anchor, "text": _TAG.sub("", text).strip()}
+        {"level": int(level), "id": anchor, "text": unescape(_TAG.sub("", text)).strip()}
         for level, anchor, text in _HEADING.findall(html)
     ]
 
