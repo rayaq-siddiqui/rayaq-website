@@ -150,7 +150,7 @@ def test_weather_includes_date_header(monkeypatch):
 
     body = client.get("/weather").get_data(as_text=True)
 
-    assert "Current Weather for" in body
+    assert "Current conditions for" in body
 
 
 def test_weather_uses_the_shared_light_and_dark_theme(monkeypatch):

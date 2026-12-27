@@ -1,0 +1,196 @@
+import xml.etree.ElementTree as ElementTree
+
+import pytest
+
+import app as app_module
+import compression
+import rml_docs
+import site_index
+import site_search
+
+SECTION_PATHS = [section["path"] for section in site_index.SECTIONS]
+META_PATHS = ["/", "/resume", "/weather", "/search", *SECTION_PATHS, "/jj/fix", "/rml/benchmarks"]
+
+
+@pytest.fixture
+def client(monkeypatch):
+    monkeypatch.setattr(app_module, "get_weather_for_cities", lambda: [])
+    return app_module.app.test_client()
+
+
+def test_sitemap_lists_every_page_once(client):
+    response = client.get("/sitemap.xml")
+    assert response.mimetype == "application/xml"
+    namespace = "{http://www.sitemaps.org/schemas/sitemap/0.9}"
+    urls = [node.text for node in ElementTree.fromstring(response.data).iter(f"{namespace}loc")]
+    assert len(urls) == len(set(urls))
+    for path in ["/", "/resume", "/weather", *SECTION_PATHS]:
+        assert f"https://rayaq.ca{path}" in urls
+    ready = sum(len(section["docs"].ready_pages()) for section in site_index.SECTIONS)
+    assert len(urls) == ready + len(site_index.SECTIONS) + len(site_index.STANDALONE_PAGES)
+
+
+def test_every_section_and_standalone_page_in_the_index_exists(client):
+    for path in ["/", "/resume", "/weather", *SECTION_PATHS]:
+        assert client.get(path).status_code == 200
+
+
+def test_robots_points_to_the_sitemap(client):
+    response = client.get("/robots.txt")
+    assert response.mimetype == "text/plain"
+    assert "Sitemap: https://rayaq.ca/sitemap.xml" in response.get_data(as_text=True)
+
+
+@pytest.mark.parametrize("path", META_PATHS)
+def test_pages_describe_themselves_for_search_and_link_previews(client, path):
+    html = client.get(path).get_data(as_text=True)
+    assert html.count("<title>") == 1
+    assert html.count('<meta name="description"') == 1
+    assert '<meta name="description" content=""' not in html
+    assert f'<link rel="canonical" href="https://rayaq.ca{path}" />' in html
+    assert f'<meta property="og:url" content="https://rayaq.ca{path}" />' in html
+    assert '<meta property="og:image" content="https://rayaq.ca/static/og.png?v=' in html
+    assert 'rel="icon"' in html
+
+
+def test_weather_title_names_the_page(client):
+    html = client.get("/weather").get_data(as_text=True)
+    assert "<title>Weather — Rayaq Siddiqui</title>" in html
+    assert "<h1>Weather</h1>" in html
+
+
+@pytest.mark.parametrize("name", ["favicon.svg", "favicon.png", "apple-touch-icon.png", "og.png"])
+def test_icon_and_preview_files_exist(client, name):
+    assert client.get(f"/static/{name}").status_code == 200
+
+
+def test_favicon_ico_is_served(client):
+    response = client.get("/favicon.ico")
+    assert response.status_code == 200
+    assert response.mimetype == "image/png"
+
+
+def test_search_ranks_the_exact_title_first():
+    assert site_search.search("rml")[0]["path"] == "/rml"
+    assert site_search.search("resume")[0]["path"] == "/resume"
+
+
+def test_search_needs_every_word_to_match():
+    assert site_search.search("sliding window")
+    assert site_search.search("sliding zzzz") == []
+
+
+@pytest.mark.parametrize("query", ["", "   ", "!!!", "zzzzzz"])
+def test_search_without_matches_is_empty(query):
+    assert site_search.search(query) == []
+
+
+def test_search_respects_the_limit():
+    assert len(site_search.search("a", limit=5)) == 5
+
+
+def test_search_page_escapes_the_query(client):
+    html = client.get("/search?q=<script>alert(1)</script>").get_data(as_text=True)
+    assert "<script>alert" not in html
+    assert "&lt;script&gt;alert" in html
+
+
+def test_search_page_lists_results_and_is_not_indexed(client):
+    html = client.get("/search?q=benchmarks").get_data(as_text=True)
+    assert 'href="/rml/benchmarks"' in html
+    assert '<meta name="robots" content="noindex" />' in html
+
+
+def test_empty_search_page_links_to_every_section(client):
+    html = client.get("/search").get_data(as_text=True)
+    for path in SECTION_PATHS:
+        assert f'href="{path}"' in html
+
+
+def test_search_json_returns_only_public_fields(client):
+    results = client.get("/search.json?q=benchmarks").get_json()["results"]
+    assert 0 < len(results) <= 8
+    assert set(results[0]) == {"path", "title", "summary", "section"}
+
+
+@pytest.mark.parametrize("path", ["/", *SECTION_PATHS])
+def test_search_box_is_on_the_homepage_and_every_section(client, path):
+    html = client.get(path).get_data(as_text=True)
+    assert html.count('action="/search"') == 1
+    assert "/static/search.js?v=" in html
+
+
+@pytest.mark.parametrize("path", ["/nope", "/jj/not-a-page", "/static/nope.css"])
+def test_not_found_page_links_back_to_the_sections(client, path):
+    response = client.get(path)
+    assert response.status_code == 404
+    html = response.get_data(as_text=True)
+    assert "Page not found" in html
+    for section in SECTION_PATHS:
+        assert f'href="{section}"' in html
+
+
+@pytest.mark.parametrize("path", ["/", "/static/style.css", "/static/search.js", "/sitemap.xml", "/nope"])
+def test_text_responses_are_gzipped_when_accepted(client, path):
+    plain = client.get(path)
+    assert "Content-Encoding" not in plain.headers
+    zipped = client.get(path, headers={"Accept-Encoding": "gzip"})
+    assert zipped.headers["Content-Encoding"] == "gzip"
+    assert "Accept-Encoding" in zipped.headers["Vary"]
+    assert int(zipped.headers["Content-Length"]) == len(zipped.data) < len(plain.data)
+    assert compression.decompress(zipped.data) == plain.data
+
+
+def test_gzip_refused_by_the_client_is_not_used(client):
+    response = client.get("/static/style.css", headers={"Accept-Encoding": "gzip;q=0"})
+    assert "Content-Encoding" not in response.headers
+
+
+def test_small_and_binary_responses_are_left_alone(client):
+    headers = {"Accept-Encoding": "gzip"}
+    assert "Content-Encoding" not in client.get("/health", headers=headers).headers
+    assert "Content-Encoding" not in client.get("/static/og.png", headers=headers).headers
+
+
+def test_gzipped_static_file_revalidates(client):
+    headers = {"Accept-Encoding": "gzip"}
+    etag = client.get("/static/style.css", headers=headers).headers["ETag"]
+    assert etag.startswith("W/")
+    again = client.get("/static/style.css", headers={**headers, "If-None-Match": etag})
+    assert again.status_code == 304
+    assert again.data == b""
+
+
+def test_partial_static_response_is_not_gzipped(client):
+    headers = {"Accept-Encoding": "gzip", "Range": "bytes=0-999"}
+    response = client.get("/static/style.css", headers=headers)
+    assert response.status_code == 206
+    assert "Content-Encoding" not in response.headers
+
+
+def test_head_request_matches_get(client):
+    headers = {"Accept-Encoding": "gzip"}
+    head = client.head("/static/style.css", headers=headers)
+    assert head.data == b""
+    assert head.headers["Content-Length"] == client.get("/static/style.css", headers=headers).headers["Content-Length"]
+
+
+@pytest.mark.parametrize("highlight", rml_docs.HIGHLIGHTS, ids=lambda highlight: highlight["value"])
+def test_rml_highlights_match_the_page_they_link_to(client, highlight):
+    page = client.get(f"/rml/{highlight['page']}").get_data(as_text=True)
+    assert " ".join(highlight["evidence"].split()) in " ".join(page.split())
+    if "anchor" in highlight:
+        assert f'id="{highlight["anchor"][1:]}"' in page
+    for path in ["/", "/rml"]:
+        assert highlight["value"] in client.get(path).get_data(as_text=True)
+
+
+def test_rml_comes_before_every_other_project(client):
+    html = client.get("/").get_data(as_text=True)
+    assert html.index('class="project-feature"') < html.index('class="project-grid"')
+
+
+@pytest.mark.parametrize("section", site_index.SECTIONS, ids=lambda section: section["path"])
+def test_contents_list_does_not_double_escape(section):
+    entries = section["docs"].table_of_contents('<h2 id="a">Skip <em>&amp;</em> take</h2>')
+    assert [entry["text"] for entry in entries] == ["Skip & take"]

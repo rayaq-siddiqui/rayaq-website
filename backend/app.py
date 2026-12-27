@@ -1,7 +1,8 @@
 from datetime import datetime
 
-from flask import Flask, abort, render_template
+from flask import Flask, Response, abort, jsonify, render_template, request
 
+import compression
 import jj_docs
 import jj_dojo_docs
 import jj_vfs_docs
@@ -11,6 +12,8 @@ import ml_models_docs
 import rendered_pages
 import rml_docs
 import resume_data
+import site_index
+import site_search
 import static_assets
 from weather import get_weather_for_cities
 
@@ -27,6 +30,27 @@ app.config["SEND_FILE_MAX_AGE_DEFAULT"] = static_assets.MAX_AGE_SECONDS
 def version_static_urls(endpoint, values):
     if endpoint == "static":
         static_assets.add_version(app.static_folder, values)
+
+
+@app.context_processor
+def site_context():
+    return {"site_url": site_index.absolute_url}
+
+
+@app.after_request
+def compress_response(response):
+    return compression.compress_response(request, response)
+
+
+def reference_page(key, build):
+    page = rendered_pages.get_gzipped(key, build)
+    if page is None:
+        abort(404)
+    if compression.accepts_gzip(request):
+        response = Response(page, mimetype="text/html")
+        response.headers["Content-Encoding"] = "gzip"
+        return response
+    return Response(compression.decompress(page), mimetype="text/html")
 
 
 def resume_context():
@@ -47,7 +71,7 @@ def resume_context():
 
 @app.route("/")
 def home():
-    return render_template("home.html", **resume_context())
+    return render_template("home.html", highlights=rml_docs.HIGHLIGHTS, **resume_context())
 
 
 @app.route("/weather")
@@ -67,76 +91,80 @@ def resume():
 @app.route("/jj", defaults={"slug": None})
 @app.route("/jj/<slug>")
 def jj(slug):
-    html = rendered_pages.get(
-        ("jj", slug), lambda: jj_docs.render(slug, render_template)
-    )
-    if html is None:
-        abort(404)
-    return html
+    return reference_page(("jj", slug), lambda: jj_docs.render(slug, render_template))
 
 
 @app.route("/jj-dojo", defaults={"slug": None})
 @app.route("/jj-dojo/<slug>")
 def jj_dojo(slug):
-    html = rendered_pages.get(
-        ("jj-dojo", slug), lambda: jj_dojo_docs.render(slug, render_template)
-    )
-    if html is None:
-        abort(404)
-    return html
+    return reference_page(("jj-dojo", slug), lambda: jj_dojo_docs.render(slug, render_template))
 
 
 @app.route("/jj-vfs-poc", defaults={"slug": None})
 @app.route("/jj-vfs-poc/<slug>")
 def jj_vfs(slug):
-    html = rendered_pages.get(
-        ("jj-vfs-poc", slug), lambda: jj_vfs_docs.render(slug, render_template)
-    )
-    if html is None:
-        abort(404)
-    return html
+    return reference_page(("jj-vfs-poc", slug), lambda: jj_vfs_docs.render(slug, render_template))
 
 
 @app.route("/jj-commit-cloud-poc", defaults={"slug": None})
 @app.route("/jj-commit-cloud-poc/<slug>")
 def jj_cloud(slug):
-    html = rendered_pages.get(
-        ("jj-commit-cloud-poc", slug), lambda: jj_cloud_docs.render(slug, render_template)
-    )
-    if html is None:
-        abort(404)
-    return html
+    return reference_page(("jj-commit-cloud-poc", slug), lambda: jj_cloud_docs.render(slug, render_template))
 
 
 @app.route("/rml", defaults={"slug": None})
 @app.route("/rml/<slug>")
 def rml(slug):
-    html = rendered_pages.get(("rml", slug), lambda: rml_docs.render(slug, render_template))
-    if html is None:
-        abort(404)
-    return html
+    return reference_page(("rml", slug), lambda: rml_docs.render(slug, render_template))
 
 
 @app.route("/ml-models", defaults={"slug": None})
 @app.route("/ml-models/<slug>")
 def ml_models(slug):
-    html = rendered_pages.get(
-        ("ml-models", slug), lambda: ml_models_docs.render(slug, render_template)
-    )
-    if html is None:
-        abort(404)
-    return html
+    return reference_page(("ml-models", slug), lambda: ml_models_docs.render(slug, render_template))
 
 
 @app.route("/leetcode", defaults={"slug": None})
 @app.route("/leetcode/<slug>")
 def leetcode(slug):
-    html = rendered_pages.get(
-        ("leetcode", slug), lambda: leetcode_docs.render(slug, render_template)
+    return reference_page(("leetcode", slug), lambda: leetcode_docs.render(slug, render_template))
+
+
+@app.route("/search")
+def search():
+    query = request.args.get("q", "").strip()[: site_search.MAX_QUERY_LENGTH]
+    return render_template(
+        "search.html",
+        query=query,
+        results=site_search.search(query),
+        sections=site_index.SECTIONS,
     )
-    if html is None:
-        abort(404)
-    return html
+
+
+@app.route("/search.json")
+def search_json():
+    return jsonify(results=site_search.search(request.args.get("q", ""), limit=8))
+
+
+@app.route("/sitemap.xml")
+def sitemap():
+    xml = render_template("sitemap.xml", entries=site_index.ENTRIES)
+    return Response(xml, mimetype="application/xml")
+
+
+@app.route("/robots.txt")
+def robots():
+    return Response(render_template("robots.txt"), mimetype="text/plain")
+
+
+@app.route("/favicon.ico")
+def favicon():
+    return app.send_static_file("favicon.png")
+
+
+@app.errorhandler(404)
+def page_not_found(_error):
+    return render_template("404.html", sections=site_index.SECTIONS), 404
 
 
 @app.route("/health")

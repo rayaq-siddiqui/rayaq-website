@@ -367,7 +367,7 @@ def test_pages_load_nothing_from_other_origins():
     for url in all_urls():
         body = client.get(url).get_data(as_text=True)
         assert not re.search(r'<script[^>]*\bsrc="(?:https?:)?//', body), url
-        assert not re.search(r'<link[^>]*\bhref="(?:https?:)?//', body), url
+        assert not re.search(r'<link(?![^>]*rel="canonical")[^>]*\bhref="(?:https?:)?//', body), url
         assert not re.search(r'<img[^>]*\bsrc="(?:https?:)?//', body), url
 
 

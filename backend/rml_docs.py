@@ -14,6 +14,41 @@ UPSTREAM = {
     "analyzed_on": "2026-12-27",
 }
 
+# Shown on the homepage and at the top of /rml. Each figure must also appear on the page it links
+# to, which the tests check, so update these when a new pin moves the numbers there.
+HIGHLIGHTS = [
+    {
+        "value": "1.75×",
+        "label": "the speed of the fastest of PyTorch, JAX and TensorFlow",
+        "detail": "Geometric mean over 19 models on a 4-vCPU Xeon",
+        "page": "benchmarks",
+        "evidence": "geometric mean against that best is 1.75",
+    },
+    {
+        "value": "108 of 114",
+        "label": "benchmark cells won",
+        "detail": "Each model, batch size and thread count, against the best framework mode",
+        "page": "benchmarks",
+        "evidence": "wins 108 of the 114",
+    },
+    {
+        "value": "1.58×",
+        "label": "llama.cpp's speed writing Qwen3 8B",
+        "detail": "7.7 against 4.9 tokens a second, 4-bit, on a 4-vCPU Xeon",
+        "page": "kernels",
+        "anchor": "#llama-cpp",
+        "evidence": "<td>7.7 tok/s</td><td>4.9 tok/s</td><td>1.58×</td>",
+    },
+    {
+        "value": "0.49×",
+        "label": "llama.cpp's peak memory",
+        "detail": "4.7 GB against 9.6 GB on the same run",
+        "page": "kernels",
+        "anchor": "#llama-cpp",
+        "evidence": "<td>4.7 GB</td><td>9.6 GB</td><td>0.49×</td>",
+    },
+]
+
 GROUPS = [
     "Inference stack",
     "Foundations",
@@ -440,6 +475,7 @@ def render(slug, render_template):
         "ml": ml_models_link,
         "link": page_link,
         "modules": MODULES,
+        "highlights": HIGHLIGHTS,
         "pages_for": pages_for,
         "examples": EXAMPLES,
         "previous_page": previous,

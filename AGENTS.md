@@ -33,6 +33,10 @@ backend/            Flask app (Python) — all server-side logic
                      its home page), coverage, and page rendering (see "leetcode" below)
   rml_docs.py       The /rml section: rml upstream pin, page registry, MODULES and EXAMPLES,
                      pinned source/tree link helpers, and page rendering (see "rml" below)
+  site_index.py     SECTIONS and ENTRIES: every public page's path, title and summary. The
+                     sitemap, search and 404 page all read it; a new section goes here
+  site_search.py    Ranks site_index.ENTRIES against a query (titles and summaries only)
+  compression.py    Gzips text responses; reference pages are stored already gzipped
   requirements.txt       Runtime deps
   requirements-dev.txt   Runtime + pytest, for local dev / CI
   pytest.ini         Configures pytest to discover *_tests.py (not the pytest default
@@ -55,6 +59,9 @@ backend/            Flask app (Python) — all server-side logic
     rml_docs_tests.py Same checks for /rml, plus module/example coverage and the
                      decoder page's sections
 
+    site_tests.py    Sitemap, robots, link previews, icons, search, 404, gzip, and the
+                     evidence behind rml_docs.HIGHLIGHTS
+
 specs/
   jj.md               The rayaq.ca/jj product & technical spec — the contract the
                       section is held to. Don't edit without the owner's say-so.
@@ -68,7 +75,10 @@ specs/
   rml.md / rml-progress.md   The same pair for /rml.
 
 frontend/
-  templates/         Jinja2 templates. One per route: home.html, weather.html,
+  templates/         _meta.html (canonical link and link-preview tags) and _search.html
+                     (search box) are included by every page; search.html, 404.html,
+                     sitemap.xml and robots.txt are site-wide.
+                     Jinja2 templates. One per route: home.html, weather.html,
                      resume.html; _resume.html holds the resume sections that
                      resume.html includes; jj/ holds the /jj layout
                      (base.html), index.html, and one fragment per /jj/<slug> page;
@@ -79,7 +89,9 @@ frontend/
                      homepage and /weather styles for pages with `<body class="site">`), resume.css, jj.css, jj_dojo.css,
                      jj_vfs.css, jj_cloud.css, ml_models.css, leetcode.css, rml.css,
                      ml_models.js (optional step-through for /ml-models figures),
-                     script.js (weather chart only)
+                     script.js (weather chart only), search.js (live search results; the
+                     form works without it), favicon.svg/png, apple-touch-icon.png and
+                     og.png (regenerate the images with tools/site/render_images.js)
 
 deploy/
   Caddyfile           Reverse proxy config — proxies rayaq.ca/www.rayaq.ca to
@@ -116,6 +128,8 @@ vmrun.sh            Convenience wrapper: `./vmrun.sh '<command>'` runs a single 
 | `/leetcode/<slug>` | One pattern page per topic in `leetcode_docs.PAGES` that is marked ready; 404 otherwise |
 | `/rml` | rml (the owner's C++ ML library) architecture reference: goals, module-layering diagram, module map, pages by group |
 | `/rml/<slug>` | One deep-dive page per topic in `rml_docs.PAGES` that is marked ready; 404 otherwise |
+| `/search`, `/search.json` | Search over page titles and summaries (HTML page, and JSON for the search box) |
+| `/sitemap.xml`, `/robots.txt` | Generated from `site_index.ENTRIES` |
 | `/health` | Returns `{"status": "ok"}`, 200. Used to verify a deploy actually succeeded. |
 
 ## Local development
@@ -145,7 +159,7 @@ cd backend
 Single workflow: `.github/workflows/ci-cd.yml`.
 
 - **`test` job** — runs on every push and PR to `main`. Installs `requirements-dev.txt`, runs `pytest -v` from `backend/`.
-- **`deploy` job** — runs only on `push` to `main`, and only `needs: test` (won't run if tests fail). SSHs into the VM using the `VM_HOST`/`VM_USER`/`VM_SSH_KEY` repo secrets, then: `git pull`, reinstall `backend/requirements.txt`, `sudo systemctl restart rayaq-website`.
+- **`deploy` job** — runs only on `push` to `main`, and only `needs: test` (won't run if tests fail). SSHs into the VM using the `VM_HOST`/`VM_USER`/`VM_SSH_KEY` repo secrets, then: `git pull`, reinstall `backend/requirements.txt`, `sudo systemctl restart rayaq-website`, then poll `/health` and fail the job if the site doesn't answer.
 
 **In practice: `git push` to `main` *is* the release process.** No manual deploy steps needed for a normal change.
 
@@ -176,6 +190,12 @@ CI deploys using a **dedicated SSH keypair** (not the owner's personal key), sco
 Each call is one command over SSH — deliberately kept to single, auditable commands rather than chained scripts, so changes to the production VM stay reviewable.
 
 ## Feature-specific notes
+
+- **Every page** includes `_meta.html` with a title and description. Section pages go through
+  `reference_page` in `app.py`, which caches the gzipped HTML.
+- **rml highlights**: `rml_docs.HIGHLIGHTS` holds the headline numbers shown on the homepage and
+  `/rml`. Each names the page and the text that proves it, and a test checks that the text is
+  still there, so when a benchmark changes, update the page and the highlight together.
 
 - **Cost optimization**: a weekly Routine looks for measurable savings in the application code (not server config) and logs each run in `docs/COST_OPTIMIZATION.md`.
 - **Weather** (`weather.py`): Open-Meteo API, no API key required. Results are cached in-process per city for 1 hour (`_CACHE_TTL_SECONDS`) to avoid hammering the API — this is a lazy/on-demand cache (only refetches on a request after the TTL expires), not a background poller. Cities are hardcoded in `CITIES` — order matters, it's the display order on the page.
