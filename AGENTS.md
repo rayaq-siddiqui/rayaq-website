@@ -35,8 +35,8 @@ frontend/static/      style.css (tokens and shared styles), then one CSS file pe
                       scripts, fonts/ with their licences, and icons/
 deploy/               Caddyfile and systemd unit, mirrored from the VM
 docs/, specs/         See above
-tools/                install_jj.sh, check_mobile.js (320-1920px overflow), weather/ (rebuilds the map's land),
-                      ml_models/ (offline figures), site/ (renders the icon PNGs and og.png)
+tools/                install_jj.sh, check_uptime.sh, check_mobile.js (320-1920px overflow), weather/ (rebuilds
+                      the map's land), ml_models/ (offline figures), site/ (renders the icon PNGs and og.png)
 vmrun.sh              ./vmrun.sh '<command>' runs one command on the production VM
 ```
 
@@ -124,6 +124,8 @@ publishes any new or changed bundled post.
   from `authorized_keys` on the VM and delete the secret.
 - The VM is a GCP `e2-micro`: project `rayaq-website`, zone `us-central1-a`, instance `rayaq-server`. gunicorn
   listens on `127.0.0.1:8000` under systemd (`rayaq-website.service`). Caddy provides HTTPS. DNS is at GoDaddy.
+- `uptime.yml` checks the live `/health` about every 10 minutes. An outage opens an `outage` issue assigned to the
+  owner, so GitHub emails them, and recovery closes it.
 - Files in `deploy/` are not deployed automatically: after changing one, copy it to the VM and restart its service.
 - Use `./vmrun.sh` for VM access, one auditable command at a time, and only for what CI can't do.
 
