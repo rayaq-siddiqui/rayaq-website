@@ -13,7 +13,6 @@ PHONE_NUMBER = re.compile(r"\(?\b\d{3}\)?[\s.-]\d{3}[\s.-]\d{4}\b")
 
 PROJECT_LINKS = [
     "/rml",
-    "/weather",
     "/leetcode",
     "/ml-models",
     "/jj",
@@ -349,9 +348,7 @@ def test_home_leads_projects_with_the_capstone():
 
     links = [
         'href="https://github.com/DCP-CloudMesh/CloudMesh"',
-        'href="https://github.com/DCP-CloudMesh/DistributedML"',
         'href="/rml"',
-        'href="/weather"',
         'id="references"',
         'href="/leetcode"',
     ]
@@ -372,8 +369,6 @@ def test_home_project_links_all_resolve():
     client = app_module.app.test_client()
 
     for link in PROJECT_LINKS:
-        if link == "/weather":
-            continue
         assert client.get(link).status_code == 200, link
 
 

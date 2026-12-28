@@ -24,8 +24,8 @@ Don't reverse these without asking the owner.
 - The order is hero, blog, Projects, Useful references.
 - The blog section always shows, even with no posts. It is a carousel with 2.5 cards in view on a
   laptop, ten posts at most, and an arrow to `/blog` as the last item.
-- Projects are CloudMesh, DistributedML, rml, then weather. rml gets the race, so it stays the most
-  striking panel.
+- Projects are only CloudMesh, then rml, each a full-width panel. rml gets the race, so it stays the
+  most striking one. DistributedML belongs inside CloudMesh, and weather is in the sections menu.
 - Useful references are the reference sections, as round icon tiles.
 - The resume is linked from the hero, never inlined. The phone number is not published.
 - The blog admin is not linked from any public page.
