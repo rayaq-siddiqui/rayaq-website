@@ -4,6 +4,7 @@ from flask import Flask, Response, abort, jsonify, render_template, request
 
 import blog
 import blog_routes
+import cloudmesh_docs
 import compression
 import jj_docs
 import jj_dojo_docs
@@ -122,6 +123,12 @@ def jj_vfs(slug):
 @app.route("/jj-commit-cloud-poc/<slug>")
 def jj_cloud(slug):
     return reference_page(("jj-commit-cloud-poc", slug), lambda: jj_cloud_docs.render(slug, render_template))
+
+
+@app.route("/cloudmesh", defaults={"slug": None})
+@app.route("/cloudmesh/<slug>")
+def cloudmesh(slug):
+    return reference_page(("cloudmesh", slug), lambda: cloudmesh_docs.render(slug, render_template))
 
 
 @app.route("/rml", defaults={"slug": None})

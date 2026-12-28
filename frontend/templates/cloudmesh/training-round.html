@@ -1,0 +1,119 @@
+<header class="jj-header">
+  <h1>A training round</h1>
+  <p class="tagline">From one command to one trained model.</p>
+</header>
+
+<p class="jj-note">
+  In short: the requester splits the list of images, every provider trains one epoch on its share, the
+  leader averages the models, and everyone starts the next epoch from that average.
+</p>
+
+<div class="jj-diagram">
+  {% macro step(y, x1, x2, label) %}
+    <path d="M{{ x1 }} {{ y }}H{{ x2 }}" class="d-line" marker-end="url(#cm-round-arrow)" />
+    <text x="{{ (x1 + x2) / 2 }}" y="{{ y - 9 }}" text-anchor="middle" font-size="12.5">{{ label }}</text>
+  {% endmacro %}
+  <svg viewBox="0 0 760 470" role="img" aria-labelledby="cm-round-title cm-round-desc">
+    <title id="cm-round-title">Messages in one training task</title>
+    <desc id="cm-round-desc">
+      The requester sends a task to the leader and to each follower. Then, once per epoch, everyone
+      trains, the followers send their models to the leader, the leader averages them and sends the
+      average back. After the last epoch the leader sends the final model to the requester.
+    </desc>
+    <defs>
+      <marker id="cm-round-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+        <path d="M0 0 10 5 0 10z" class="d-muted" />
+      </marker>
+    </defs>
+    {% for x, name in [(110, "Requester"), (380, "Leader"), (650, "Followers")] %}
+      <path d="M{{ x }} 52V456" class="d-line" stroke-dasharray="3 5" />
+      <rect x="{{ x - 70 }}" y="14" width="140" height="38" rx="7" class="d-box{% if name == 'Leader' %} d-accent{% endif %}" />
+      <text x="{{ x }}" y="34" text-anchor="middle" dominant-baseline="middle" font-size="14" font-weight="600">{{ name }}</text>
+    {% endfor %}
+    {{ step(94, 110, 378, "task: file list, epochs, leader") }}
+    <path d="M110 128H648" class="d-line" marker-end="url(#cm-round-arrow)" />
+    <text x="515" y="119" text-anchor="middle" font-size="12.5">the same, with another share</text>
+
+    <rect x="286" y="156" width="458" height="226" rx="14" class="d-line" stroke-dasharray="5 4" />
+    <text x="302" y="178" font-size="12" class="d-muted">every epoch</text>
+    {% for x in [380, 650] %}
+      <rect x="{{ x - 70 }}" y="192" width="140" height="36" rx="7" class="d-box" />
+      <text x="{{ x }}" y="211" text-anchor="middle" dominant-baseline="middle" font-size="12.5">train one epoch</text>
+    {% endfor %}
+    {{ step(262, 650, 382, "model") }}
+    <rect x="310" y="280" width="140" height="36" rx="7" class="d-box d-accent" />
+    <text x="380" y="299" text-anchor="middle" dominant-baseline="middle" font-size="12.5">average</text>
+    {{ step(352, 380, 648, "averaged model") }}
+    {{ step(430, 380, 112, "final model") }}
+  </svg>
+</div>
+
+<h2 id="split">1. Split the data</h2>
+<p>
+  The requester asks the bootstrap node for providers and
+  <a href="{{ src('CloudMesh', 'src/Peers/requester.cpp', 136, 146) }}">tries again every five seconds</a>
+  until it has enough. Then it <a href="{{ src('CloudMesh', 'src/Peers/requester.cpp', 91, 127) }}">cuts
+  the list of image files into equal parts</a>, one per provider. The last provider takes what is left over.
+</p>
+<p>
+  The files aren’t shuffled first. That code is
+  <a href="{{ src('CloudMesh', 'src/Peers/requester.cpp', 85, 88) }}">commented out</a>, so each share
+  depends on the order of the file list.
+</p>
+
+<h2 id="leader">2. Pick a leader</h2>
+<p>
+  The leader is <a href="{{ src('CloudMesh', 'src/Peers/requester.cpp', 148, 158) }}">the first provider in
+  a hash map</a> keyed by random IDs. The poster calls this a random choice. The code never draws a random
+  number for it, so “arbitrary” is closer. The leader trains a share like everyone else.
+</p>
+
+<h2 id="train">3. Train one epoch</h2>
+<p>
+  Each provider hands its file list to a Python process, which
+  <a href="{{ src('CloudMesh', 'ml/main_simpleCNN.py', 97, 105) }}">trains for one epoch</a> and passes back
+  the weights. The network is small: <a href="{{ src('CloudMesh', 'ml/networks/simpleCNN.py', 5, 24) }}">three
+  convolution layers and two fully connected ones</a>. It learns with Adam, 64 images at a time, on an
+  <a href="{{ src('CloudMesh', 'ml/main_simpleCNN.py', 35, 39) }}">Apple GPU if there is one and the CPU otherwise</a>.
+</p>
+
+<h2 id="average">4. Average</h2>
+<p>
+  Followers <a href="{{ src('CloudMesh', 'src/Peers/provider.cpp', 276, 340) }}">send their weights to the
+  leader and wait</a>. The leader <a href="{{ src('CloudMesh', 'src/Peers/provider.cpp', 151, 195) }}">waits
+  for every follower and for its own training</a>, then takes
+  <a href="{{ src('CloudMesh', 'ml/aggregator.py', 19, 36) }}">a plain mean of each weight</a>. The size of
+  each share isn’t taken into account.
+</p>
+<pre><code>avg_state_dict[key] = torch.stack(tensors).mean(dim=0)</code></pre>
+<p>
+  The leader <a href="{{ src('CloudMesh', 'src/Peers/provider.cpp', 204, 230) }}">sends the average back</a>
+  and the next epoch starts from it.
+</p>
+
+<h2 id="finish">5. Return the model</h2>
+<p>
+  After the last epoch the leader averages once more and
+  <a href="{{ src('CloudMesh', 'src/Peers/provider.cpp', 233, 271) }}">sends the result to the requester</a>,
+  retrying every five seconds if it can’t connect. The requester can go away in between: one run sends the
+  task and <a href="{{ src('CloudMesh', 'main.cpp', 96, 122) }}">a second run receives the model</a> and
+  saves it as <code>output/modelStateDict.bin</code>.
+</p>
+
+<h2 id="limits">What it doesn’t do</h2>
+<ul>
+  <li>
+    <strong>Go on without a peer.</strong> The leader waits for every follower, so one that drops out stops
+    the round.
+  </li>
+  <li>
+    <strong>Average at different speeds.</strong> The poster and report describe asynchronous averaging. The
+    code averages once per epoch, with everyone waiting.
+  </li>
+  <li>
+    <strong>Start the Python side.</strong> The provider
+    <a href="{{ src('CloudMesh', 'src/Peers/provider.cpp', 21, 31) }}">prints the two commands</a> and a
+    person runs them. The report says the providers do it themselves.
+  </li>
+</ul>
+<p>{{ link("networking", "Peers and networking") }} covers how these messages travel.</p>

@@ -1,3 +1,4 @@
+import cloudmesh_docs
 import jj_cloud_docs
 import jj_docs
 import jj_dojo_docs
@@ -9,6 +10,13 @@ import rml_docs
 BASE_URL = "https://rayaq.ca"
 
 SECTIONS = [
+    {
+        "path": "/cloudmesh",
+        "name": "CloudMesh",
+        "title": "CloudMesh",
+        "summary": "Train one model on several people's computers over a peer-to-peer network.",
+        "docs": cloudmesh_docs,
+    },
     {
         "path": "/rml",
         "name": "rml",
