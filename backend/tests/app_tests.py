@@ -473,3 +473,12 @@ def test_home_chalk_stays_hidden_until_the_script_can_draw():
     assert " hidden" in tools
     assert html.count("data-chalk=") == 3
     assert re.search(r"<button[^>]*data-erase hidden", html)
+
+
+def test_home_chip_starts_in_the_hero_and_waits_for_his_script():
+    html = app_module.app.test_client().get("/").get_data(as_text=True)
+    hero = html.split('<header class="hero">')[1].split("</header>")[0]
+    assert html.count('class="chip"') == 1
+    assert re.search(r'<button class="chip-button"[^>]*aria-label="Say hi to Chip" disabled>', hero)
+    assert html.count('class="ledge"') == 4
+    assert "chip.js" in html
