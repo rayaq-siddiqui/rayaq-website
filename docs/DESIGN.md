@@ -76,7 +76,7 @@ blue "R" lived at `favicon.*`. If the drawing changes, rename the files again. `
   board with the weather now and the next hours, then paper tiles, then the week beside nearby cities.
   A day's icon is its most common daytime weather, not its worst hour.
 - **Simple pages** (search, 404, blog): `.page-title`, an icon next to the `h1`.
-- **Reference sections**: a `base.html` like the existing ones, with the section icon in the sidebar
+- **Reference sections**: a short `base.html` that extends `_reference.html`, with the section icon in the sidebar
   title and the breadcrumb. The overview shows it larger with `.jj-cover`. Layout comes from `jj.css`.
   An overview gets to its diagram and page list quickly: longer background goes in a closed `.jj-about`.
   A `.jj-note` is a colored line beside plain text, not a filled box. The on-page contents are a small
@@ -118,7 +118,7 @@ they/them for anyone whose pronouns are not known.
 ## Adding things
 
 - **Reference section**: `site_index.py` entry, icon, `base.html` with a `data-hue`, a tile in
-  `home.html`, and its path in `PROJECT_LINKS` in `tests/app_tests.py`.
+  `home.html`, and its path in `PROJECT_LINKS` in `tests/app_tests.py`. `docs/REFERENCE_SECTIONS.md` has the rest.
 - **Project**: icon, a `.project` panel in `home.html` and its size in `home.css`.
 - **Blog post**: write it at `/blog/admin`. `backend/bundled_posts/` is only for posts that ship with
   the code.
