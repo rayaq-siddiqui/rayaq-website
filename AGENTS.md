@@ -249,7 +249,7 @@ Each call is one command over SSH — deliberately kept to single, auditable com
     to `PROJECT_LINKS` in `tests/app_tests.py`.
   - The chalk under the links draws on a canvas over the hero (`home.js`). It is hidden until the
     script runs, nothing is saved, and its colors are `--chalk-a/b/c` in `home.css`.
-  - The race in the rml panel (`rml/_race.html`, `race.js`) takes its distances from
+  - The race in the rml panel (`rml/_race.html`, `play.js`) takes its distances from
     `rml_docs.HIGHLIGHTS[0]`, so it always matches the published benchmark.
   - The phone number stays off.
 - **Resume** (`resume_data.py` + `_resume_map.html` + `_resume.html`, included by `resume.html`): all content lives in `resume_data.py` as plain data — edit that file, not the templates, to change resume content. The page is a chalk road of stops (`_resume_map.html`); opening one shows a copy of its story from the full version (`_resume.html`), which is also the no-JavaScript and print version. Each entry's `map` holds its slug and short facts and `used` its skills; both may only repeat what the entry already says. A new entry needs an icon at `static/icons/resume/<slug>.svg`, and a new job also needs a place in `stops` and on both roads. Bullets that need an inline link are pre-authored as HTML strings and rendered with Jinja's `| safe` filter — this is safe because the content is fully author-controlled, not user input; don't apply `| safe` to anything that isn't.

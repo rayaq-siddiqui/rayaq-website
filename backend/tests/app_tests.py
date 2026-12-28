@@ -462,6 +462,23 @@ def test_home_race_is_drawn_from_the_measured_rml_highlight():
         assert name in race
 
 
+def test_home_cloudmesh_scene_sends_data_to_five_peers_and_brings_one_model_back():
+    html = app_module.app.test_client().get("/").get_data(as_text=True)
+    scene = html.split('class="mesh"')[1].split("</svg>")[0]
+    assert scene.count('class="mesh-peer') == scene.count('class="mesh-data') == 5
+    assert scene.count('class="mesh-model"') == 4
+    assert scene.count('class="mesh-crown"') == scene.count('class="mesh-result"') == 1
+
+
+def test_home_scenes_stop_on_an_animation_the_stylesheet_defines():
+    client = app_module.app.test_client()
+    names = re.findall(r'data-play="([^"]+)"', client.get("/").get_data(as_text=True))
+    css = client.get("/static/home.css").get_data(as_text=True)
+    assert names == ["mesh-result", "race"]
+    for name in names:
+        assert f"@keyframes {name} " in css
+
+
 def test_home_chalk_stays_hidden_until_the_script_can_draw():
     html = app_module.app.test_client().get("/").get_data(as_text=True)
     tools = re.search(r'<div class="chalks"[^>]*>', html).group(0)
