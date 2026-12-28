@@ -158,3 +158,12 @@ def test_the_map_file_is_small_and_names_its_source():
 
 def test_weather_styles_use_theme_tokens():
     assert not re.search(r"#[0-9a-fA-F]{3,8}\b", (STATIC / "weather.css").read_text())
+
+
+def test_the_rain_tile_names_snow_from_the_worst_hour_and_old_saves_still_work(client, loaded):
+    state = weather.load()
+    today = state["cities"]["karachi"]["days"][0]
+    today.update(code=1, worst=75)
+    assert weather_view.city_page(state, BY_SLUG["karachi"], NOW)["tiles"]["rain_kind"] == "Snow"
+    del today["worst"]
+    assert weather_view.city_page(state, BY_SLUG["karachi"], NOW)["tiles"]["rain_kind"] == "Rain"

@@ -283,7 +283,7 @@ def _tiles(city, record, now):
         "wind_to": _whole(record["wind_from"] + 180) % 360,
         "humidity": _whole(record["humidity"]),
         "rain": today["rain"],
-        "rain_kind": "Snow" if _sky(today["code"], True)[0] == "snow" else "Rain",
+        "rain_kind": "Snow" if _sky(today.get("worst", today["code"]), True)[0] == "snow" else "Rain",
         "rain_chance": today["chance"],
         "sun_line": " ".join(f"{i * 10},{30 - height * 26:.1f}" for i, height in enumerate(heights)),
         "sun_x": round(day_part * 240, 1),

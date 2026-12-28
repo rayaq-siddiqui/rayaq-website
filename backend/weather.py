@@ -261,6 +261,11 @@ def _as_utc(local_time):
     return int((local_time - datetime(1970, 1, 1)).total_seconds())
 
 
+def _daytime_code(day):
+    codes = [hour[2] for hour in day if 8 <= hour[0].hour < 19] or [hour[2] for hour in day]
+    return max(codes, key=lambda code: (codes.count(code), code))
+
+
 def _days(hours):
     by_date = {}
     for hour in hours:
@@ -270,7 +275,8 @@ def _days(hours):
             "date": date,
             "high": max(hour[1] for hour in day),
             "low": min(hour[1] for hour in day),
-            "code": max(hour[2] for hour in day),
+            "code": _daytime_code(day),
+            "worst": max(hour[2] for hour in day),
             "chance": max((hour[3] for hour in day if hour[3] is not None), default=None),
             "rain": round(sum(hour[4] or 0 for hour in day), 1),
         }

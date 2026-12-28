@@ -52,6 +52,18 @@ def test_one_refresh_loads_every_city(upstream):
     assert record["hours_from"] == NOW // 3600 * 3600
 
 
+def test_a_day_shows_its_usual_daytime_weather_and_keeps_its_worst(monkeypatch):
+    answer = forecasts()
+    codes = answer[0]["hourly"]["weather_code"]
+    codes[3] = 75
+    codes[24 + 8:24 + 11] = [61] * 3
+    codes[48:72] = [0] * 8 + [2] * 5 + [61] * 5 + [0] * 6
+    monkeypatch.setattr(weather, "_request", lambda: answer)
+    weather.refresh(NOW)
+    days = weather.load()["cities"][CITIES[0]["slug"]]["days"]
+    assert [(day["code"], day["worst"]) for day in days[:3]] == [(1, 75), (1, 61), (61, 61)]
+
+
 def test_half_hour_time_zones_start_at_their_own_hour(upstream):
     weather.refresh(NOW)
     assert (weather.load()["cities"]["delhi"]["hours_from"] + 5.5 * 3600) % 3600 == 0
