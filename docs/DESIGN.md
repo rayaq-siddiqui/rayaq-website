@@ -82,10 +82,11 @@ The race in the rml panel reads its distances from `rml_docs.HIGHLIGHTS[0]`. Don
   Chart.js on `/weather`.
 - Motion is short and answers something the visitor did or scrolled to. It is off under
   `prefers-reduced-motion`, and the still frame must make sense by itself.
-- Chip (`_chip.html`, `chip.js`) is the one exception: he lives on the homepage and takes a short walk
-  every few seconds along a chalk line (`.ledge`), in the hero or beside a section heading, whichever is
-  on screen. He stops when hovered or focused, says one short line when tapped, and stands still under
-  reduced motion. One character is enough; don't add more.
+- Chip (`_chip.html`, `chip.js`) is the one exception: he lives on the homepage and stays on screen all the
+  way down. When a chalk line (`.ledge`, in the hero or beside a section heading) scrolls into view he
+  somersaults onto it and strolls; when it leaves he jumps to the bottom right corner and hops until the
+  next one. He pauses when hovered or focused and says one short line when tapped. Under reduced motion he
+  still follows, without the jumping. One character is enough; don't add more.
 - Text meets WCAG AA contrast in both themes. Focus is always visible.
 - Carousel buttons use `aria-disabled` at the ends rather than `disabled`, so focus is not lost.
 - Nothing scrolls sideways at 390px except the carousel, wide tables and code, inside their own boxes.

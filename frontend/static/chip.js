@@ -10,6 +10,8 @@
   let ledge = chip.parentElement;
   let line = 0;
   let x = 0;
+  let roaming = false;
+  let flight;
   let stroll;
   let quiet;
 
@@ -27,10 +29,11 @@
     chip.classList.remove("is-walking");
   };
 
-  const busy = () => document.hidden || still.matches || !visible.has(ledge) || bubble.textContent || button.matches(":hover, :focus-visible");
+  const busy = () => document.hidden || still.matches || bubble.textContent || button.matches(":hover, :focus-visible");
 
   const walk = () => {
     if (busy()) return;
+    if (roaming) return play("is-hopping");
     const far = Math.min(room(), 160);
     if (far < 12) return;
     const step = far * (0.4 + Math.random() * 0.6);
@@ -55,18 +58,41 @@
     chip.classList.add(name);
   };
 
-  const move = () => {
-    if (visible.has(ledge) || chip.contains(document.activeElement)) return;
-    const next = ledges.find((other) => visible.has(other));
-    if (!next) return;
+  const leap = (land) => {
+    const focused = document.activeElement === button;
+    const from = chip.getBoundingClientRect();
     stop();
-    ledge = next;
+    flight?.cancel();
     bubble.textContent = "";
-    ledge.append(chip);
-    chip.classList.remove("faces-left");
-    place(room() * Math.random() * 0.5);
-    play("is-arriving");
+    land();
+    if (focused) button.focus({ preventScroll: true });
+    if (still.matches) return;
+    const to = chip.getBoundingClientRect();
+    const top = Math.min(innerHeight, Math.max(-from.height, from.top));
+    chip.classList.toggle("faces-left", from.left > to.left);
+    flight = chip.animate([{ transform: `translate(${from.left - to.left}px, ${top - to.top}px)` }, { transform: "none" }], { duration: 700, easing: "ease-in-out" });
+    play("is-leaping");
     live();
+  };
+
+  const follow = () => {
+    if (!roaming && visible.has(ledge)) return;
+    const next = ledges.find((other) => visible.has(other));
+    if (next) {
+      leap(() => {
+        roaming = false;
+        ledge = next;
+        chip.classList.remove("is-roaming");
+        ledge.append(chip);
+        place(room() * Math.random() * 0.5);
+      });
+    } else if (!roaming) {
+      leap(() => {
+        roaming = true;
+        chip.classList.add("is-roaming");
+        document.body.append(chip);
+      });
+    }
   };
 
   button.addEventListener("click", () => {
@@ -79,19 +105,18 @@
   });
   button.addEventListener("pointerenter", stop);
   button.addEventListener("focus", stop);
-  button.addEventListener("blur", () => setTimeout(move));
   chip.addEventListener("transitionend", (event) => {
     if (event.target === chip) chip.classList.remove("is-walking");
   });
   chip.addEventListener("animationend", (event) => {
     if (event.animationName === "chip-hop") chip.classList.remove("is-hopping");
-    if (event.animationName === "chip-arrive") chip.classList.remove("is-arriving");
+    if (event.animationName === "chip-leap") chip.classList.remove("is-leaping");
   });
 
   const watch = new IntersectionObserver((entries) => {
     for (const { target, isIntersecting } of entries) visible[isIntersecting ? "add" : "delete"](target);
-    move();
-  }, { threshold: 0.9 });
+    follow();
+  }, { rootMargin: "-84px 0px 0px", threshold: 0.9 });
   const measure = new ResizeObserver(() => {
     if (x > room()) {
       chip.classList.remove("is-walking");
