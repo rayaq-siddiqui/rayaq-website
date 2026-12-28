@@ -110,7 +110,7 @@ pinned upstream code and is maintained by its own scheduled agent, except CloudM
 | `/jj` | `jj_docs.py`, `jj/` | `COMMANDS` is generated from upstream by `specs/jj-tools/gen_commands.py`. `jj.css` is the layout of every section |
 | `/jj-dojo` | `jj_dojo_docs.py`, `jj_dojo/` | Mark what upstream only describes in `docs/intro.md` as *planned* |
 | `/jj-vfs-poc` | `jj_vfs_docs.py`, `jj_vfs/` | jj-lib links are pinned to the crate's own jj-lib version, which can differ from `/jj` |
-| `/jj-commit-cloud-poc` | `jj_cloud_docs.py`, `jj_cloud/` | The same jj-lib rule. `PROTO_ITEMS` lists every service, RPC and message |
+| `/jj-server` | `jj_server_docs.py`, `jj_server/` | The same jj-lib rule. `PROTO_ITEMS` lists every service, RPC and message |
 
 The specs were written for `/<section>` paths, so `/jj-vfs-poc` is `specs/jj-vfs-poc.md`, and so on. Don't
 loosen a spec without the owner's say-so.

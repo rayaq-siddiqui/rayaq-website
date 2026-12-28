@@ -28,7 +28,7 @@ const icon = fs.readFileSync(path.join(STATIC, 'chalk-icon.svg'), 'utf8');
     .readFileSync(path.join(__dirname, 'og.html'), 'utf8')
     .replace('AVATAR_URI', dataUri('avatar.webp', 'image/webp'))
     .replace('FONT_URI', dataUri('fonts/onest.woff2', 'font/woff2'))
-    .replace('ICONS', ['rml', 'leetcode', 'ml-models', 'jj', 'jj-commit-cloud-poc'].map((name) => `<img src="${dataUri(`icons/${name}.svg`, 'image/svg+xml')}" alt="" />`).join(''));
+    .replace('ICONS', ['rml', 'leetcode', 'ml-models', 'jj', 'jj-server'].map((name) => `<img src="${dataUri(`icons/${name}.svg`, 'image/svg+xml')}" alt="" />`).join(''));
   await shoot(og, 1200, 630, 'og.png', false);
   await browser.close();
 })();

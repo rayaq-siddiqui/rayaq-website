@@ -1,5 +1,5 @@
 import cloudmesh_docs
-import jj_cloud_docs
+import jj_server_docs
 import jj_docs
 import jj_dojo_docs
 import jj_vfs_docs
@@ -61,11 +61,11 @@ SECTIONS = [
         "docs": jj_vfs_docs,
     },
     {
-        "path": "/jj-commit-cloud-poc",
-        "name": "Commit Cloud",
-        "title": "jj Commit Cloud internals",
-        "summary": "How jj-commit-cloud-poc stores a jj repository behind a gRPC server.",
-        "docs": jj_cloud_docs,
+        "path": "/jj-server",
+        "name": "jj-server",
+        "title": "jj-server internals",
+        "summary": "How jj-server stores a jj repository behind a gRPC server.",
+        "docs": jj_server_docs,
     },
 ]
 

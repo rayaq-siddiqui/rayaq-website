@@ -1,7 +1,7 @@
-# rayaq.ca/jj-commit-cloud-poc — build progress
+# rayaq.ca/jj-server — build progress
 
-Running log for the daily jj-commit-cloud-poc architecture Routine. Read this first, update it last.
-The contract is `specs/jj-commit-cloud-poc.md` (spec v1); this file records where the build actually stands.
+Running log for the daily jj-server architecture Routine. Read this first, update it last.
+The contract is `specs/jj-server.md` (spec v1); this file records where the build actually stands.
 
 **Last updated:** 2026-12-23 (sixteenth run). Upstream moved 32 more commits to `4e20ca1`
 (jj-lib 0.48.0). The pin is still **held** at `0428ba5` while the owner question below is open.
@@ -9,13 +9,13 @@ The pages stay correct for that commit.
 
 ## Upstream pin
 
-`jj-vcs/jj-commit-cloud-poc@0428ba53c97d3f5de9ecb9e16a6df941d298ffa1` (committed 2026-11-25,
-`jj-lib`/`jj-cli` 0.43.0), analyzed 2026-11-25. Held in `jj_cloud_docs.UPSTREAM`. jj links point
+`jj-vcs/jj-server@0428ba53c97d3f5de9ecb9e16a6df941d298ffa1` (committed 2026-11-25,
+`jj-lib`/`jj-cli` 0.43.0), analyzed 2026-11-25. Held in `jj_server_docs.UPSTREAM`. jj links point
 at the `v0.43.0` tag of `jj-vcs/jj`.
 
 ## §10 acceptance criteria
 
-- [x] `/jj-commit-cloud-poc` renders the §6 diagram and links to every page in §5.
+- [x] `/jj-server` renders the §6 diagram and links to every page in §5.
 - [x] Every §5 page exists, meets its "Must cover" column, and is registered: all eight are
       `ready: True`.
 - [x] `object-ids` meets all seven §8 items with at least two SVG diagrams (three); `cli` has its
@@ -23,7 +23,7 @@ at the `v0.43.0` tag of `jj-vcs/jj`.
 - [x] `protobufs` covers both `.proto` files, every RPC and every field.
 - [x] Every source link is pinned (`UPSTREAM.commit` or `v<jj_lib_version>`; tested).
 - [x] §7.5 tests exist and pass (144 tests in the suite, all sections).
-- [x] Homepage card links to `/jj-commit-cloud-poc`.
+- [x] Homepage card links to `/jj-server`.
 - [x] Mobile at 390px: no horizontal page scroll on the index and every ready page (headless
       Chromium, fourth run; no page changed since).
 - [x] The daily Routine has run in maintenance mode (runs two to eleven: no upstream
@@ -68,7 +68,7 @@ changed. §9.3 forbids moving the pin while pages are half-built, so no page cha
 
 ## Older runs
 
-Keep only the latest run here; the history is in `jj log -p specs/jj-commit-cloud-poc-progress.md`.
+Keep only the latest run here; the history is in `jj log -p specs/jj-server-progress.md`.
 
 How the checked values were made: the `protobufs` field tables come from a scratch parser; the
 `object-ids` IDs from a scratch crate making `hash_utils.rs`'s `gix` calls, checked with
@@ -120,9 +120,6 @@ Maintenance per §9: each run, compare upstream `HEAD` with the pin. If it moved
   until the rebuild lands; approve, trim or reject the additions above; or revise the spec
   (v1 lists eight pages). Nothing is rebuilt until the owner decides; until then each weekly
   run re-checks upstream and refreshes this section.
-- **Rename to jj-server.** Upstream is now "jj-server" (`49bca4b`), with a thin client and
-  `jj_server.v1` APIs. Should `/jj-commit-cloud-poc` keep its name and slug, or move (with a
-  redirect)? Spec v1 names the old project, so this is the owner's call.
 - **The gaps below describe the pin.** Many look addressed upstream (authentication, SQLite,
   `DeleteWorkspace`, shared repositories via projects), but that is unverified until the
   rebuild re-reads the code.

@@ -17,7 +17,7 @@ PROJECT_LINKS = [
     "/jj",
     "/jj-dojo",
     "/jj-vfs-poc",
-    "/jj-commit-cloud-poc",
+    "/jj-server",
 ]
 
 
@@ -240,21 +240,21 @@ def test_home_keeps_cloudmesh_out_of_the_references():
     assert 'href="/cloudmesh"' not in references.split("</section>")[0]
 
 
-def test_jj_cloud_returns_200():
+def test_jj_server_returns_200():
     client = app_module.app.test_client()
 
-    response = client.get("/jj-commit-cloud-poc")
+    response = client.get("/jj-server")
 
     assert response.status_code == 200
-    assert "Commit Cloud architecture" in response.get_data(as_text=True)
+    assert "jj-server architecture" in response.get_data(as_text=True)
 
 
-def test_home_links_to_jj_cloud_page():
+def test_home_links_to_jj_server_page():
     client = app_module.app.test_client()
 
     body = client.get("/").get_data(as_text=True)
 
-    assert 'href="/jj-commit-cloud-poc"' in body
+    assert 'href="/jj-server"' in body
 
 
 def test_ml_models_returns_200():

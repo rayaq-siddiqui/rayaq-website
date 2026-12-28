@@ -179,7 +179,7 @@ To mark a command page ready, add its slug to `COMMAND_PAGE_OVERRIDES` with
   sandbox has an older toolchain.
 - **Monospace text in diagrams.** Several `/jj` diagrams set `font-family="monospace"` on SVG
   text, but `jj.css`'s `.jj-diagram svg text` rule overrides presentation attributes, so that
-  text renders in the sans font. It's cosmetic only. A small `jj.css` class (as `/jj-commit-cloud-poc`
+  text renders in the sans font. It's cosmetic only. A small `jj.css` class (as `/jj-server`
   now uses) would fix it in a later run.
 - **`jj commit` and immutability.** `cmd_commit` makes no `check_rewritable` call of its own,
   unlike `describe`. The page states only that, without claiming what happens if `@` is

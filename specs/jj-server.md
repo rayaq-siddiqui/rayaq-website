@@ -1,19 +1,22 @@
-# rayaq.ca/jj-commit-cloud-poc — jj Commit Cloud proof-of-concept architecture reference
+# rayaq.ca/jj-server — jj-server architecture reference
 
 **Status:** approved for build · **Owner:** Rayaq Siddiqui · **Spec version:** 1 (2026-10-03)
 
-This is the product and technical contract for `rayaq.ca/jj-commit-cloud-poc`. The daily
+This is the product and technical contract for `rayaq.ca/jj-server`. The daily
 implementation Routine builds and maintains the section against it. Build progress lives in
-`specs/jj-commit-cloud-poc-progress.md`. Don't edit this spec without the owner's say-so. If
+`specs/jj-server-progress.md`. Don't edit this spec without the owner's say-so. If
 the code and the spec disagree, fix the code or record a deliberate deviation in the
 progress file.
 
 ---
 
+**Renamed:** upstream renamed jj-commit-cloud-poc to jj-server, and the owner asked for the section to follow
+(2026-12-28). It moved from `/jj-commit-cloud-poc`, which redirects here for good; keep the redirect.
+
 ## 1. Goal
 
-`rayaq.ca/jj-commit-cloud-poc` is a very detailed, always-current reference to the internal
-architecture of [jj-commit-cloud-poc](https://github.com/jj-vcs/jj-commit-cloud-poc), a
+`rayaq.ca/jj-server` is a very detailed, always-current reference to the internal
+architecture of [jj-server](https://github.com/jj-vcs/jj-server), a
 proof-of-concept "commit cloud": a gRPC server that stores a jj repository's commits, trees,
 files, operations, views and op heads, plus client implementations of jj-lib's storage
 traits and a custom `jj` binary that uses them. Someone who has read it should be able to:
@@ -49,7 +52,7 @@ It's a reference, not a tutorial. Every page opens with a short plain-language s
    in `backend/requirements.txt`.
 3. **Every claim is sourced.** Each message, RPC, trait implementation, flow and algorithm
    links to the exact upstream file, pinned to the analyzed commit
-   (`https://github.com/jj-vcs/jj-commit-cloud-poc/blob/<sha>/<path>#L<start>-L<end>`).
+   (`https://github.com/jj-vcs/jj-server/blob/<sha>/<path>#L<start>-L<end>`).
    Claims about jj-lib or jj-cli APIs link to `github.com/jj-vcs/jj` at the tag matching
    the `jj-lib` version in the workspace's `Cargo.toml` files (`v<version>`), never `main`.
 4. **Pinned to one upstream commit.** The whole section describes exactly one commit,
@@ -72,8 +75,8 @@ It's a reference, not a tutorial. Every page opens with a short plain-language s
 ## 4. Information architecture
 
 ```
-/jj-commit-cloud-poc              Overview: summary, the architecture diagram, page index
-/jj-commit-cloud-poc/<slug>       One deep-dive page per topic (§5)
+/jj-server              Overview: summary, the architecture diagram, page index
+/jj-server/<slug>       One deep-dive page per topic (§5)
 ```
 
 - Every page shares one layout: a section nav, a breadcrumb, an on-page table of contents
@@ -85,7 +88,7 @@ It's a reference, not a tutorial. Every page opens with a short plain-language s
 
 ## 5. Page inventory
 
-Paths are relative to the jj-commit-cloud-poc repo root.
+Paths are relative to the jj-server repo root.
 
 | Slug | Title | Must cover | Source set |
 |---|---|---|---|
@@ -106,7 +109,7 @@ a deliberate addition until the owner folds it into this table.
 
 ## 6. The architecture diagram
 
-The `/jj-commit-cloud-poc` index page centres on one large diagram. Requirements:
+The `/jj-server` index page centres on one large diagram. Requirements:
 
 - **Hand-authored inline SVG**. No JS rendering library, no external image.
 - Shows, left to right or top to bottom: the user's `jj` binary (stock jj-cli commands plus
@@ -136,7 +139,7 @@ Field tables: **Field · Type · Proto # · Meaning · jj-lib type · Source**.
 
 ```python
 UPSTREAM = {
-    "repo": "https://github.com/jj-vcs/jj-commit-cloud-poc",
+    "repo": "https://github.com/jj-vcs/jj-server",
     "commit": "<40-char sha>",
     "commit_date": "YYYY-MM-DD",
     "jj_lib_version": "<jj-lib version from the workspace Cargo.toml files>",
@@ -152,7 +155,7 @@ link goes through one of them. Never link `blob/main`.
 
 Shared by every reference section: see `docs/REFERENCE_SECTIONS.md`.
 
-### 7.5 Tests (`backend/tests/jj_cloud_docs_tests.py`, plus `app_tests.py` additions)
+### 7.5 Tests (`backend/tests/jj_server_docs_tests.py`, plus `app_tests.py` additions)
 
 Beyond the shared tests:
 
@@ -183,15 +186,15 @@ The flagship page. It must explain, with source links:
 
 ## 9. Keeping it current (the daily Routine)
 
-A Routine ("rayaq.ca/jj-commit-cloud-poc — architecture reference agent") runs once a day.
+A Routine ("rayaq.ca/jj-server — architecture reference agent") runs once a day.
 Each run:
 
-1. Clones `jj-vcs/jj-commit-cloud-poc` at `HEAD` into scratch space (never into this repo).
+1. Clones `jj-vcs/jj-server` at `HEAD` into scratch space (never into this repo).
    Clones `jj-vcs/jj` at tag `v<jj_lib_version>` too, when a page needs to check a jj API.
 2. Compares upstream `HEAD` with `UPSTREAM.commit` and lists the pages whose §5 source sets
    changed, plus any new crate, module, RPC or storage engine.
 3. **Build phase**: builds the next item from the queue in
-   `specs/jj-commit-cloud-poc-progress.md`. Build order: the scaffold (module, routes,
+   `specs/jj-server-progress.md`. Build order: the scaffold (module, routes,
    layout, tests, homepage tile, `AGENTS.md` notes), `protobufs`, the §6 diagram,
    `object-ids`, `client-backend`, `client-op-store`, `server`, `storage`, `cli`,
    `testing`, then any queued additions. The pin isn't bumped while a page is half-built.
@@ -199,22 +202,22 @@ Each run:
    going): updates every affected page to match the new `HEAD`, refreshes `PROTO_ITEMS`
    and the jj-lib version, then bumps `UPSTREAM` in the same commit as the content changes.
    If nothing changed, it bumps the pin and dates only.
-5. Runs the full test suite and starts the app to check `/jj-commit-cloud-poc` and every
+5. Runs the full test suite and starts the app to check `/jj-server` and every
    page return 200, then pushes small commits straight to `main` (with jj, as `AGENTS.md` says,
    never force).
-6. Rewrites `specs/jj-commit-cloud-poc-progress.md`: status, pin, what changed, open gaps,
+6. Rewrites `specs/jj-server-progress.md`: status, pin, what changed, open gaps,
    queue.
 
 ## 10. Acceptance criteria
 
-- [ ] `/jj-commit-cloud-poc` renders the §6 diagram and links to every page in §5.
+- [ ] `/jj-server` renders the §6 diagram and links to every page in §5.
 - [ ] Every §5 page exists, meets its "Must cover" column, and is registered.
 - [ ] `object-ids` meets all seven §8 items with at least two SVG diagrams; `cli` has its
       sequence diagram.
 - [ ] `protobufs` covers both `.proto` files, every RPC and every field.
 - [ ] Every source link is pinned (`UPSTREAM.commit` or `v<jj_lib_version>`).
 - [ ] §7.5 tests exist and pass.
-- [ ] Homepage tile links to `/jj-commit-cloud-poc`.
+- [ ] Homepage tile links to `/jj-server`.
 - [ ] Mobile at 390px: no horizontal page scroll; diagrams scroll inside their container.
 - [ ] The daily Routine has run at least once in maintenance mode and either bumped the pin
       or recorded "no relevant upstream change".

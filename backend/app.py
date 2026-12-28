@@ -1,6 +1,6 @@
 import time
 
-from flask import Flask, Response, abort, jsonify, render_template, request
+from flask import Flask, Response, abort, jsonify, redirect, render_template, request, url_for
 
 import blog
 import blog_routes
@@ -133,6 +133,12 @@ def add_section(path, docs):
 
 for section in site_index.SECTIONS:
     add_section(section["path"], section["docs"])
+
+
+@app.route("/jj-commit-cloud-poc")
+@app.route("/jj-commit-cloud-poc/<slug>")
+def renamed_jj_server(slug=None):
+    return redirect(url_for("jj_server", slug=slug), code=301)
 
 
 @app.route("/search")

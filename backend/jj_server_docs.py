@@ -2,7 +2,7 @@ import jj_docs
 import reference_docs
 
 UPSTREAM = {
-    "repo": "https://github.com/jj-vcs/jj-commit-cloud-poc",
+    "repo": "https://github.com/jj-vcs/jj-server",
     "commit": "0428ba53c97d3f5de9ecb9e16a6df941d298ffa1",
     "commit_date": "2026-11-25",
     "jj_lib_version": "0.43.0",
@@ -156,7 +156,7 @@ def find_page(slug):
 
 def render(slug, render_template):
     return reference_docs.render(
-        "jj_cloud",
+        "jj_server",
         PAGES,
         slug,
         render_template,
