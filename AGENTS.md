@@ -92,8 +92,8 @@ new entry needs an icon in `static/icons/resume/`; a new job also needs a place 
   backs them up; the admin can download them all.
 - The password is set by running `set_blog_password.py` on the VM as `rayaq`. Only its hash is stored. Never
   commit a password or put one in a command line.
-- A file in `bundled_posts/` is published once, by the first deploy that ships it. After that, the post is
-  edited in the admin, not in the file.
+- A file in `bundled_posts/` is published by the first deploy that ships it. Later changes to the file
+  reach the live post only until the owner first saves it in the admin; after that, edit it there.
 - `authors` lists the author first, then the co-authors.
 
 **Reference sections.** Shared rules are in `docs/REFERENCE_SECTIONS.md`. Every section is static, links to
@@ -117,7 +117,7 @@ loosen a spec without the owner's say-so.
 
 `.github/workflows/ci-cd.yml` runs the tests on every push and pull request. On `main`, if they pass, it
 connects to the VM, pulls, installs `requirements.txt`, restarts the service, waits for `/health`, then
-publishes any new bundled post.
+publishes any new or changed bundled post.
 
 - `main` needs a pull request, an approval and passing tests from everyone except the owner, who can push.
 - CI deploys with its own SSH key (`VM_SSH_KEY`, `VM_HOST` and `VM_USER` secrets). To revoke it, remove its line

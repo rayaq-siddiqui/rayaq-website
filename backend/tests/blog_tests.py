@@ -279,7 +279,7 @@ def test_exported_posts_can_be_read_back():
 def test_bundled_posts_are_published_once(client):
     slugs = [path.stem for path in blog.BUNDLED_POSTS.glob("*.md")]
     assert "redesigning-this-site" in slugs
-    assert blog.add_bundled_posts() == sorted(slugs)
+    assert blog.add_bundled_posts() == [f"Published /blog/{slug}" for slug in sorted(slugs)]
     for slug in slugs:
         assert client.get(f"/blog/{slug}").status_code == 200
     assert blog.add_bundled_posts() == []
@@ -291,6 +291,57 @@ def test_bundled_posts_stay_deleted():
         blog.delete_post(post["id"])
     assert blog.add_bundled_posts() == []
     assert blog.published_posts() == []
+
+
+@pytest.fixture
+def ship(monkeypatch, tmp_path):
+    """Ship a version of one bundled post, as a deploy would."""
+    folder = tmp_path / "bundled"
+    folder.mkdir()
+    monkeypatch.setattr(blog, "BUNDLED_POSTS", folder)
+
+    def deploy(body):
+        (folder / "shipped.md").write_text(
+            '---\ntitle: "Shipped"\nsummary: "Short"\nauthors: "Claude"\npublished: true\n'
+            f'published_at: "2026-12-27T20:30:00-08:00"\n---\n\n{body}\n',
+            encoding="utf-8",
+        )
+        return blog.add_bundled_posts()
+
+    return deploy
+
+
+def test_an_untouched_bundled_post_is_updated_once(ship):
+    publish()
+    other = blog.get_published("first-post")[0]
+    assert ship("Old words") == ["Published /blog/shipped"]
+    before = blog.get_published("shipped")[0]
+    assert ship("New words") == ["Updated /blog/shipped"]
+    assert blog.get_published("shipped")[0] == {**before, "body": "New words", "html": "<p>New words</p>"}
+    assert ship("New words") == []
+    assert blog.get_published("first-post")[0] == other
+
+
+@pytest.mark.parametrize("change", [{"body": "Owner's words"}, {"title": "Owner's title"}, {"slug": "moved"}, {}])
+def test_a_bundled_post_saved_in_the_admin_is_never_overwritten(ship, change):
+    ship("Old words")
+    form = {"title": "Shipped", "summary": "Short", "authors": "Claude", "slug": "shipped", "body": "Old words"}
+    saved = {**form, **change}
+    blog.save_post(blog.get_published("shipped")[0]["id"], blog.clean(saved), published=True)
+    before = blog.published_posts()
+    assert ship("New words") == []
+    assert blog.published_posts() == before
+
+
+def test_unpublished_and_deleted_bundled_posts_are_left_alone(ship):
+    ship("Old words")
+    post_id = blog.get_published("shipped")[0]["id"]
+    form = {"title": "Shipped", "summary": "Short", "authors": "Claude", "slug": "shipped", "body": "Old words"}
+    blog.save_post(post_id, blog.clean(form), published=False)
+    assert ship("New words") == []
+    assert blog.published_posts() == []
+    blog.delete_post(post_id)
+    assert ship("Newer words") == []
 
 
 def test_post_page_has_link_preview_tags(client):

@@ -257,17 +257,30 @@ def parse_export(text):
 
 
 def add_bundled_posts():
-    """Publish each post shipped in the repo once, so later edits and deletes in the admin stick."""
-    added = []
+    """Publish each post shipped in the repo, and bring it up to date until the owner first touches it.
+
+    Any save in the admin moves updated_at away from the shipped moment, so an edited, unpublished or
+    deleted post is left alone.
+    """
+    changed = []
     for path in sorted(BUNDLED_POSTS.glob("*.md")):
         form, published_at = parse_export(path.read_text(encoding="utf-8"))
         fields = clean({**form, "slug": path.stem})
         moment = datetime.fromisoformat(published_at).astimezone(timezone.utc).isoformat()
+        row = {**fields, "authors": ", ".join(fields["authors"]), "moment": moment}
         with connect(create=True) as connection:
             marker = connection.execute(
                 "INSERT OR IGNORE INTO settings (key, value) VALUES (?, ?)", (f"bundled:{fields['slug']}", moment)
             )
             if not marker.rowcount:
+                update = connection.execute(
+                    "UPDATE posts SET title = :title, summary = :summary, authors = :authors, body = :body"
+                    " WHERE slug = :slug AND published = 1 AND published_at = :moment AND updated_at = :moment"
+                    " AND (title, summary, authors, body) IS NOT (:title, :summary, :authors, :body)",
+                    row,
+                )
+                if update.rowcount:
+                    changed.append(f"Updated /blog/{fields['slug']}")
                 continue
             errors = _validate(connection, fields, None, True)
             if errors:
@@ -275,10 +288,10 @@ def add_bundled_posts():
             connection.execute(
                 "INSERT INTO posts (slug, title, summary, authors, body, published, published_at, updated_at)"
                 " VALUES (:slug, :title, :summary, :authors, :body, 1, :moment, :moment)",
-                {**fields, "authors": ", ".join(fields["authors"]), "moment": moment},
+                row,
             )
-        added.append(fields["slug"])
-    return added
+        changed.append(f"Published /blog/{fields['slug']}")
+    return changed
 
 
 def page_entries():
