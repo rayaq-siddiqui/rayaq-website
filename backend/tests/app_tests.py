@@ -13,7 +13,6 @@ PHONE_NUMBER = re.compile(r"\(?\b\d{3}\)?[\s.-]\d{3}[\s.-]\d{4}\b")
 
 PROJECT_LINKS = [
     "/rml",
-    "/weather",
     "/leetcode",
     "/ml-models",
     "/jj",
@@ -349,9 +348,7 @@ def test_home_leads_projects_with_the_capstone():
 
     links = [
         'href="https://github.com/DCP-CloudMesh/CloudMesh"',
-        'href="https://github.com/DCP-CloudMesh/DistributedML"',
         'href="/rml"',
-        'href="/weather"',
         'id="references"',
         'href="/leetcode"',
     ]
@@ -372,8 +369,6 @@ def test_home_project_links_all_resolve():
     client = app_module.app.test_client()
 
     for link in PROJECT_LINKS:
-        if link == "/weather":
-            continue
         assert client.get(link).status_code == 200, link
 
 
@@ -473,3 +468,12 @@ def test_home_chalk_stays_hidden_until_the_script_can_draw():
     assert " hidden" in tools
     assert html.count("data-chalk=") == 3
     assert re.search(r"<button[^>]*data-erase hidden", html)
+
+
+def test_home_chip_starts_in_the_hero_and_waits_for_his_script():
+    html = app_module.app.test_client().get("/").get_data(as_text=True)
+    hero = html.split('<header class="hero">')[1].split("</header>")[0]
+    assert html.count('class="chip"') == 1
+    assert re.search(r'<button class="chip-button"[^>]*aria-label="Say hi to Chip" disabled>', hero)
+    assert html.count('class="ledge"') == 4
+    assert "chip.js" in html

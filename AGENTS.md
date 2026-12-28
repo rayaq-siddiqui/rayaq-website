@@ -244,8 +244,7 @@ Each call is one command over SSH — deliberately kept to single, auditable com
   the resume is linked, not inlined. The order is the owner's: blog, Projects, Useful references.
   - Blog is a sideways-scrolling carousel: 2.5 cards wide on a laptop, ten posts at most, ending in an
     arrow to `/blog`. It always shows, with one short line when `posts` is empty.
-  - Projects leads with CloudMesh (the owner's capstone) and DistributedML, both linking to GitHub,
-    then rml, then weather.
+  - Projects is only CloudMesh (the owner's capstone, with DistributedML as part of its story), then rml.
   - Useful references holds the reference sections. When one ships, add its tile there and its path
     to `PROJECT_LINKS` in `tests/app_tests.py`.
   - The chalk under the links draws on a canvas over the hero (`home.js`). It is hidden until the

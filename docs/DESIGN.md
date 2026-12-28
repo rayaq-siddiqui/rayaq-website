@@ -24,8 +24,8 @@ Don't reverse these without asking the owner.
 - The order is hero, blog, Projects, Useful references.
 - The blog section always shows, even with no posts. It is a carousel with 2.5 cards in view on a
   laptop, ten posts at most, and an arrow to `/blog` as the last item.
-- Projects are CloudMesh, DistributedML, rml, then weather. rml gets the race, so it stays the most
-  striking panel.
+- Projects are only CloudMesh, then rml, each a full-width panel. rml gets the race, so it stays the
+  most striking one. DistributedML belongs inside CloudMesh, and weather is in the sections menu.
 - Useful references are the reference sections, as round icon tiles.
 - The resume is linked from the hero, never inlined. The phone number is not published.
 - The blog admin is not linked from any public page.
@@ -86,6 +86,11 @@ The race in the rml panel reads its distances from `rml_docs.HIGHLIGHTS[0]`. Don
   Chart.js on `/weather`.
 - Motion is short and answers something the visitor did or scrolled to. It is off under
   `prefers-reduced-motion`, and the still frame must make sense by itself.
+- Chip (`_chip.html`, `chip.js`) is the one exception: he lives on the homepage and stays on screen all the
+  way down. When a chalk line (`.ledge`, in the hero or beside a section heading) scrolls into view he
+  somersaults onto it and strolls; when it leaves he jumps to the bottom right corner and hops until the
+  next one. He pauses when hovered or focused and says one short line when tapped. Under reduced motion he
+  still follows, without the jumping. One character is enough; don't add more.
 - Text meets WCAG AA contrast in both themes. Focus is always visible.
 - Carousel buttons use `aria-disabled` at the ends rather than `disabled`, so focus is not lost.
 - Nothing scrolls sideways at 390px except the carousel, wide tables and code, inside their own boxes.

@@ -229,7 +229,7 @@ def test_every_section_has_its_own_icon():
 def test_projects_come_in_the_owners_order(client):
     html = client.get("/").get_data(as_text=True)
     names = re.findall(r'class="project project-([a-z]+)', html)
-    assert names == ["cloudmesh", "distributedml", "rml", "weather"]
+    assert names == ["cloudmesh", "rml"]
 
 
 @pytest.mark.parametrize("section", site_index.SECTIONS, ids=lambda section: section["path"])

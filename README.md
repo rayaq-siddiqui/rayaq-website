@@ -4,7 +4,7 @@ Personal website, live at [rayaq.ca](https://rayaq.ca). Flask backend, server-re
 
 ## Pages
 
-- `/`: homepage: a chalkboard avatar and links, a carousel of the latest blog posts, then projects ([CloudMesh](https://github.com/DCP-CloudMesh/CloudMesh), DistributedML, rml, weather) and useful references
+- `/`: homepage: a chalkboard avatar and links, a carousel of the latest blog posts, then projects ([CloudMesh](https://github.com/DCP-CloudMesh/CloudMesh), rml) and useful references
 - `/blog`: blog posts, with an Atom feed at `/blog/feed.xml`. Posts are written in a password-protected admin and stored on the server, not in this repo.
 - `/rml`: a source-linked reference to [rml](https://github.com/rayaq-siddiqui/rml), a C++ machine learning library and LLM runtime, with deep-dive pages at `/rml/<page>`
 - `/weather`: live weather dashboard for four cities, with an hourly forecast chart; follows the light/dark setting like the homepage
