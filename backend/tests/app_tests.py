@@ -263,7 +263,7 @@ def test_ml_models_returns_200():
     response = client.get("/ml-models")
 
     assert response.status_code == 200
-    assert "ML model architectures" in response.get_data(as_text=True)
+    assert "Machine learning" in response.get_data(as_text=True)
 
 
 
