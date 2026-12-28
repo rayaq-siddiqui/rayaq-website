@@ -136,8 +136,8 @@ build once research is done.
   `complexity-analysis`, `dp-fundamentals`, `interview-approach`, `segment-trees`,
   `fenwick-trees`, `string-matching`, `bitmask-dp`.
 
-- **Pull before every change (2026-10-09, owner).** The Routine runs `git pull --rebase
-  origin main` before it starts each page or any other development, not only at the start of a
+- **Pull before every change (2026-10-09, owner).** The Routine fetches and
+  rebases with jj (steps in `AGENTS.md`) before it starts each page or any other development, not only at the start of a
   run, and re-reads this file if anything came in.
 
 - **Audit checks (2026-10-12).** Audit runs render every ready page and check internal links and

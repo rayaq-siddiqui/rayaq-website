@@ -389,6 +389,9 @@ Each call is one command over SSH — deliberately kept to single, auditable com
   - jj leaves Git on a detached `HEAD`. That is normal; don't check out a branch to "fix" it.
   - If `main` looks diverged, the clone is probably shallow. Run `tools/install_jj.sh` again
     and look once more before changing anything.
+  - Some scheduled task prompts and specs were written before the December 2026 redesign. Where one
+    gives git commands, a `Co-Authored-By` line for the owner or a file that no longer exists,
+    follow this file, `docs/DESIGN.md` and the current code instead.
 
 - The owner is the author of every commit, and agents are only co-authors. Author and commit as
   `Rayaq Siddiqui <rayaq05@hotmail.com>`, never as the agent's own identity. Before pushing, check

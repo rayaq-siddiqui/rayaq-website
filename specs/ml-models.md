@@ -538,7 +538,7 @@ Derived from those three:
 A Routine ("rayaq.ca/ml-models — architecture reference agent") runs every 5 hours while
 the queue has unbuilt pages. Each build run:
 
-1. **Starts clean.** It syncs with `origin/main` (`git pull`), then reads `AGENTS.md`, this
+1. **Starts clean.** It syncs with `main@origin` (jj, see `AGENTS.md`), then reads `AGENTS.md`, this
    spec and the progress file. The owner set on 2026-10-09 that it always pulls before
    starting any development: again before each page and before any Maintain or audit
    change, since other Routines push to `main` during its runs.
