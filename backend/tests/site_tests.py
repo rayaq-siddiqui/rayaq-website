@@ -228,6 +228,14 @@ def test_every_listed_page_has_an_icon(client, path):
     assert client.get(f"/static/{site_index.icon_for(path)}").mimetype == "image/svg+xml"
 
 
+@pytest.mark.parametrize("path", META_PATHS)
+def test_every_static_file_a_page_asks_for_exists(client, path):
+    html = client.get(path).get_data(as_text=True)
+    files = set(re.findall(r'(?:href|src)="/static/([^"?#]+)', html))
+    assert files
+    assert not [name for name in files if not (STATIC / name).is_file()]
+
+
 def test_every_section_has_its_own_icon():
     assert set(SECTION_PATHS) <= set(site_index.PAGES_WITH_ICONS)
 
