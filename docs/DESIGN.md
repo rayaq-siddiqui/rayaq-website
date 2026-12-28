@@ -1,0 +1,107 @@
+# Design guide
+
+How rayaq.ca looks and why. Read this before changing any page, template, stylesheet or icon, and
+update it in the same commit when a decision here changes. The specs in `specs/` decide what each
+section says; this file decides how it looks.
+
+## The idea
+
+A personal site that feels like a chalkboard hung in a code search tool. It should be fun, calm and
+quick to read. Someone landing on `/` should know who this is from the first screen.
+
+- **Chalkboard**: the avatar is a chalk cartoon on a green board. Its colors, wobbly badge shape and
+  hand-drawn look carry through every icon, the topbar, the browser-tab icon and the link preview.
+- **Code search**: mono `//section` labels in the topbar and one search box. This is the engineering
+  nod. Never use Google's name, logo or brand colors as branding.
+
+When the two pull apart, the chalkboard wins on `/`, and readability wins on reference pages.
+
+## Owner's decisions
+
+Don't reverse these without asking the owner.
+
+- The homepage is minimal and icon-led: a few words per item, no paragraphs, no stat grids.
+- The order is hero, blog, Projects, Useful references.
+- The blog section always shows, even with no posts. It is a carousel with 2.5 cards in view on a
+  laptop, ten posts at most, and an arrow to `/blog` as the last item.
+- Projects are CloudMesh, DistributedML, rml, then weather. rml gets the race, so it stays the most
+  striking panel.
+- Useful references are the reference sections, as round icon tiles.
+- The resume is linked from the hero, never inlined. The phone number is not published.
+- The blog admin is not linked from any public page.
+
+## Tokens
+
+Every color, radius and font is a custom property on `:root` in `frontend/static/style.css`, redefined
+once for dark mode. Never write a raw color in another stylesheet.
+
+| Tokens | Use |
+|---|---|
+| `--site-*` | Page background, surfaces, borders, text, accent. Keep them 6-digit hex; `script.js` and the tests parse them |
+| `--blue`, `--green`, `--amber`, `--red` | Hue text; `-soft` is the fill, `--on-*-soft` is text on it, `-vivid` is for illustration only |
+| `--board*`, `--on-board*`, `--chalk` | Chalkboard panels and what is drawn on them |
+| `--board-avatar`, `--on-badge`, `--runner*` | Avatar backdrop, badge text and the race |
+| `--radius-s/m/l`, `--ease`, `--shape-9` | Corners, motion curve and the wobbly badge mask |
+
+Onest is the text font and JetBrains Mono is for labels, code and numbers. Both are served from
+`static/fonts/`. A reference section picks one hue with `data-hue` on `<body>`.
+
+## Icons
+
+Icons do most of the work, so each new section or project needs its own, drawn by hand to match.
+
+- One SVG at `static/icons/<path>.svg`, `viewBox="0 0 100 100"`, used through `<img alt="">` beside
+  visible text.
+- Start from the wobbly badge path the other icons share, filled with one flat color.
+- Draw one clear object with thick dark outlines, rounded joins and two or three vivid fills. Many have
+  a small face. No gradients, shadows, text or stock icon sets.
+- Check it at 40px and 240px, on light and dark.
+
+The browser-tab icon is the chalk avatar: `chalk-icon.svg`, `chalk-icon.png` and
+`chalk-touch-icon.png`, linked from `templates/_icons.html`. Every page must include that file, directly
+or through `_meta.html`. The names are deliberate: Safari caches icons for a long time, and an earlier
+blue "R" lived at `favicon.*`. If the drawing changes, rename the files again. `app.py` still answers
+`/favicon.ico` and `/apple-touch-icon.png` with the current icon. Regenerate the PNGs and `og.png` with
+`node tools/site/render_images.js`.
+
+## Page patterns
+
+- **Every page**: `_meta.html`, `_topbar.html` and `_footer.html`.
+- **Simple pages** (weather, search, 404, blog): `.page-title`, an icon next to the `h1`.
+- **Reference sections**: a `base.html` like the existing ones, with the section icon in the sidebar
+  title and the breadcrumb. The overview shows it larger with `.jj-cover`. Layout comes from `jj.css`.
+- **Homepage project**: a `.project` panel with an icon, a name, one short line and at most one number.
+  The number must be true and traceable to its source.
+- **Homepage reference**: a `tile(...)` line in `home.html`.
+
+The race in the rml panel reads its distances from `rml_docs.HIGHLIGHTS[0]`. Don't hard-code them.
+
+## Behavior
+
+- Every page works without JavaScript. Scripts only add to it, and there are no JS libraries except
+  Chart.js on `/weather`.
+- Motion is short and answers something the visitor did or scrolled to. It is off under
+  `prefers-reduced-motion`, and the still frame must make sense by itself.
+- Text meets WCAG AA contrast in both themes. Focus is always visible.
+- Carousel buttons use `aria-disabled` at the ends rather than `disabled`, so focus is not lost.
+- Nothing scrolls sideways at 390px except the carousel, wide tables and code, inside their own boxes.
+
+## Words
+
+Short, plain and specific. Labels say what something is ("How Jujutsu works"), not how good it is. Use
+they/them for anyone whose pronouns are not known.
+
+## Adding things
+
+- **Reference section**: `site_index.py` entry, icon, `base.html` with a `data-hue`, a tile in
+  `home.html`, and its path in `PROJECT_LINKS` in `tests/app_tests.py`.
+- **Project**: icon, a `.project` panel in `home.html` and its size in `home.css`.
+- **Blog post**: write it at `/blog/admin`. `backend/bundled_posts/` is only for posts that ship with
+  the code.
+
+## Before pushing
+
+1. Run the test suite. It covers contrast, icons, links and the homepage order.
+2. Look at the page at 1280px and 390px, in light and dark. Look at each part, not only for overflow:
+   the race once collapsed to 8px wide on phones while every automated check passed.
+3. Check it with reduced motion on.

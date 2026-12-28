@@ -159,7 +159,8 @@ has `"ready": True`, and 404s otherwise. Both go through `rendered_pages.get`.
 - Every ready page has the §6 sections in order, the Pattern signals table, at least two
   accessible SVGs, renders with 200, and links internally only to ready pages.
 - Every worked-example helper returns the values its page shows.
-- Unknown and not-ready slugs 404; the homepage links to `/leetcode`.
+- Unknown and not-ready slugs 404; the homepage links to `/leetcode` with the first
+  tile under "Useful references". The tile, icon and page headers follow `docs/DESIGN.md`.
 
 ## 8. The Routine
 

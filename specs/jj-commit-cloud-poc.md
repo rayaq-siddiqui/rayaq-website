@@ -79,7 +79,8 @@ It's a reference, not a tutorial. Every page opens with a short plain-language s
 - Every page shares one layout: a section nav, a breadcrumb, an on-page table of contents
   built from its `h2`/`h3`, and a footer showing the pinned upstream commit, its date, the
   `jj-lib` version, and the date of the last analysis.
-- Pages are reachable from the homepage through a "jj Commit Cloud internals" feature card.
+- Pages are reachable from the homepage through the "Commit Cloud" tile under "Useful references".
+  The tile, icon and page headers follow `docs/DESIGN.md`.
 - Unknown slugs return 404. There is no catch-all. Headings have stable `id` anchors.
 
 ## 5. Page inventory
@@ -207,7 +208,7 @@ Each run:
    changed, plus any new crate, module, RPC or storage engine.
 3. **Build phase**: builds the next item from the queue in
    `specs/jj-commit-cloud-poc-progress.md`. Build order: the scaffold (module, routes,
-   layout, tests, homepage card, `CLAUDE.md` notes), `protobufs`, the §6 diagram,
+   layout, tests, homepage tile, `CLAUDE.md` notes), `protobufs`, the §6 diagram,
    `object-ids`, `client-backend`, `client-op-store`, `server`, `storage`, `cli`,
    `testing`, then any queued additions. The pin isn't bumped while a page is half-built.
 4. **Maintenance phase** (always once the build is done; before building while it is still
@@ -229,7 +230,7 @@ Each run:
 - [ ] `protobufs` covers both `.proto` files, every RPC and every field.
 - [ ] Every source link is pinned (`UPSTREAM.commit` or `v<jj_lib_version>`).
 - [ ] §7.5 tests exist and pass.
-- [ ] Homepage card links to `/jj-commit-cloud-poc`.
+- [ ] Homepage tile links to `/jj-commit-cloud-poc`.
 - [ ] Mobile at 390px: no horizontal page scroll; diagrams scroll inside their container.
 - [ ] The daily Routine has run at least once in maintenance mode and either bumped the pin
       or recorded "no relevant upstream change".

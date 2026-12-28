@@ -79,7 +79,8 @@ but every page opens with a short plain-language summary.
   breadcrumb, an on-page table of contents built from its `h2`/`h3`, and a footer
   showing the pinned upstream commit, its date, the jj version from `Cargo.toml`, and
   the date of the last analysis.
-- Pages are reachable from the homepage through a "jj internals" feature card.
+- Pages are reachable from the homepage through the "jj internals" tile under "Useful references".
+  The tile, icon and page headers follow `docs/DESIGN.md`.
 - Unknown slugs return 404. There is no catch-all.
 - Headings have stable `id` anchors so deep links survive updates.
 
@@ -365,7 +366,7 @@ A Routine ("rayaq.ca/jj — architecture reference agent") runs once a day. Each
 - [ ] The `protobufs` page covers all seven `.proto` files, every field.
 - [ ] Every source link is pinned to `UPSTREAM.commit`.
 - [ ] §7.5 tests exist and pass.
-- [ ] Homepage card links to `/jj`.
+- [ ] Homepage tile links to `/jj`.
 - [ ] Mobile at 390px: no horizontal page scroll; diagrams scroll inside their
       container.
 - [ ] The daily Routine has run at least once in maintenance mode and either bumped

@@ -41,6 +41,8 @@ backend/            Flask app (Python) — all server-side logic
   blog_auth.py      Admin sign-in: password check, lockout, sessions and CSRF
   blog_routes.py    Blueprint for /blog, its Atom feed and /blog/admin
   set_blog_password.py  Run on the VM to set or change the admin password
+  bundled_posts/    Posts shipped in the repo, one <slug>.md each in the admin's export format
+  seed_blog_posts.py  Publishes each bundled post once; the deploy job runs it
   compression.py    Gzips text responses; reference pages are stored already gzipped
   requirements.txt       Runtime deps
   requirements-dev.txt   Runtime + pytest, for local dev / CI
@@ -83,7 +85,7 @@ specs/
   rml.md / rml-progress.md   The same pair for /rml.
 
 frontend/
-  templates/         _meta.html (canonical link and link-preview tags) and _search.html
+  templates/         _meta.html (canonical link and link-preview tags, plus _icons.html) and _search.html
                      (search box) are included by every page; search.html, 404.html,
                      sitemap.xml and robots.txt are site-wide.
                      Jinja2 templates. One per route: home.html, weather.html,
@@ -102,8 +104,9 @@ frontend/
                      Scripts are all optional enhancement: site.js (navigation and on-page contents),
                      search.js, home.js, resume.js, blog_admin.js, ml_models.js, and
                      script.js (weather chart only). fonts/ (Onest and JetBrains Mono, with
-                     their licence), icons/ (one hand-drawn SVG per section), avatar.webp,
-                     favicon.svg/png, apple-touch-icon.png and og.png (regenerate with
+                     their licence), icons/ (one hand-drawn SVG per section and
+                     per GitHub project on the homepage), avatar.webp,
+                     chalk-icon.svg/png, chalk-touch-icon.png and og.png (regenerate with
                      `node tools/site/render_images.js [file ...]`)
 
 deploy/
@@ -124,7 +127,7 @@ vmrun.sh            Convenience wrapper: `./vmrun.sh '<command>'` runs a single 
 
 | Route | Purpose |
 |---|---|
-| `/` | Homepage — avatar, name, one line and icon links (Resume first), then "Fun projects" icon tiles, then the latest blog posts |
+| `/` | Homepage — avatar, name, one line and icon links (Resume first), then a carousel of the ten latest blog posts, then "Projects", then "Useful references" |
 | `/weather` | Live weather dashboard for 4 fixed cities, click a card for an hourly chart |
 | `/resume` | Resume page, linked from the top of the homepage |
 | `/jj` | jj architecture reference: overview, big diagram, index of deep-dive pages |
@@ -174,7 +177,7 @@ cd backend
 Single workflow: `.github/workflows/ci-cd.yml`.
 
 - **`test` job** — runs on every push and PR to `main`. Installs `requirements-dev.txt`, runs `pytest -v` from `backend/`.
-- **`deploy` job** — runs only on `push` to `main`, and only `needs: test` (won't run if tests fail). SSHs into the VM using the `VM_HOST`/`VM_USER`/`VM_SSH_KEY` repo secrets, then: `git pull`, reinstall `backend/requirements.txt`, `sudo systemctl restart rayaq-website`, then poll `/health` and fail the job if the site doesn't answer.
+- **`deploy` job** — runs only on `push` to `main`, and only `needs: test` (won't run if tests fail). SSHs into the VM using the `VM_HOST`/`VM_USER`/`VM_SSH_KEY` repo secrets, then: `git pull`, reinstall `backend/requirements.txt`, `sudo systemctl restart rayaq-website`, then poll `/health` and fail the job if the site doesn't answer, then publish any new bundled post.
 
 **In practice: `git push` to `main` *is* the release process.** No manual deploy steps needed for a normal change.
 
@@ -219,10 +222,13 @@ Each call is one command over SSH — deliberately kept to single, auditable com
     download every post as a zip.
   - Set the password by running `set_blog_password.py` on the VM as the `rayaq` user. Only its
     hash is stored. Never commit a password or put one in a command line.
+  - Each post has an `authors` list: the first is the author, the rest are co-authors.
+  - A file in `backend/bundled_posts/` is published once, on the deploy that first ships it. After
+    that the post lives in the database: change or delete it in the admin, not in the file.
   - No public page links to the admin. Previewing never saves. Images are by URL only.
   - `tests/conftest.py` gives every test its own empty data folder.
 - **Weather** (`weather.py`): Open-Meteo API, no API key required. Results are cached in-process per city for 1 hour (`_CACHE_TTL_SECONDS`) to avoid hammering the API — this is a lazy/on-demand cache (only refetches on a request after the TTL expires), not a background poller. Cities are hardcoded in `CITIES` — order matters, it's the display order on the page.
-- **Design system**: the site looks like a monorepo open in code search (`//section` labels, a
+- **Design system** (read `docs/DESIGN.md` before changing how anything looks, and keep it current): the site looks like a monorepo open in code search (`//section` labels, a
   search omnibox), with chalkboard green as the accent moment.
   - Colors, radii and fonts are tokens on `:root` in `style.css`, redefined once for dark mode.
     Use tokens, never raw colors, so both themes work. Keep `--site-*` colors as 6-digit hex:
@@ -234,10 +240,19 @@ Each call is one command over SSH — deliberately kept to single, auditable com
   - Put wide tables in `.jj-table-wrap`, and check 390px for sideways scrolling.
 - **Homepage** (`home.html` + `home.css` + `home.js`): the owner wants it minimal: who this is on
   the first screen, icon tiles with a few words each, no paragraphs or stat grids. The chalkboard
-  avatar is the one creative moment. Name, role, location and links come from `resume_data.py`;
-  the resume is linked, not inlined. rml is the lead tile. When a section ships, add its tile and
-  add its path to `PROJECT_LINKS` in `tests/app_tests.py`. The Blog section always shows, with one
-  short line when `posts` is empty. The phone number stays off.
+  avatar sets the theme. Name, role, location and links come from `resume_data.py`;
+  the resume is linked, not inlined. The order is the owner's: blog, Projects, Useful references.
+  - Blog is a sideways-scrolling carousel: 2.5 cards wide on a laptop, ten posts at most, ending in an
+    arrow to `/blog`. It always shows, with one short line when `posts` is empty.
+  - Projects leads with CloudMesh (the owner's capstone) and DistributedML, both linking to GitHub,
+    then rml, then weather.
+  - Useful references holds the reference sections. When one ships, add its tile there and its path
+    to `PROJECT_LINKS` in `tests/app_tests.py`.
+  - The chalk under the links draws on a canvas over the hero (`home.js`). It is hidden until the
+    script runs, nothing is saved, and its colors are `--chalk-a/b/c` in `home.css`.
+  - The race in the rml panel (`rml/_race.html`, `race.js`) takes its distances from
+    `rml_docs.HIGHLIGHTS[0]`, so it always matches the published benchmark.
+  - The phone number stays off.
 - **Resume** (`resume_data.py` + `_resume.html`, included by `resume.html`): all content lives in `resume_data.py` as plain data — edit that file, not the templates, to change resume content. Colors come from the `--site-*` tokens in `style.css`, so it works in light and dark mode. Company/project logos: `cdn.simpleicons.org` for brands that have an icon there (checked availability before using — not every brand does), fallback to a colored initials badge (`{"type": "initials", ...}`) otherwise. Bullets that need an inline link are pre-authored as HTML strings and rendered with Jinja's `| safe` filter — this is safe because the content is fully author-controlled, not user input; don't apply `| safe` to anything that isn't.
 - **jj** (`jj_docs.py` + `templates/jj/` + `jj.css`): a static, source-linked reference to
   Jujutsu's internals at `/jj`. Read `specs/jj.md` before changing anything here, and

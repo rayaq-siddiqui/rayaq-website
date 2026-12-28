@@ -76,7 +76,8 @@ It's a reference, not a tutorial. Every page opens with a short plain-language s
   built from its `h2`/`h3`, and a footer showing the pinned upstream commit, its date, the
   crate version and the `jj-lib` version from `Cargo.toml`, and the date of the last
   analysis.
-- Pages are reachable from the homepage through a "jj VFS internals" feature card.
+- Pages are reachable from the homepage through the "jj VFS" tile under "Useful references".
+  The tile, icon and page headers follow `docs/DESIGN.md`.
 - Unknown slugs return 404. There is no catch-all. Headings have stable `id` anchors.
 
 ## 5. Page inventory
@@ -198,7 +199,7 @@ A Routine ("rayaq.ca/jj-vfs-poc — architecture reference agent") runs once a d
 2. Compares upstream `HEAD` with `UPSTREAM.commit` and lists the pages whose §5 source sets
    changed, plus any new module.
 3. **Build phase**: builds the next item from the queue in `specs/jj-vfs-poc-progress.md`.
-   Build order: the scaffold (module, routes, layout, tests, homepage card, `CLAUDE.md`
+   Build order: the scaffold (module, routes, layout, tests, homepage tile, `CLAUDE.md`
    notes), `namespace`, the §6 diagram, `vfs-layer`, `fuse`, `inodes`, `commit-trees`,
    `mounting`, `testing`, then any queued additions. The pin isn't bumped while a page is
    half-built.
@@ -218,7 +219,7 @@ A Routine ("rayaq.ca/jj-vfs-poc — architecture reference agent") runs once a d
       sequence diagram.
 - [ ] Every source link is pinned (`UPSTREAM.commit` or `v<jj_lib_version>`).
 - [ ] §7.5 tests exist and pass.
-- [ ] Homepage card links to `/jj-vfs-poc`.
+- [ ] Homepage tile links to `/jj-vfs-poc`.
 - [ ] Mobile at 390px: no horizontal page scroll; diagrams scroll inside their container.
 - [ ] The daily Routine has run at least once in maintenance mode and either bumped the pin
       or recorded "no relevant upstream change".

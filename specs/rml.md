@@ -179,7 +179,8 @@ through them. `ml_models_link(slug, text)` links `/ml-models/<slug>` only when
 - `decoder`, once ready, has the §8 `h2` anchors and at least two `<svg viewBox`.
 - `stack`, once ready, has at least one `<svg viewBox`.
 - The index SVG has `role="img"`, `<title>` and `<desc>`.
-- The homepage links to `/rml`.
+- The homepage links to `/rml` with its own panel under "Projects", including the race drawn from
+  `rml_docs.HIGHLIGHTS[0]`. The panel, icon and page headers follow `docs/DESIGN.md`.
 
 ## 8. `decoder` deep dive — requirements
 
@@ -218,6 +219,6 @@ The flagship page. `h2` sections with these ids, in order, all sourced:
 - [ ] `decoder` meets §8 with at least two SVG diagrams.
 - [ ] Every Inference stack page is ready and `stack` has its layer diagram.
 - [ ] Every source link is pinned; §7.5 tests exist and pass.
-- [ ] Homepage card links to `/rml`.
+- [ ] Homepage panel links to `/rml`.
 - [ ] Mobile at 390px: no horizontal page scroll (`tools/rml/check_mobile.js`).
 - [ ] The daily Routine has run at least once and cloned rml.

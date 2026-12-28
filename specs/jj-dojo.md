@@ -79,8 +79,8 @@ plain-language summary.
   table of contents built from its `h2`/`h3`, and a footer showing the pinned upstream
   commit, its date, the extension version from `package.json`, and the date of the last
   analysis.
-- Pages are reachable from the homepage through a "jj-dojo internals" feature card, and
-  the `/jj-dojo` index links to `/jj` as the reference for jj itself.
+- Pages are reachable from the homepage through the "jj-dojo" tile under "Useful
+  references". The tile, icon and page headers follow `docs/DESIGN.md`. The `/jj-dojo` index links to `/jj` as the reference for jj itself.
 - Unknown slugs return 404. There is no catch-all. Headings have stable `id` anchors.
 
 ## 5. Page inventory
@@ -207,7 +207,7 @@ A Routine ("rayaq.ca/jj-dojo — architecture reference agent") runs once a day.
    any new top-level module under `src/`.
 3. **Build phase** (until every §5 page and every §6/§7/§8 item is done): builds the next
    item from the queue in `specs/jj-dojo-progress.md`. Build order: the scaffold (module,
-   routes, layout, tests, homepage card, `CLAUDE.md` notes), `graph-layout`, the §6
+   routes, layout, tests, homepage tile, `CLAUDE.md` notes), `graph-layout`, the §6
    diagram, `graph-protocol`, `activation`, `merge-conflicts`, `graph-webview`,
    `icon-theme`, `build-and-test`, `utils`, `roadmap`, then any queued additions. Pages are
    built against the pinned commit; the pin isn't bumped while a page is half-built.
@@ -228,7 +228,7 @@ A Routine ("rayaq.ca/jj-dojo — architecture reference agent") runs once a day.
 - [ ] Planned components are visibly marked as planned everywhere they appear.
 - [ ] Every source link is pinned to `UPSTREAM.commit`.
 - [ ] §7.5 tests exist and pass.
-- [ ] Homepage card links to `/jj-dojo`.
+- [ ] Homepage tile links to `/jj-dojo`.
 - [ ] Mobile at 390px: no horizontal page scroll; diagrams scroll inside their container.
 - [ ] The daily Routine has run at least once in maintenance mode and either bumped the pin
       or recorded "no relevant upstream change".

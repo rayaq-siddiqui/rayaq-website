@@ -125,10 +125,11 @@ After reading the relevant pages, someone should be able to:
    - It never edits another section's files (`/jj*`, weather, resume, assembly). That
      includes `jj.css`, which it may link but not change.
    - Shared registration points (`app.py`, `AGENTS.md`, `README.md`,
-     `backend/tests/app_tests.py`, and the ml-models card in `home.html`) get additive edits
+     `backend/tests/app_tests.py`, and the ml-models tile in `home.html`) get additive edits
      only.
-9. **Homepage card.** At the owner's request, `/` links to `/ml-models`. The card sits after
-   the jj internals card and before jj-dojo. Keep it there.
+9. **Homepage tile.** At the owner's request, `/` links to `/ml-models`. The tile sits under
+   "Useful references", after LeetCode and before jj internals. Keep it there. The tile, icon and
+   page headers follow `docs/DESIGN.md`.
 10. **House rules.** Everything in `AGENTS.md` applies.
 
 ## 4. Information architecture
