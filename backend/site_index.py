@@ -1,3 +1,5 @@
+from urllib.parse import urlsplit
+
 import cloudmesh_docs
 import jj_server_docs
 import jj_docs
@@ -9,6 +11,7 @@ import rml_docs
 import weather_cities
 
 BASE_URL = "https://rayaq.ca"
+WWW_HOST = "www.rayaq.ca"
 
 SECTIONS = [
     {
@@ -126,3 +129,11 @@ ENTRIES = _build_entries()
 
 def absolute_url(path):
     return BASE_URL + path
+
+
+def preferred_url(url):
+    """Return the same page without www, or None when the URL is fine as it is."""
+    parts = urlsplit(url)
+    if parts.hostname != WWW_HOST:
+        return None
+    return parts._replace(scheme="https", netloc=urlsplit(BASE_URL).netloc).geturl()

@@ -277,3 +277,20 @@ def test_no_text_field_is_small_enough_to_make_an_iphone_zoom_in():
 @pytest.mark.parametrize("path", sorted(STATIC.glob("*.css")) + sorted(STATIC.glob("*.js")), ids=lambda path: path.name)
 def test_width_breakpoints_follow_the_readers_text_size(path):
     assert re.findall(r"\((?:min|max)-width:\s*[\d.]+px\)", path.read_text()) == []
+
+
+@pytest.mark.parametrize("path", ["/", "/jj/fix", "/weather?q=new%20york", "/blog/feed.xml", "/missing"])
+def test_www_moves_permanently_to_the_canonical_address(client, path):
+    response = client.get(path, headers={"Host": "www.rayaq.ca"})
+    assert response.status_code == 308
+    assert response.headers["Location"] == f"https://rayaq.ca{path}"
+
+
+def test_www_never_leads_to_another_site(client):
+    location = client.get("//example.com/", headers={"Host": "www.rayaq.ca"}).headers["Location"]
+    assert location.startswith("https://rayaq.ca/")
+
+
+@pytest.mark.parametrize("host", ["rayaq.ca", "127.0.0.1:8000", "localhost"])
+def test_other_hosts_are_answered_directly(client, host):
+    assert client.get("/health", headers={"Host": host}).status_code == 200

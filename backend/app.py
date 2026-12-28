@@ -28,6 +28,12 @@ app.config["SEND_FILE_MAX_AGE_DEFAULT"] = static_assets.MAX_AGE_SECONDS
 app.register_blueprint(blog_routes.pages)
 
 
+@app.before_request
+def use_one_address():
+    address = site_index.preferred_url(request.url)
+    return redirect(address, code=308) if address else None
+
+
 @app.url_defaults
 def version_static_urls(endpoint, values):
     if endpoint == "static":
