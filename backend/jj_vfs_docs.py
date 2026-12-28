@@ -1,5 +1,4 @@
-import re
-from html import unescape
+import reference_docs
 
 UPSTREAM = {
     "repo": "https://github.com/jj-vcs/jj-vfs-poc",
@@ -97,84 +96,30 @@ FUSE_OPS = [
     "readlink",
 ]
 
-_HEADING = re.compile(r'<h([23]) id="([^"]+)"[^>]*>(.*?)</h\1>', re.S)
-_TAG = re.compile(r"<[^>]+>")
-
-
-def _pinned(url, start, end):
-    if start is None:
-        return url
-    if end is None or end == start:
-        return f"{url}#L{start}"
-    return f"{url}#L{start}-L{end}"
-
-
 def source_url(path, start=None, end=None):
-    return _pinned(f"{UPSTREAM['repo']}/blob/{UPSTREAM['commit']}/{path}", start, end)
+    return reference_docs.pinned(f"{UPSTREAM['repo']}/blob/{UPSTREAM['commit']}/{path}", start, end)
 
 
 def jj_lib_url(path, start=None, end=None):
-    return _pinned(f"{JJ_REPO}/blob/v{UPSTREAM['jj_lib_version']}/{path}", start, end)
+    return reference_docs.pinned(f"{JJ_REPO}/blob/v{UPSTREAM['jj_lib_version']}/{path}", start, end)
 
 
 def ready_pages():
-    return [page for page in PAGES if page["ready"]]
+    return reference_docs.ready(PAGES)
 
 
 def find_page(slug):
-    return next((page for page in ready_pages() if page["slug"] == slug), None)
-
-
-def table_of_contents(html):
-    return [
-        {"level": int(level), "id": anchor, "text": unescape(_TAG.sub("", text)).strip()}
-        for level, anchor, text in _HEADING.findall(html)
-    ]
-
-
-def _neighbours(slug):
-    pages = ready_pages()
-    slugs = [page["slug"] for page in pages]
-    if slug not in slugs:
-        return None, None
-    position = slugs.index(slug)
-    previous = pages[position - 1] if position > 0 else None
-    following = pages[position + 1] if position + 1 < len(pages) else None
-    return previous, following
+    return reference_docs.find(PAGES, slug)
 
 
 def render(slug, render_template):
-    if slug is None:
-        page = None
-        template = "jj_vfs/index.html"
-    else:
-        page = find_page(slug)
-        if page is None:
-            return None
-        template = f"jj_vfs/{slug}.html"
-
-    previous, following = _neighbours(slug)
-    context = {
-        "page": page,
-        "pages": PAGES,
-        "ready_slugs": {entry["slug"] for entry in ready_pages()},
-        "upstream": UPSTREAM,
-        "src": source_url,
-        "jj_lib": jj_lib_url,
-        "fuse_ops": FUSE_OPS,
-        "previous_page": previous,
-        "next_page": following,
-    }
-    content = render_template(template, **context)
-    intro, separator, body = content.partition("</header>")
-    if not separator:
-        intro, body = "", content
-    else:
-        intro += separator
-    return render_template(
-        "jj_vfs/base.html",
-        intro=intro,
-        content=body,
-        toc=table_of_contents(body),
-        **context,
+    return reference_docs.render(
+        "jj_vfs",
+        PAGES,
+        slug,
+        render_template,
+        upstream=UPSTREAM,
+        src=source_url,
+        jj_lib=jj_lib_url,
+        fuse_ops=FUSE_OPS,
     )

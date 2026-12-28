@@ -6,6 +6,7 @@ import pytest
 
 import app as app_module
 import compression
+import reference_docs
 import rml_docs
 import site_index
 import site_search
@@ -237,9 +238,8 @@ def test_projects_come_in_the_owners_order(client):
     assert names == ["cloudmesh", "rml"]
 
 
-@pytest.mark.parametrize("section", site_index.SECTIONS, ids=lambda section: section["path"])
-def test_contents_list_does_not_double_escape(section):
-    entries = section["docs"].table_of_contents('<h2 id="a">Skip <em>&amp;</em> take</h2>')
+def test_contents_list_does_not_double_escape():
+    entries = reference_docs.table_of_contents('<h2 id="a">Skip <em>&amp;</em> take</h2>')
     assert [entry["text"] for entry in entries] == ["Skip & take"]
 
 

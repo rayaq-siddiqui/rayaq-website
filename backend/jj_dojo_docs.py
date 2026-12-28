@@ -1,5 +1,4 @@
-import re
-from html import unescape
+import reference_docs
 
 UPSTREAM = {
     "repo": "https://github.com/jj-vcs/jj-dojo",
@@ -121,76 +120,25 @@ PROTOCOL_TYPES = [
     "CommitRowType",
 ]
 
-_HEADING = re.compile(r'<h([23]) id="([^"]+)"[^>]*>(.*?)</h\1>', re.S)
-_TAG = re.compile(r"<[^>]+>")
-
-
 def source_url(path, start=None, end=None):
-    url = f"{UPSTREAM['repo']}/blob/{UPSTREAM['commit']}/{path}"
-    if start is None:
-        return url
-    if end is None or end == start:
-        return f"{url}#L{start}"
-    return f"{url}#L{start}-L{end}"
+    return reference_docs.pinned(f"{UPSTREAM['repo']}/blob/{UPSTREAM['commit']}/{path}", start, end)
 
 
 def ready_pages():
-    return [page for page in PAGES if page["ready"]]
+    return reference_docs.ready(PAGES)
 
 
 def find_page(slug):
-    return next((page for page in ready_pages() if page["slug"] == slug), None)
-
-
-def table_of_contents(html):
-    return [
-        {"level": int(level), "id": anchor, "text": unescape(_TAG.sub("", text)).strip()}
-        for level, anchor, text in _HEADING.findall(html)
-    ]
-
-
-def _neighbours(slug):
-    pages = ready_pages()
-    slugs = [page["slug"] for page in pages]
-    if slug not in slugs:
-        return None, None
-    position = slugs.index(slug)
-    previous = pages[position - 1] if position > 0 else None
-    following = pages[position + 1] if position + 1 < len(pages) else None
-    return previous, following
+    return reference_docs.find(PAGES, slug)
 
 
 def render(slug, render_template):
-    if slug is None:
-        page = None
-        template = "jj_dojo/index.html"
-    else:
-        page = find_page(slug)
-        if page is None:
-            return None
-        template = f"jj_dojo/{slug}.html"
-
-    previous, following = _neighbours(slug)
-    context = {
-        "page": page,
-        "pages": PAGES,
-        "ready_slugs": {entry["slug"] for entry in ready_pages()},
-        "upstream": UPSTREAM,
-        "src": source_url,
-        "protocol_types": PROTOCOL_TYPES,
-        "previous_page": previous,
-        "next_page": following,
-    }
-    content = render_template(template, **context)
-    intro, separator, body = content.partition("</header>")
-    if not separator:
-        intro, body = "", content
-    else:
-        intro += separator
-    return render_template(
-        "jj_dojo/base.html",
-        intro=intro,
-        content=body,
-        toc=table_of_contents(body),
-        **context,
+    return reference_docs.render(
+        "jj_dojo",
+        PAGES,
+        slug,
+        render_template,
+        upstream=UPSTREAM,
+        src=source_url,
+        protocol_types=PROTOCOL_TYPES,
     )

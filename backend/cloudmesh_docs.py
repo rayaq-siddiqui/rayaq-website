@@ -1,10 +1,6 @@
-import re
-from html import unescape
-
 from markupsafe import Markup, escape
 
-_HEADING = re.compile(r'<h([23]) id="([^"]+)"[^>]*>(.*?)</h\1>', re.S)
-_TAG = re.compile(r"<[^>]+>")
+import reference_docs
 
 ANALYZED_ON = "2026-12-28"
 
@@ -115,17 +111,9 @@ HIGHLIGHTS = [
 ]
 
 
-def _pinned(url, start, end):
-    if start is None:
-        return url
-    if end is None or end == start:
-        return f"{url}#L{start}"
-    return f"{url}#L{start}-L{end}"
-
-
 def source_url(repo, path, start=None, end=None):
     upstream = UPSTREAMS[repo]
-    return _pinned(f"{upstream['repo']}/blob/{upstream['commit']}/{path.replace(' ', '%20')}", start, end)
+    return reference_docs.pinned(f"{upstream['repo']}/blob/{upstream['commit']}/{path.replace(' ', '%20')}", start, end)
 
 
 def tree_url(repo, path=""):
@@ -140,63 +128,26 @@ def page_link(slug, text, anchor=""):
 
 
 def ready_pages():
-    return [page for page in PAGES if page["ready"]]
+    return reference_docs.ready(PAGES)
 
 
 def find_page(slug):
-    return next((page for page in ready_pages() if page["slug"] == slug), None)
-
-
-def table_of_contents(html):
-    return [
-        {"level": int(level), "id": anchor, "text": unescape(_TAG.sub("", text)).strip()}
-        for level, anchor, text in _HEADING.findall(html)
-    ]
-
-
-def _neighbours(slug):
-    pages = ready_pages()
-    slugs = [page["slug"] for page in pages]
-    if slug not in slugs:
-        return None, None
-    position = slugs.index(slug)
-    previous = pages[position - 1] if position > 0 else None
-    following = pages[position + 1] if position + 1 < len(pages) else None
-    return previous, following
+    return reference_docs.find(PAGES, slug)
 
 
 def render(slug, render_template):
-    if slug is None:
-        page = None
-        template = "cloudmesh/index.html"
-    else:
-        page = find_page(slug)
-        if page is None:
-            return None
-        template = f"cloudmesh/{slug}.html"
-
-    previous, following = _neighbours(slug)
-    context = {
-        "page": page,
-        "pages": PAGES,
-        "groups": GROUPS,
-        "upstreams": UPSTREAMS,
-        "analyzed_on": ANALYZED_ON,
-        "src": source_url,
-        "tree": tree_url,
-        "link": page_link,
-        "highlights": HIGHLIGHTS,
-        "results": RESULTS,
-        "shuffle_runs": SHUFFLE_RUNS,
-        "previous_page": previous,
-        "next_page": following,
-    }
-    content = render_template(template, **context)
-    intro, separator, body = content.partition("</header>")
-    if separator:
-        intro += separator
-    else:
-        intro, body = "", content
-    return render_template(
-        "cloudmesh/base.html", intro=intro, content=body, toc=table_of_contents(body), **context
+    return reference_docs.render(
+        "cloudmesh",
+        PAGES,
+        slug,
+        render_template,
+        groups=GROUPS,
+        upstreams=UPSTREAMS,
+        analyzed_on=ANALYZED_ON,
+        src=source_url,
+        tree=tree_url,
+        link=page_link,
+        highlights=HIGHLIGHTS,
+        results=RESULTS,
+        shuffle_runs=SHUFFLE_RUNS,
     )

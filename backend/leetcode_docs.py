@@ -2,8 +2,8 @@ import bisect
 import heapq
 import itertools
 import math
-import re
-from html import unescape
+
+import reference_docs
 
 LISTS = [
     {"slug": "blind-75", "title": "Blind 75", "size": 75},
@@ -6451,10 +6451,6 @@ def stone_game_two_value(piles):
     return {"answer": best(0, 1), "memo": memo, "suffix": suffix}
 
 
-_HEADING = re.compile(r'<h([23]) id="([^"]+)"[^>]*>(.*?)</h\1>', re.S)
-_TAG = re.compile(r"<[^>]+>")
-
-
 def stock_cooldown_table(prices):
     """Three states per day: hold (own a share), sold (sold today) and rest (own nothing, free to buy). Day 0 starts with sold = 0, which equals rest and never beats it. rows[i] is (hold, sold, rest) after day i; the answer is the larger of sold and rest on the last day."""
     hold, sold, rest = float("-inf"), 0, 0
@@ -7454,31 +7450,19 @@ def problem_url(slug):
 
 
 def ready_pages():
-    return [page for page in PAGES if page["ready"]]
+    return reference_docs.ready(PAGES)
 
 
 def pages_by_area():
-    return [
-        {"area": area, "pages": [page for page in PAGES if page["area"] == area["slug"]]}
-        for area in AREAS
-    ]
+    return reference_docs.pages_by_area(AREAS, PAGES)
 
 
 def connections(slug):
-    by_slug = {page["slug"]: page for page in PAGES}
-    page = by_slug[slug]
-    return {
-        "prerequisites": [by_slug[prerequisite] for prerequisite in page["prerequisites"]],
-        "leads_to": [entry for entry in PAGES if slug in entry["prerequisites"]],
-    }
+    return reference_docs.connections(PAGES, slug)
 
 
 def learning_path():
-    by_slug = {page["slug"]: page for page in PAGES}
-    return [
-        {"title": step["title"], "pages": [by_slug[slug] for slug in step["slugs"]]}
-        for step in LEARNING_PATH
-    ]
+    return reference_docs.learning_path(LEARNING_PATH, PAGES)
 
 
 def problems_for(slug):
@@ -7510,304 +7494,19 @@ def find_area(slug):
 
 
 def find_page(slug):
-    return next((page for page in ready_pages() if page["slug"] == slug), None)
-
-
-def table_of_contents(html):
-    return [
-        {"level": int(level), "id": anchor, "text": unescape(_TAG.sub("", text)).strip()}
-        for level, anchor, text in _HEADING.findall(html)
-    ]
-
-
-def _neighbours(slug):
-    pages = ready_pages()
-    slugs = [page["slug"] for page in pages]
-    if slug not in slugs:
-        return None, None
-    position = slugs.index(slug)
-    previous = pages[position - 1] if position > 0 else None
-    following = pages[position + 1] if position + 1 < len(pages) else None
-    return previous, following
+    return reference_docs.find(PAGES, slug)
 
 
 def render(slug, render_template):
-    if slug is None:
-        page = None
-        template = "leetcode/index.html"
-    else:
-        page = find_page(slug)
-        if page is None:
-            return None
-        template = f"leetcode/{slug}.html"
-
-    previous, following = _neighbours(slug)
+    page = find_page(slug)
     context = {
-        "page": page,
-        "pages": PAGES,
-        "areas": AREAS,
-        "lists": LISTS,
+        **reference_docs.template_names(globals()),
         "pages_by_area": pages_by_area(),
         "area": find_area(page["area"]) if page else None,
         "connections": connections(page["slug"]) if page else None,
         "learning_path": learning_path(),
-        "ready_slugs": {entry["slug"] for entry in ready_pages()},
         "problems": problems_for(page["slug"]) if page else [],
         "also_using": problems_also_using(page["slug"]) if page else [],
-        "growth_rows": growth_rows,
-        "budget_table": budget_table,
-        "doubling_append_costs": doubling_append_costs,
-        "nested_pair_count": nested_pair_count,
-        "halving_steps": halving_steps,
-        "heap_push_trace": heap_push_trace,
-        "bisect_left_steps": bisect_left_steps,
-        "front_removal_moves": front_removal_moves,
-        "fib_call_tree": fib_call_tree,
-        "fib_call_counts": fib_call_counts,
-        "fast_power_trace": fast_power_trace,
-        "two_sum_trace": two_sum_trace,
-        "bucket_layout": bucket_layout,
-        "consecutive_runs": consecutive_runs,
-        "letter_count_rows": letter_count_rows,
-        "majority_vote_trace": majority_vote_trace,
-        "frequency_buckets": frequency_buckets,
-        "anagram_groups": anagram_groups,
-        "prefix_table": prefix_table,
-        "range_sum": range_sum,
-        "subarray_sum_trace": subarray_sum_trace,
-        "product_except_self": product_except_self,
-        "prefix_table_2d": prefix_table_2d,
-        "rectangle_sum": rectangle_sum,
-        "compact_trace": compact_trace,
-        "rotate_stages": rotate_stages,
-        "next_permutation_steps": next_permutation_steps,
-        "cyclic_placement_trace": cyclic_placement_trace,
-        "converging_pair_trace": converging_pair_trace,
-        "container_trace": container_trace,
-        "three_sum_triples": three_sum_triples,
-        "window_sum_trace": window_sum_trace,
-        "anagram_window_trace": anagram_window_trace,
-        "near_duplicate_trace": near_duplicate_trace,
-        "longest_unique_trace": longest_unique_trace,
-        "shortest_subarray_trace": shortest_subarray_trace,
-        "replacement_window_trace": replacement_window_trace,
-        "bracket_trace": bracket_trace,
-        "min_stack_trace": min_stack_trace,
-        "rpn_trace": rpn_trace,
-        "next_warmer_trace": next_warmer_trace,
-        "histogram_trace": histogram_trace,
-        "window_max_trace": window_max_trace,
-        "lower_bound_trace": lower_bound_trace,
-        "rotated_search_trace": rotated_search_trace,
-        "rotated_min_trace": rotated_min_trace,
-        "eating_hours": eating_hours,
-        "min_speed_trace": min_speed_trace,
-        "ship_capacity_trace": ship_capacity_trace,
-        "median_partition_trace": median_partition_trace,
-        "reverse_list_trace": reverse_list_trace,
-        "merge_sorted_trace": merge_sorted_trace,
-        "remove_nth_from_end_trace": remove_nth_from_end_trace,
-        "floyd_trace": floyd_trace,
-        "middle_trace": middle_trace,
-        "lru_trace": lru_trace,
-        "copy_random_trace": copy_random_trace,
-        "freq_stack_trace": freq_stack_trace,
-        "tree_orders": tree_orders,
-        "tree_layout": tree_layout,
-        "tree_height_trace": tree_height_trace,
-        "max_path_sum_trace": max_path_sum_trace,
-        "tree_bfs_info": tree_bfs_info,
-        "bst_validate_trace": bst_validate_trace,
-        "bst_kth_smallest": bst_kth_smallest,
-        "bst_lca_path": bst_lca_path,
-        "bst_delete": bst_delete,
-        "build_from_traversals": build_from_traversals,
-        "tree_serialize": tree_serialize,
-        "tree_deserialize": tree_deserialize,
-        "sorted_array_to_tree": sorted_array_to_tree,
-        "trie_layout": trie_layout,
-        "trie_lookup": trie_lookup,
-        "trie_words_under": trie_words_under,
-        "trie_wildcard_trace": trie_wildcard_trace,
-        "heap_build_trace": heap_build_trace,
-        "heap_pop_trace": heap_pop_trace,
-        "heapify_compare": heapify_compare,
-        "heap_layout": heap_layout,
-        "last_stone_trace": last_stone_trace,
-        "top_k_largest_trace": top_k_largest_trace,
-        "top_k_frequent_trace": top_k_frequent_trace,
-        "closest_points_trace": closest_points_trace,
-        "merge_k_trace": merge_k_trace,
-        "running_median_trace": running_median_trace,
-        "ipo_trace": ipo_trace,
-        "quickselect_trace": quickselect_trace,
-        "kth_largest_target": kth_largest_target,
-        "backtrack_tree": backtrack_tree,
-        "subsets_of": subsets_of,
-        "permutations_of": permutations_of,
-        "subsets_with_duplicates": subsets_with_duplicates,
-        "combinations_of": combinations_of,
-        "parentheses_of": parentheses_of,
-        "combination_sum_of": combination_sum_of,
-        "n_queens_of": n_queens_of,
-        "word_search_of": word_search_of,
-        "palindrome_partitions_of": palindrome_partitions_of,
-        "adjacency_list": adjacency_list,
-        "graph_walks": graph_walks,
-        "connected_components_of": connected_components_of,
-        "directed_cycle_of": directed_cycle_of,
-        "word_ladder_of": word_ladder_of,
-        "clone_graph_of": clone_graph_of,
-        "union_find_trace": union_find_trace,
-        "dijkstra_trace": dijkstra_trace,
-        "kruskal_trace": kruskal_trace,
-        "prim_trace": prim_trace,
-        "connect_points_cost_of": connect_points_cost_of,
-        "critical_edges_of": critical_edges_of,
-        "euler_kind_of": euler_kind_of,
-        "hierholzer_trace": hierholzer_trace,
-        "greedy_walk_of": greedy_walk_of,
-        "fib_call_tally": fib_call_tally,
-        "fib_memo_calls": fib_memo_calls,
-        "fib_table_of": fib_table_of,
-        "triangle_dp_of": triangle_dp_of,
-        "climb_table_of": climb_table_of,
-        "min_cost_climb_of": min_cost_climb_of,
-        "house_robber_trace": house_robber_trace,
-        "circular_robber_of": circular_robber_of,
-        "decode_ways_trace": decode_ways_trace,
-        "max_product_trace": max_product_trace,
-        "tribonacci_of": tribonacci_of,
-        "integer_break_of": integer_break_of,
-        "stone_game_three_of": stone_game_three_of,
-        "subset_sum_trace": subset_sum_trace,
-        "coin_change_trace": coin_change_trace,
-        "coin_ways_of": coin_ways_of,
-        "greedy_coin_count": greedy_coin_count,
-        "word_break_table": word_break_table,
-        "target_sum_of": target_sum_of,
-        "palindrome_table_of": palindrome_table_of,
-        "expand_centers_trace": expand_centers_trace,
-        "manacher_of": manacher_of,
-        "lis_dp_trace": lis_dp_trace,
-        "patience_trace": patience_trace,
-        "lis_count_of": lis_count_of,
-        "grid_paths_table": grid_paths_table,
-        "lcs_table": lcs_table,
-        "burst_balloons_table": burst_balloons_table,
-        "stone_game_diff_table": stone_game_diff_table,
-        "stone_game_two_value": stone_game_two_value,
-        "stock_cooldown_table": stock_cooldown_table,
-        "jump_reach_trace": jump_reach_trace,
-        "kadane_trace": kadane_trace,
-        "circular_max_subarray": circular_max_subarray,
-        "max_product_pairs": max_product_pairs,
-        "merge_intervals_trace": merge_intervals_trace,
-        "insert_interval_parts": insert_interval_parts,
-        "first_conflict_of": first_conflict_of,
-        "room_sweep_trace": room_sweep_trace,
-        "rooms_heap_trace": rooms_heap_trace,
-        "car_pool_trace": car_pool_trace,
-        "common_free_time_of": common_free_time_of,
-        "min_interval_queries_trace": min_interval_queries_trace,
-        "transpose_of": transpose_of,
-        "rotate_matrix_stages": rotate_matrix_stages,
-        "rotation_cycles": rotation_cycles,
-        "spiral_trace": spiral_trace,
-        "set_zeroes_trace": set_zeroes_trace,
-        "min_jumps_levels": min_jumps_levels,
-        "gas_station_trace": gas_station_trace,
-        "straights_groups": straights_groups,
-        "stock_unlimited_states": stock_unlimited_states,
-        "target_sum_states": target_sum_states,
-        "edit_distance_table": edit_distance_table,
-        "interleave_table": interleave_table,
-        "distinct_subsequences_table": distinct_subsequences_table,
-        "regex_match_table": regex_match_table,
-        "min_path_sum_table": min_path_sum_table,
-        "maximal_square_table": maximal_square_table,
-        "longest_increasing_path_of": longest_increasing_path_of,
-        "bellman_ford_rounds": bellman_ford_rounds,
-        "cheapest_flights_of": cheapest_flights_of,
-        "has_negative_cycle_of": has_negative_cycle_of,
-        "shortest_path_to": shortest_path_to,
-        "network_delay_of": network_delay_of,
-        "minimum_effort_of": minimum_effort_of,
-        "swim_in_water_of": swim_in_water_of,
-        "negative_edge_counterexample": negative_edge_counterexample,
-        "is_valid_tree_of": is_valid_tree_of,
-        "forest_layout_of": forest_layout_of,
-        "accounts_merge_of": accounts_merge_of,
-        "gcd_traversal_of": gcd_traversal_of,
-        "kahn_order_of": kahn_order_of,
-        "dfs_topological_order_of": dfs_topological_order_of,
-        "alien_order_of": alien_order_of,
-        "min_height_roots_of": min_height_roots_of,
-        "grid_islands_of": grid_islands_of,
-        "grid_distance_from_zeros": grid_distance_from_zeros,
-        "rotting_minutes_of": rotting_minutes_of,
-        "flood_fill_of": flood_fill_of,
-        "pacific_atlantic_of": pacific_atlantic_of,
-        "merge_strategy_costs": merge_strategy_costs,
-        "smallest_range_trace": smallest_range_trace,
-        "reverse_digits_trace": reverse_digits_trace,
-        "palindrome_half_trace": palindrome_half_trace,
-        "binary_power_trace": binary_power_trace,
-        "multiply_strings_trace": multiply_strings_trace,
-        "column_title_trace": column_title_trace,
-        "euclid_trace": euclid_trace,
-        "gcd_of_strings_of": gcd_of_strings_of,
-        "atoi_trace": atoi_trace,
-        "roman_trace": roman_trace,
-        "plus_one_of": plus_one_of,
-        "MASK_32": MASK_32,
-        "binary_of": binary_of,
-        "xor_fold_trace": xor_fold_trace,
-        "popcount_trace": popcount_trace,
-        "counting_bits_table": counting_bits_table,
-        "add_without_plus_trace": add_without_plus_trace,
-        "reverse_bits_of": reverse_bits_of,
-        "range_and_trace": range_and_trace,
-        "minimum_array_end_of": minimum_array_end_of,
-        "add_binary_of": add_binary_of,
-        "missing_number_xor": missing_number_xor,
-        "two_sum_costs": two_sum_costs,
-        "two_sum_growth": two_sum_growth,
-        "hash_two_sum_trace": hash_two_sum_trace,
-        "buggy_kadane_counterexample": buggy_kadane_counterexample,
-        "segment_tree_of": segment_tree_of,
-        "segment_query_trace": segment_query_trace,
-        "segment_update_trace": segment_update_trace,
-        "segment_tree_sizes": segment_tree_sizes,
-        "fenwick_tree_of": fenwick_tree_of,
-        "fenwick_prefix_trace": fenwick_prefix_trace,
-        "fenwick_update_trace": fenwick_update_trace,
-        "fenwick_count_smaller_trace": fenwick_count_smaller_trace,
-        "fenwick_costs": fenwick_costs,
-        "failure_table": failure_table,
-        "kmp_search_trace": kmp_search_trace,
-        "naive_search_comparisons": naive_search_comparisons,
-        "string_search_costs": string_search_costs,
-        "rabin_karp_trace": rabin_karp_trace,
-        "assignment_dp_trace": assignment_dp_trace,
-        "held_karp_of": held_karp_of,
-        "submasks_of": submasks_of,
-        "bitmask_state_counts": bitmask_state_counts,
         "coverage": coverage(),
-        "problem_url": problem_url,
-        "previous_page": previous,
-        "next_page": following,
     }
-    content = render_template(template, **context)
-    intro, separator, body = content.partition("</header>")
-    if not separator:
-        intro, body = "", content
-    else:
-        intro += separator
-    return render_template(
-        "leetcode/base.html",
-        intro=intro,
-        content=body,
-        toc=table_of_contents(body),
-        **context,
-    )
+    return reference_docs.render("leetcode", PAGES, slug, render_template, **context)

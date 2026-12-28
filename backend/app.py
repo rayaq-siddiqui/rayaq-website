@@ -4,17 +4,10 @@ from flask import Flask, Response, abort, jsonify, render_template, request
 
 import blog
 import blog_routes
-import cloudmesh_docs
 import compression
-import jj_docs
-import jj_dojo_docs
-import jj_vfs_docs
-import jj_cloud_docs
-import leetcode_docs
-import ml_models_docs
 import rendered_pages
-import rml_docs
 import resume_data
+import rml_docs
 import site_index
 import site_search
 import static_assets
@@ -116,52 +109,18 @@ def resume():
     return render_template("resume.html", **resume_context())
 
 
-@app.route("/jj", defaults={"slug": None})
-@app.route("/jj/<slug>")
-def jj(slug):
-    return reference_page(("jj", slug), lambda: jj_docs.render(slug, render_template))
+def add_section(path, docs):
+    endpoint = docs.__name__.removesuffix("_docs")
+
+    def view(slug):
+        return reference_page((endpoint, slug), lambda: docs.render(slug, render_template))
+
+    app.add_url_rule(path, endpoint, view, defaults={"slug": None})
+    app.add_url_rule(f"{path}/<slug>", endpoint, view)
 
 
-@app.route("/jj-dojo", defaults={"slug": None})
-@app.route("/jj-dojo/<slug>")
-def jj_dojo(slug):
-    return reference_page(("jj-dojo", slug), lambda: jj_dojo_docs.render(slug, render_template))
-
-
-@app.route("/jj-vfs-poc", defaults={"slug": None})
-@app.route("/jj-vfs-poc/<slug>")
-def jj_vfs(slug):
-    return reference_page(("jj-vfs-poc", slug), lambda: jj_vfs_docs.render(slug, render_template))
-
-
-@app.route("/jj-commit-cloud-poc", defaults={"slug": None})
-@app.route("/jj-commit-cloud-poc/<slug>")
-def jj_cloud(slug):
-    return reference_page(("jj-commit-cloud-poc", slug), lambda: jj_cloud_docs.render(slug, render_template))
-
-
-@app.route("/cloudmesh", defaults={"slug": None})
-@app.route("/cloudmesh/<slug>")
-def cloudmesh(slug):
-    return reference_page(("cloudmesh", slug), lambda: cloudmesh_docs.render(slug, render_template))
-
-
-@app.route("/rml", defaults={"slug": None})
-@app.route("/rml/<slug>")
-def rml(slug):
-    return reference_page(("rml", slug), lambda: rml_docs.render(slug, render_template))
-
-
-@app.route("/ml-models", defaults={"slug": None})
-@app.route("/ml-models/<slug>")
-def ml_models(slug):
-    return reference_page(("ml-models", slug), lambda: ml_models_docs.render(slug, render_template))
-
-
-@app.route("/leetcode", defaults={"slug": None})
-@app.route("/leetcode/<slug>")
-def leetcode(slug):
-    return reference_page(("leetcode", slug), lambda: leetcode_docs.render(slug, render_template))
+for section in site_index.SECTIONS:
+    add_section(section["path"], section["docs"])
 
 
 @app.route("/search")

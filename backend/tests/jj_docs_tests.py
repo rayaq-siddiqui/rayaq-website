@@ -4,6 +4,7 @@ from datetime import date
 
 import app as app_module
 import jj_docs
+import reference_docs
 
 TEMPLATES_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(__file__))), "frontend", "templates", "jj")
 SOURCE_LINK = re.compile(r'href="(https://github\.com/jj-vcs/jj/[^"]*)"')
@@ -69,7 +70,7 @@ def test_find_page_only_returns_ready_pages(monkeypatch):
 def test_table_of_contents_reads_h2_and_h3_with_ids():
     html = '<h1>T</h1><h2 id="one">One <code>x</code></h2><h3 id="two" class="c">Two</h3><h2>No id</h2>'
 
-    assert jj_docs.table_of_contents(html) == [
+    assert reference_docs.table_of_contents(html) == [
         {"level": 2, "id": "one", "text": "One x"},
         {"level": 3, "id": "two", "text": "Two"},
     ]
