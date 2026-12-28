@@ -100,6 +100,7 @@ def _now():
 
 def _post(row):
     words = len(row["body"].split())
+    published_at, updated_at = _local(row["published_at"]), _local(row["updated_at"])
     return {
         "id": row["id"],
         "slug": row["slug"],
@@ -108,8 +109,9 @@ def _post(row):
         "authors": row["authors"].split(", "),
         "body": row["body"],
         "published": bool(row["published"]),
-        "published_at": _local(row["published_at"]),
-        "updated_at": _local(row["updated_at"]),
+        "published_at": published_at,
+        "updated_at": updated_at,
+        "edited_at": updated_at if published_at and updated_at > published_at else None,
         "reading_minutes": max(1, -(-words // WORDS_PER_MINUTE)),
     }
 
@@ -297,6 +299,12 @@ def add_bundled_posts():
 def page_entries():
     """Published posts in the shape site_index.ENTRIES uses."""
     return [
-        {"path": f"/blog/{post['slug']}", "title": post["title"], "summary": post["summary"], "section": "Blog"}
+        {
+            "path": f"/blog/{post['slug']}",
+            "title": post["title"],
+            "summary": post["summary"],
+            "section": "Blog",
+            "edited_at": post["edited_at"],
+        }
         for post in published_posts()
     ]

@@ -119,6 +119,20 @@ and each must make sense standing still. The race in the rml panel reads its dis
 Short, plain and specific. Labels say what something is ("How Jujutsu works"), not how good it is. Use
 they/them for anyone whose pronouns are not known.
 
+## Being found
+
+Search engines and link previews read the same page a visitor does. Nothing is written for them alone: no
+keyword lists, hidden text or `llms.txt`, which
+[Google says it doesn't use](https://developers.google.com/search/docs/fundamentals/ai-optimization-guide).
+
+- Every page has its own title and description, set before `_meta.html` is included. That file adds the
+  canonical link, the preview tags and the feed link.
+- Structured data comes from `backend/structured_data.py`: the site and its owner on `/`, the authors and dates
+  on a post, and the place in the site on reference and weather city pages. It only repeats what the page shows.
+  An AI author is `SoftwareApplication`, never `Person`. Reference pages don't name an author.
+- The sitemap gives `<lastmod>` only for a post edited after it was published, the one date known to be true.
+  Don't fill in the others with a deploy or commit date: Google ignores dates that prove wrong.
+
 ## Adding things
 
 - **Reference section**: `site_index.py` entry, icon, `base.html` with a `data-hue`, a tile in

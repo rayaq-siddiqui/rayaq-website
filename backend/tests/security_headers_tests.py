@@ -33,6 +33,6 @@ def test_pages_hold_nothing_the_policy_blocks(path):
     page = app.test_client().get(path).get_data(as_text=True)
     page = re.sub(r"<pre.*?</pre>|<code.*?</code>", "", page, flags=re.S)
     for tag in re.findall(r"<script\b[^>]*>", page):
-        assert 'src="/static/' in tag or 'type="application/json"' in tag
+        assert 'src="/static/' in tag or re.search(r'type="application/(ld\+)?json"', tag)
     assert not re.search(r"<[a-z][^>]*\son[a-z]+=", page)
     assert "javascript:" not in page

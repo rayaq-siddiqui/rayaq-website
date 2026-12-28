@@ -12,6 +12,7 @@ import security_headers
 import site_index
 import site_search
 import static_assets
+import structured_data
 import visits
 import weather
 import weather_cities
@@ -39,6 +40,7 @@ def site_context():
         "site_url": site_index.absolute_url,
         "site_sections": site_index.SECTIONS,
         "icon_for": site_index.icon_for,
+        "structured_data": structured_data,
     }
 
 

@@ -22,6 +22,7 @@ backend/              Flask app, all server-side logic
   app.py              Routes only. Keep business logic out of here.
   site_index.py       Every public page's path, title and summary; the sitemap, search and 404 read it
   site_search.py      Ranks those entries against a query
+  structured_data.py  Schema.org data for search engines. See "Being found" in docs/DESIGN.md
   resume_data.py      All resume content, as plain data. Edit this, not the templates
   weather*.py         weather.py fetches and saves the forecast, weather_cities.py holds the 100 cities and
                       the map projection, weather_sun.py the sun times, weather_view.py what templates show
