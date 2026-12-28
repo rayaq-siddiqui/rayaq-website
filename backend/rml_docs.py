@@ -5,11 +5,11 @@ import reference_docs
 
 UPSTREAM = {
     "repo": "https://github.com/rayaq-siddiqui/rml",
-    "commit": "d4573da8df639e0efbe3748e59830a8b0934f4db",
-    "commit_date": "2026-12-26",
+    "commit": "7c1698e93209cb07a5ff2d0316d595d4378412f0",
+    "commit_date": "2026-12-27",
     "version": "0.1.0",
     "license": "Apache-2.0",
-    "analyzed_on": "2026-12-27",
+    "analyzed_on": "2026-12-28",
 }
 
 # Shown on the homepage and at the top of /rml. Each figure must also appear on the page it links
@@ -62,8 +62,8 @@ GROUPS = [
 
 MODULES = {
     "rml/core": [
-        "allocator", "buffer_pool", "check", "dtype", "ops", "shape", "status", "strided",
-        "tensor", "thread_pool",
+        "allocator", "buffer_pool", "check", "dtype", "fast_exp", "ops", "shape", "status",
+        "strided", "tensor", "thread_pool",
     ],
     "rml/linalg": [
         "cholesky", "eigen", "gemm", "lu", "matmul", "matrix", "norms", "qr", "svd",
@@ -98,10 +98,10 @@ MODULES = {
 }
 
 EXAMPLES = [
-    "causal_inference", "char_gpt", "cnn", "collaborative_filtering", "diffusion",
+    "ask_file", "causal_inference", "char_gpt", "cnn", "collaborative_filtering", "diffusion",
     "diffusion_unet", "distillation", "distributed", "dpo", "drift", "encoder", "finetune",
     "flow_matching", "gan", "gnn", "graph_run", "learning_to_rank", "mlp", "multimodal", "online_learning",
-    "rag", "rl", "rml_chat", "rnn", "serving", "ssm", "time_series", "tiny_models", "tiny_net",
+    "rag", "rl", "rml_chat", "rnn", "serving", "ssm", "tabular", "time_series", "tiny_models", "tiny_net",
     "two_tower", "vae", "vit",
 ]
 
@@ -154,7 +154,7 @@ PAGES = [
         "sources": [
             "rml/graph/executor.h", "rml/graph/executor.cc", "rml/graph/ops.h",
             "rml/graph/ops.cc", "rml/graph/executor_benchmark.cc", "examples/graph_run",
-            "rml/graph/batch_split.h", "rml/graph/batch_split.cc",
+            "rml/graph/batch_split.h", "rml/graph/batch_split.cc", "docs/graph_ir.md",
         ],
         "ready": True,
     },
@@ -170,7 +170,7 @@ PAGES = [
             "rml/graph/kernels_benchmark.cc", "docs/kernels.md", "rml/graph/matmul_fusion.h",
             "rml/graph/matmul_fusion.cc", "rml/graph/cell_fusion.h", "rml/graph/cell_fusion.cc",
             "rml/graph/simplify.h", "rml/graph/simplify.cc", "rml/graph/winograd.h",
-            "rml/graph/winograd.cc",
+            "rml/graph/winograd.cc", "rml/core/fast_exp.h", "rml/core/fast_exp.cc",
         ],
         "ready": True,
     },
@@ -259,7 +259,7 @@ PAGES = [
         "group": "Learning",
         "summary": "Datasets, preprocessing and splits, and the classification, regression, "
         "ranking and calibration metrics.",
-        "sources": ["rml/data", "rml/metrics"],
+        "sources": ["rml/data", "rml/metrics", "examples/tabular"],
         "ready": True,
     },
     {
@@ -323,7 +323,8 @@ PAGES = [
             "rml/llm/kv_cache.h", "rml/llm/kernels.h", "rml/llm/attention_benchmark.cc",
             "rml/llm/decoder_alloc_test.cc", "rml/llm/decoder_benchmark.cc",
             "rml/llm/real_model_test.cc", "rml/llm/config.cc", "rml/llm/weight_source.cc",
-            "rml/llm/attention.cc", "rml/llm/rope.cc", "rml/llm/kv_cache.cc", "rml/llm/kernels.cc",
+            "rml/llm/attention.cc", "rml/core/fast_exp.h", "rml/llm/rope.cc",
+            "rml/llm/kv_cache.cc", "rml/llm/kernels.cc",
             "tools/make_llm_fixtures.py",
         ],
         "ready": True,
@@ -332,11 +333,11 @@ PAGES = [
         "slug": "generation",
         "title": "Generation",
         "group": "LLM runtime",
-        "summary": "Samplers, the generation loop, speculative decoding, the rml_chat example "
-        "and the decode loop end to end.",
+        "summary": "Samplers, the generation loop, speculative decoding, the rml_chat and ask_file "
+        "examples and the decode loop end to end.",
         "sources": [
             "rml/llm/sampler.h", "rml/llm/generation.h", "rml/llm/speculative.h",
-            "examples/rml_chat", "docs/architecture.md", "rml/llm/sampler.cc",
+            "examples/rml_chat", "examples/ask_file", "docs/architecture.md", "rml/llm/sampler.cc",
             "rml/llm/generation.cc", "rml/llm/speculative.cc",
         ],
         "ready": True,

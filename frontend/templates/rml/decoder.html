@@ -288,31 +288,31 @@
   The arithmetic lives in <code>kernels.h</code>, written as plain loops over f32 activations and weights in their
   stored format; a quantized row is expanded a few blocks at a time, never as a whole matrix
   (<a href="{{ src(l ~ 'kernels.h', 4, 10) }}">kernels.h L4–10</a>). Everything here is parallel over blocks of
-  16 output rows of the weight (<a href="{{ src(l ~ 'kernels.cc', 174, 184) }}">kernels.cc L174–184</a>) and never allocates.
+  16 output rows of the weight (<a href="{{ src(l ~ 'kernels.cc', 171, 181) }}">kernels.cc L171–181</a>) and never allocates.
 </p>
 
 <div class="jj-table-wrap">
   <table>
     <thead><tr><th>Function</th><th>Signature</th><th>What it does</th><th>Source</th></tr></thead>
     <tbody>
-      <tr><td><code>MatMul</code></td><td><code>(w, x, n, y, pool, scratch, accumulate)</code></td><td>y[n, rows] = x · wᵀ. With scratch for a quantized type, x is quantized to int8 once and each output is <code>quant::VecDot</code> against the stored row, or a panel (below); otherwise each weight row is expanded 256 elements at a time on the stack and reused for up to 60 tokens. <code>accumulate</code> makes it y +=.</td><td><a href="{{ src(l ~ 'kernels.cc', 201, 220) }}">L201–220</a></td></tr>
-      <tr><td><code>MatMulMany</code></td><td><code>(ws, x, n, ys, pool, scratch)</code></td><td>Several matrices sharing an input (q, k, v): one quantization, every row of every matrix in one <code>ParallelFor</code>.</td><td><a href="{{ src(l ~ 'kernels.cc', 222, 249) }}">L222–249</a></td></tr>
-      <tr><td><code>MatMulGlu</code></td><td><code>(gate, up, act, x, n, y, pool, scratch)</code></td><td>The gate and matching up row in one task, writing act(g) × u directly; no gate or up buffer.</td><td><a href="{{ src(l ~ 'kernels.cc', 251, 274) }}">L251–274</a></td></tr>
-      <tr><td><code>RmsNorm</code></td><td><code>(x, weight, size, eps, out)</code></td><td>x / √(mean(x²) + eps) × weight.</td><td><a href="{{ src(l ~ 'kernels.cc', 286, 295) }}">L286–295</a></td></tr>
-      <tr><td><code>Glu</code>, <code>Softmax</code></td><td></td><td>SiLU x / (1 + e⁻ˣ) or PyTorch's tanh GELU, times up; max-subtracted softmax in place.</td><td><a href="{{ src(l ~ 'kernels.cc', 186, 197) }}">L186–197</a>, <a href="{{ src(l ~ 'kernels.cc', 297, 314) }}">L297–314</a></td></tr>
-      <tr><td><code>MatMulRef</code></td><td><code>(w, x, n, y)</code></td><td>The reference: expand a whole row, then dot.</td><td><a href="{{ src(l ~ 'kernels.cc', 276, 284) }}">L276–284</a></td></tr>
+      <tr><td><code>MatMul</code></td><td><code>(w, x, n, y, pool, scratch, accumulate)</code></td><td>y[n, rows] = x · wᵀ. With scratch for a quantized type, x is quantized to int8 once and each output is <code>quant::VecDot</code> against the stored row, or 16 rows go through <code>quant::PanelDots</code> (below); otherwise each weight row is expanded 256 elements at a time on the stack and reused for up to 64 tokens. <code>accumulate</code> makes it y +=.</td><td><a href="{{ src(l ~ 'kernels.cc', 198, 217) }}">L198–217</a></td></tr>
+      <tr><td><code>MatMulMany</code></td><td><code>(ws, x, n, ys, pool, scratch)</code></td><td>Several matrices sharing an input (q, k, v): one quantization, every row of every matrix in one <code>ParallelFor</code>.</td><td><a href="{{ src(l ~ 'kernels.cc', 219, 246) }}">L219–246</a></td></tr>
+      <tr><td><code>MatMulGlu</code></td><td><code>(gate, up, act, x, n, y, pool, scratch)</code></td><td>The gate and matching up row in one task, writing act(g) × u directly; no gate or up buffer.</td><td><a href="{{ src(l ~ 'kernels.cc', 248, 271) }}">L248–271</a></td></tr>
+      <tr><td><code>RmsNorm</code></td><td><code>(x, weight, size, eps, out)</code></td><td>x / √(mean(x²) + eps) × weight.</td><td><a href="{{ src(l ~ 'kernels.cc', 283, 292) }}">L283–292</a></td></tr>
+      <tr><td><code>Glu</code>, <code>Softmax</code></td><td></td><td>SiLU x / (1 + e⁻ˣ) or PyTorch's tanh GELU, times up; max-subtracted softmax in place.</td><td><a href="{{ src(l ~ 'kernels.cc', 183, 194) }}">L183–194</a>, <a href="{{ src(l ~ 'kernels.cc', 294, 311) }}">L294–311</a></td></tr>
+      <tr><td><code>MatMulRef</code></td><td><code>(w, x, n, y)</code></td><td>The reference: expand a whole row, then dot.</td><td><a href="{{ src(l ~ 'kernels.cc', 273, 281) }}">L273–281</a></td></tr>
     </tbody>
   </table>
 </div>
 
 <p>
-  <strong>Row by row, or a panel.</strong> <code>BlockDots</code> takes 16 rows and up to 60 inputs. It calls
-  <code>quant::PanelDots</code>, which unpacks the 16 rows once for all the inputs, when the input is quantized, the block
-  has all 16 rows, there are at least four inputs, and the CPU has a panel kernel for the type (K-quants, with AVX2 or
-  AVX-512 VNNI). Otherwise it takes one <code>VecDot</code> per row and input
-  (<a href="{{ src(l ~ 'kernels.cc', 150, 172) }}">L150–172</a>). So a prompt uses panels and a one-token decode step does
-  not. Four is the break-even: rearranging a panel costs about three inputs' row-by-row dot products. The chunk is 60
-  because an AVX-512 panel tile runs ten inputs together (<a href="{{ src(l ~ 'kernels.cc', 81, 83) }}">L81–83</a>).
+  <strong>Row by row, or 16 at a time.</strong> <code>BlockDots</code> takes 16 rows and up to 64 inputs. It calls
+  <code>quant::PanelDots</code> when the input is quantized, the block has all 16 rows, and the CPU has a kernel for the
+  type, which any x86-64 CPU with AVX2 has for all five. Otherwise it takes one <code>VecDot</code> per row and input
+  (<a href="{{ src(l ~ 'kernels.cc', 150, 169) }}">L150–169</a>). <code>PanelDots</code> then decides by the number of
+  inputs: a prompt's rows are rearranged into a panel, while a one-token decode step reads them in place
+  ({{ link('quantization', 'Quantization', '#rows') }}). The chunk is 64 because that is four AMX tiles of 16 inputs
+  (<a href="{{ src(l ~ 'kernels.cc', 81, 83) }}">L81–83</a>).
 </p>
 
 <p>
@@ -380,12 +380,14 @@
   Query <em>i</em> at position start + <em>i</em> attends to every cached position <em>j</em> from the window start (0,
   or pos − window + 1) to itself, through the kv head its query head shares with its group, and <code>Attend</code>
   does it in one pass of online softmax: a running maximum and normalizer per query head, the partial output rescaled
-  when the maximum grows, no score array ever materialized (<a href="{{ src(l ~ 'attention.h', 4, 16) }}">attention.h L4–16</a>).
+  when the maximum grows, and never a score for every key at once
+  (<a href="{{ src(l ~ 'attention.h', 4, 16) }}">attention.h L4–16</a>). Up to three queries, a reply's case, run one at a
+  time, as drawn here. From four on, a prompt's case, they run <a href="#attend-prompt">in blocks</a>.
 </p>
 
 <figure class="jj-diagram">
   <svg viewBox="0 0 640 430" role="img" aria-labelledby="dec-att-title dec-att-desc">
-    <title id="dec-att-title">Attend over the paged KV cache</title>
+    <title id="dec-att-title">Attend over the paged KV cache, one query at a time</title>
     <desc id="dec-att-desc">The page table maps logical pages of 16 positions to physical pages in one calloc'd arena.
       Each physical page holds, for every layer, 16 key rows then 16 value rows, each row kv_size entries of f32, f16
       or int8. One Attend task is one query position and one kv head: the group of query heads sharing that kv head
@@ -433,30 +435,60 @@
     <text x="320" y="404" text-anchor="middle" font-size="13">out[g] = acc[g] / sum[g] after the last tile</text>
   </svg>
   <figcaption>The cache layout and one attention task (<a href="{{ src(l ~ 'kv_cache.h', 102, 109) }}">kv_cache.h L102–109</a>,
-    <a href="{{ src(l ~ 'attention.cc', 125, 185) }}">attention.cc L125–185</a>). The page-table entries shown are
+    <a href="{{ src(l ~ 'attention.cc', 128, 187) }}">attention.cc L128–187</a>). The page-table entries shown are
     illustrative; free pages are handed out from the top of a stack.</figcaption>
 </figure>
 
 <p>
   <code>Attend</code> picks <code>AttendGroup&lt;float&gt;</code>, <code>&lt;Float16&gt;</code> or
   <code>&lt;int8_t&gt;</code> by the cache's dtype and runs <em>n</em> × num_kv_heads tasks on the pool with grain 1
-  (<a href="{{ src(l ~ 'attention.cc', 197, 222) }}">attention.cc L197–222</a>). Inside a task
-  (<a href="{{ src(l ~ 'attention.cc', 125, 185) }}">L125–185</a>) keys are taken 32 at a time, each key row widened to
-  f32 into a stack buffer as it is read (<a href="{{ src(l ~ 'attention.cc', 100, 123) }}">HeadRow, L100–123</a>) and dotted
+  (<a href="{{ src(l ~ 'attention.cc', 293, 339) }}">attention.cc L293–339</a>). Inside a task
+  (<a href="{{ src(l ~ 'attention.cc', 128, 187) }}">L128–187</a>) keys are taken 32 at a time, each key row widened to
+  f32 into a stack buffer as it is read (<a href="{{ src(l ~ 'attention.cc', 103, 126) }}">HeadRow, L103–126</a>) and dotted
   against every query in the group. The dot product and the weighted sum of values use AVX2 with FMA where the CPU has
   them, four sums of eight lanes for the dot, and otherwise a plain loop, with four partial sums for the dot
-  (<a href="{{ src(l ~ 'attention.cc', 28, 95) }}">L28–95</a>).
+  (<a href="{{ src(l ~ 'attention.cc', 31, 98) }}">L31–98</a>).
   Per-task state lives on the stack, which is why the group is limited to 16 query heads and head_dim to 512
   (<a href="{{ src(l ~ 'attention.h', 34, 37) }}">attention.h L34–37</a>). <code>AttendRef</code> is the definition:
-  every score, a softmax, a weighted sum (<a href="{{ src(l ~ 'attention.cc', 224, 269) }}">L224–269</a>).
+  every score, a softmax, a weighted sum (<a href="{{ src(l ~ 'attention.cc', 341, 386) }}">L341–386</a>).
 </p>
 
 <p>
   For Llama 3.1 8B a decode step is 8 tasks per layer, each serving 4 query heads. rml's own measurement of one decode
   step's attention at that shape, on one x86 core of the development container: 1.3 ms at 512 tokens and 25 ms at 4096
   with an f32 cache, against 3.3 and 64 ms for <code>AttendRef</code>; 32 ms with f16 and 19 ms with int8 at 4096, all
-  before the AVX2 and F16C paths were added (<a href="{{ src('docs/kernels.md', 193, 217) }}">kernels.md L193–217</a>, from
+  before the AVX2 and F16C paths were added (<a href="{{ src('docs/kernels.md', 221, 245) }}">kernels.md L221–245</a>, from
   <a href="{{ src(l ~ 'attention_benchmark.cc') }}"><code>attention_benchmark</code></a>).
+</p>
+
+<h3 id="attend-prompt">A prompt, in blocks</h3>
+
+<p>
+  With many queries, attention is two matrix products. From four queries on, a task is up to 32 consecutive queries and one
+  kv head, handled by <code>AttendQueries</code> (<a href="{{ src(l ~ 'attention.cc', 189, 281) }}">attention.cc
+  L189–281</a>). For each block of 64 keys it:
+</p>
+
+<ol>
+  <li>widens the key rows to f32 once, for all the queries;</li>
+  <li>computes every score with one <code>linalg::Gemm</code>, Q Kᵀ × scale;</li>
+  <li>gives weight 0 to keys a query must not see, later ones or those before its window;</li>
+  <li>folds the block's maximum into each query's running maximum and takes the exponentials with
+    <code>ExpInPlace</code>, a polynomial <code>exp</code> compiled for AVX2 and AVX-512
+    (<a href="{{ src('rml/core/fast_exp.h', 15, 45) }}">fast_exp.h L15–45</a>);</li>
+  <li>adds the weights times the values with a second <code>Gemm</code>.</li>
+</ol>
+
+<p>
+  <strong>Worked example.</strong> A 172-token prompt on Llama 3.1 8B makes ⌈172 / 32⌉ = 6 query blocks, so 6 × 8 kv heads
+  = 48 tasks a layer. A full block is 32 × 4 = 128 query rows. The first block reads keys 0–31 in one go; the last, queries
+  160–171, reads all 172 keys as 64 + 64 + 44. Each task's products stay on its own thread. Its buffers are kept per
+  thread, so only a thread's first prompt allocates them, and a one-token step never uses them.
+</p>
+
+<p>
+  rml measures an 828-token prompt on Qwen3 0.6B going from about 200 to over 400 tok/s with this and the AMX panels
+  (<a href="{{ src('docs/kernels.md', 204, 208) }}">kernels.md L204–208</a>).
 </p>
 
 <h2 id="rope">Rotary embeddings</h2>
@@ -621,7 +653,7 @@
       <tr><td><a href="{{ src(l ~ 'weight_source_test.cc') }}"><code>weight_source_test.cc</code></a></td><td>2</td><td>GGUF matrices, vectors and expert slices; safetensors read through Hugging Face names.</td></tr>
       <tr><td><a href="{{ src(l ~ 'decoder_test.cc') }}"><code>decoder_test.cc</code></a></td><td>2 × 17 cases, + 5</td><td>Prefill and token-by-token decoding (page size 4, so several pages) match the float64 reference for every family in both formats, within 2e-4 plus 2e-4 relative (3e-2 for Q8_0, whose activations are rounded to int8); bad inputs leave the cache untouched; f16 within 1e-2 and int8 within 5% of an f32 cache; threaded output bit-identical to serial on Mixtral.</td></tr>
       <tr><td><a href="{{ src(l ~ 'decoder_alloc_test.cc') }}"><code>decoder_alloc_test.cc</code></a></td><td>1 × 8 cases</td><td>Sixteen decode steps after a prefill make zero heap allocations (it counts every <code>operator new</code>), serial and on 4 threads, dense, Q8_0, Qwen3, three MoE models, and an int8 cache.</td></tr>
-      <tr><td><a href="{{ src(l ~ 'attention_test.cc') }}"><code>attention_test.cc</code></a></td><td>2 × 9 shapes, + 2</td><td><code>Attend</code> within 2e-5 of <code>AttendRef</code> for f32, f16 and int8 caches, threaded equal to serial, windows and GQA groups up to 16; finite for large scores; a single key copies its value; oversized groups die.</td></tr>
+      <tr><td><a href="{{ src(l ~ 'attention_test.cc') }}"><code>attention_test.cc</code></a></td><td>2 × 12 shapes, + 2</td><td><code>Attend</code> within 2e-5 of <code>AttendRef</code> for f32, f16 and int8 caches, threaded equal to serial, windows and GQA groups up to 16, one query to 150; finite and within 4e-4 for large scores; a single key copies its value; oversized groups die.</td></tr>
       <tr><td><a href="{{ src(l ~ 'rope_test.cc') }}"><code>rope_test.cc</code></a></td><td>9</td><td>Frequencies follow θ; half and interleaved styles agree on permuted heads; scores depend only on distance; each scaling scheme; odd head_dim rejected.</td></tr>
       <tr><td><a href="{{ src(l ~ 'kv_cache_test.cc') }}"><code>kv_cache_test.cc</code></a></td><td>11</td><td>Growth a page at a time; disjoint slots; truncation returns pages; overflow changes nothing; f16 rounding; int8 group sizes and per-group quantization, zero rows.</td></tr>
       <tr><td><a href="{{ src(l ~ 'kernels_test.cc') }}"><code>kernels_test.cc</code></a></td><td>15 (five parameterized)</td><td><code>MatMul</code> equals the reference for every type; 71 K-quant inputs at once, with 16 and 37 rows, equal one input at a time within 2e-6 of the terms' magnitude; the quantized path is the int8 dot of each row and falls back without scratch; fused kernels bit-identical to their unfused sequence; RMSNorm, SwiGLU, GeGLU, stable softmax.</td></tr>

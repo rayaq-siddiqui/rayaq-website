@@ -15,19 +15,20 @@
   pin: <code>Gemm</code> (Goto/BLIS packing with AVX-512, AVX2 and portable micro-kernels chosen at run time, plus
   matrix-vector, small-batch streaming and AVX-512 in-place paths, and panel entry points that convolutions feed
   directly), <code>VecDot</code> (weights in their GGML block format against
-  int8 activations, with <code>sdot</code> on Apple Silicon and AVX2 or AVX-512 VNNI on x86-64, plus 16-row panels for
-  prompts), <code>Attend</code> (tiled online softmax over an f32, f16
-  or int8 KV cache), the decoder fusions in <code>rml/llm/kernels.h</code>, and <code>StridedCopy</code>. On a
-  4-vCPU Xeon, rml writes Qwen3 8B at 7.7 tok/s to llama.cpp's 4.9 and reads a prompt at 53 to 48. All numbers come
-  from Linux x86-64, the platform rml now optimizes for. Q8_0 and Q4_0 panels, the Accelerate comparison, the
+  int8 activations, with <code>sdot</code> on Apple Silicon and AVX2, AVX-512 VNNI or AMX on x86-64, where
+  <code>PanelDots</code> takes 16 rows at a time), <code>Attend</code> (online softmax over an f32, f16
+  or int8 KV cache, in blocks of queries for a prompt), the decoder fusions in <code>rml/llm/kernels.h</code>, and <code>StridedCopy</code>. On a
+  4-vCPU Xeon, rml writes Qwen3 8B at 7.7 tok/s to llama.cpp's 4.9 and reads a prompt at 53 to 48. One case still goes
+  to llama.cpp: writing with Q8_0 weights on a CPU with AVX-512. All numbers come
+  from Linux x86-64, the platform rml now optimizes for. The Accelerate comparison, the
   <code>smmla</code> prefill path, Metal and the <code>backend</code> dispatch module are planned.
 </p>
 
 <p>
   The rule comes from the project's guidance: every optimized kernel has a scalar reference and a test comparing the two
-  (<a href="{{ src('AGENTS.md', 65, 66) }}">AGENTS.md L65–66</a>), and each section of
+  (<a href="{{ src('AGENTS.md', 66, 67) }}">AGENTS.md L66–67</a>), and each section of
   <a href="{{ src(k) }}"><code>docs/kernels.md</code></a> states what the kernel computes, its reference, its tiling and
-  register budget, its test, and measured speed (<a href="{{ src(k, 1, 7) }}">kernels.md L1–7</a>). The concepts behind
+  register budget, its test, and measured speed (<a href="{{ src(k, 1, 6) }}">kernels.md L1–6</a>). The concepts behind
   them are on /ml-models: {{ ml('matrix-multiplication', 'matrix multiplication') }},
   {{ ml('quantization', 'quantization') }}, {{ ml('attention', 'attention') }} and {{ ml('profiling', 'profiling') }}.
 </p>
@@ -38,8 +39,8 @@
   <svg viewBox="0 0 640 400" role="img" aria-labelledby="kn-map-title kn-map-desc">
     <title id="kn-map-title">The kernels and their callers</title>
     <desc id="kn-map-desc">Two callers sit at the top: the LLM decoder in rml/llm and the graph executor in rml/graph.
-      The decoder calls the fused MatMul, MatMulMany and MatMulGlu in rml/llm/kernels.h, which call the quantized VecDot
-      or, for a prompt, PanelDots in rml/quant/dot.h, and it calls Attend over the KV cache. The graph executor calls Gemm and GemmPackedB in
+      The decoder calls the fused MatMul, MatMulMany and MatMulGlu in rml/llm/kernels.h, which call the quantized
+      PanelDots or VecDot in rml/quant/dot.h, and it calls Attend over the KV cache, which itself calls Gemm for a prompt. The graph executor calls Gemm and GemmPackedB in
       rml/linalg/gemm.h, its own fast elementwise kernels in rml/graph/kernels.h, and StridedCopy in rml/core. Each
       kernel has a scalar reference beside it. A planned backend module, drawn dashed, would sit between callers and
       kernels as a dispatch table.</desc>
@@ -80,8 +81,10 @@
     <rect class="d-box d-accent" x="20" y="236" width="150" height="50" rx="5"/>
     <text x="95" y="257" text-anchor="middle" font-size="13">VecDot · PanelDots</text>
     <text class="d-muted" x="95" y="275" text-anchor="middle" font-size="12">quant/dot.h</text>
-    <text class="d-muted" x="390" y="257" text-anchor="middle" font-size="12">MatMul, MatMulMany and MatMulGlu call VecDot, or</text>
-    <text class="d-muted" x="390" y="275" text-anchor="middle" font-size="12">PanelDots for a prompt, when the weights are quantized</text>
+    <path class="d-line" d="M230 208 V222 H340 V208" fill="none"/>
+    <text class="d-muted" x="350" y="227" font-size="12">Attend uses Gemm for a prompt</text>
+    <text class="d-muted" x="390" y="257" text-anchor="middle" font-size="12">Quantized weights: PanelDots for 16 rows at a time</text>
+    <text class="d-muted" x="390" y="275" text-anchor="middle" font-size="12">on x86-64, VecDot for single rows</text>
 
     <rect class="d-box" x="20" y="316" width="580" height="60" rx="5"/>
     <text x="310" y="338" text-anchor="middle">references: MatMulRef · VecDotRef · AttendRef · GemmRef · UnaryRef …</text>
@@ -96,11 +99,11 @@
   <table>
     <thead><tr><th>Kernel</th><th>Reference</th><th>Test</th><th>Benchmark</th><th>In kernels.md</th><th>Deep dive</th></tr></thead>
     <tbody>
-      <tr><td><a href="{{ src('rml/linalg/gemm.h', 49, 51) }}"><code>Gemm</code></a>, <code>GemmPackedB</code></td><td><a href="{{ src('rml/linalg/gemm.h', 44, 45) }}"><code>GemmRef</code></a> (double accumulator)</td><td><code>gemm_test</code></td><td><a href="{{ src('rml/linalg/gemm_benchmark.cc') }}"><code>gemm_benchmark</code></a></td><td><a href="{{ src(k, 9, 133) }}">L9–133</a></td><td>{{ link('linalg', 'Linear algebra') }}</td></tr>
-      <tr><td><a href="{{ src('rml/quant/dot.h', 44, 44) }}"><code>VecDot</code></a>, <a href="{{ src('rml/quant/dot.h', 56, 57) }}"><code>PanelDots</code></a></td><td><a href="{{ src('rml/quant/dot.h', 61, 61) }}"><code>VecDotRef</code></a></td><td><code>dot_test</code></td><td><a href="{{ src('rml/quant/dot_benchmark.cc') }}"><code>dot_benchmark</code></a></td><td><a href="{{ src(k, 135, 178) }}">L135–178</a></td><td>{{ link('quantization', 'Quantization') }}</td></tr>
-      <tr><td><a href="{{ src('rml/llm/attention.h', 39, 43) }}"><code>Attend</code></a></td><td><a href="{{ src('rml/llm/attention.h', 45, 47) }}"><code>AttendRef</code></a></td><td><code>attention_test</code></td><td><a href="{{ src('rml/llm/attention_benchmark.cc') }}"><code>attention_benchmark</code></a></td><td><a href="{{ src(k, 180, 217) }}">L180–217</a></td><td>{{ link('decoder', 'The decoder', '#attend') }}</td></tr>
-      <tr><td><a href="{{ src('rml/llm/kernels.h', 46, 71) }}"><code>MatMul</code>, <code>MatMulMany</code>, <code>MatMulGlu</code></a></td><td><a href="{{ src('rml/llm/kernels.h', 72, 73) }}"><code>MatMulRef</code></a>; the unfused sequence</td><td><code>kernels_test</code></td><td><a href="{{ src('rml/llm/decoder_benchmark.cc') }}"><code>decoder_benchmark</code></a></td><td><a href="{{ src(k, 219, 251) }}">L219–251</a></td><td>{{ link('decoder', 'The decoder', '#kernels') }}</td></tr>
-      <tr><td><a href="{{ src('rml/core/tensor.cc', 162, 162) }}"><code>StridedCopy</code></a></td><td>The views' own strides, element by element</td><td><code>tensor_test</code></td><td>U-Net graph timings</td><td><a href="{{ src(k, 253, 279) }}">L253–279</a></td><td>{{ link('tensors', 'Tensors and dtypes') }}</td></tr>
+      <tr><td><a href="{{ src('rml/linalg/gemm.h', 49, 51) }}"><code>Gemm</code></a>, <code>GemmPackedB</code></td><td><a href="{{ src('rml/linalg/gemm.h', 44, 45) }}"><code>GemmRef</code></a> (double accumulator)</td><td><code>gemm_test</code></td><td><a href="{{ src('rml/linalg/gemm_benchmark.cc') }}"><code>gemm_benchmark</code></a></td><td><a href="{{ src(k, 8, 132) }}">L8–132</a></td><td>{{ link('linalg', 'Linear algebra') }}</td></tr>
+      <tr><td><a href="{{ src('rml/quant/dot.h', 44, 44) }}"><code>VecDot</code></a>, <a href="{{ src('rml/quant/dot.h', 56, 57) }}"><code>PanelDots</code></a></td><td><a href="{{ src('rml/quant/dot.h', 61, 61) }}"><code>VecDotRef</code></a></td><td><code>dot_test</code></td><td><a href="{{ src('rml/quant/dot_benchmark.cc') }}"><code>dot_benchmark</code></a></td><td><a href="{{ src(k, 134, 200) }}">L134–200</a></td><td>{{ link('quantization', 'Quantization') }}</td></tr>
+      <tr><td><a href="{{ src('rml/llm/attention.h', 39, 43) }}"><code>Attend</code></a></td><td><a href="{{ src('rml/llm/attention.h', 45, 47) }}"><code>AttendRef</code></a></td><td><code>attention_test</code></td><td><a href="{{ src('rml/llm/attention_benchmark.cc') }}"><code>attention_benchmark</code></a></td><td><a href="{{ src(k, 202, 245) }}">L202–245</a></td><td>{{ link('decoder', 'The decoder', '#attend') }}</td></tr>
+      <tr><td><a href="{{ src('rml/llm/kernels.h', 46, 71) }}"><code>MatMul</code>, <code>MatMulMany</code>, <code>MatMulGlu</code></a></td><td><a href="{{ src('rml/llm/kernels.h', 72, 73) }}"><code>MatMulRef</code></a>; the unfused sequence</td><td><code>kernels_test</code></td><td><a href="{{ src('rml/llm/decoder_benchmark.cc') }}"><code>decoder_benchmark</code></a></td><td><a href="{{ src(k, 247, 279) }}">L247–279</a></td><td>{{ link('decoder', 'The decoder', '#kernels') }}</td></tr>
+      <tr><td><a href="{{ src('rml/core/tensor.cc', 162, 162) }}"><code>StridedCopy</code></a></td><td>The views' own strides, element by element</td><td><code>tensor_test</code></td><td>U-Net graph timings</td><td><a href="{{ src(k, 281, 307) }}">L281–307</a></td><td>{{ link('tensors', 'Tensors and dtypes') }}</td></tr>
       <tr><td><a href="{{ src('rml/graph/kernels.h', 4, 12) }}">graph <code>*Fast</code> kernels</a></td><td><code>*Ref</code> (libm, double accumulation)</td><td><code>kernels_test</code> (graph)</td><td><a href="{{ src('rml/graph/kernels_benchmark.cc') }}"><code>kernels_benchmark</code></a></td><td>no section</td><td>{{ link('lowering', 'Lowering and fast CPU') }}</td></tr>
     </tbody>
   </table>
@@ -110,10 +113,10 @@
 
 <p>
   <code>C = alpha · A B + beta · C</code> on f32, over <code>MatrixView</code>s with a row and a column stride, so a
-  transpose is a view (<a href="{{ src(k, 9, 17) }}">kernels.md L9–17</a>). <code>GemmRef</code> is the textbook triple
+  transpose is a view (<a href="{{ src(k, 8, 16) }}">kernels.md L8–16</a>). <code>GemmRef</code> is the textbook triple
   loop accumulating in <code>double</code>, slow on purpose so that tolerances on faster kernels reflect only their own
   rounding. <code>Gemm</code> is the Goto/BLIS scheme with a micro-kernel picked at run time from the CPU's features
-  (<a href="{{ src(k, 19, 30) }}">L19–30</a>):
+  (<a href="{{ src(k, 18, 29) }}">L18–29</a>):
 </p>
 
 <div class="jj-table-wrap">
@@ -132,7 +135,7 @@
   x86-64 (<a href="{{ src('rml/linalg/gemm.cc', 150, 150) }}">gemm.cc L150</a>,
   <a href="{{ src('rml/linalg/gemm.cc', 183, 183) }}">L183</a>), and the portable tile is 8 × 12 on
   <code>__aarch64__</code>, 6 × 8 elsewhere (<a href="{{ src('rml/linalg/gemm.cc', 113, 120) }}">L113–120</a>). The
-  design points (<a href="{{ src(k, 32, 103) }}">kernels.md L32–103</a>):
+  design points (<a href="{{ src(k, 31, 102) }}">kernels.md L31–102</a>):
 </p>
 
 <ul>
@@ -172,7 +175,7 @@
   <code>gemm_test</code> compares every kernel the CPU supports with <code>GemmRef</code> over shapes from 1 × 1 × 1 to
   200 × 401 × 257, every transpose, non-trivial alpha and beta, a padded <code>ldc</code> and 1–8 threads, within
   4e-6 · (k + 1), also under ASan, UBSan and TSan; the NEON tile only on ARM, the Mac or QEMU
-  (<a href="{{ src(k, 105, 120) }}">L105–120</a>). The file has since grown tests for packed weights at every row
+  (<a href="{{ src(k, 104, 119) }}">L104–119</a>). The file has since grown tests for packed weights at every row
   count, summed products with addends, column ranges, and both panel kernels (see <a href="#tests">Tests</a>).
 </p>
 
@@ -191,7 +194,7 @@
 </div>
 
 <p>
-  <a href="{{ src(k, 122, 133) }}">kernels.md L122–133</a>. The AVX-512 kernel is 6–7× the SSE-only portable kernel it
+  <a href="{{ src(k, 121, 132) }}">kernels.md L121–132</a>. The AVX-512 kernel is 6–7× the SSE-only portable kernel it
   replaced on that machine. The streaming path's numbers (80 GFLOP/s for 8 × 256 × 1024 on one core) and the effect of
   balanced chunks and packed weights on the zoo's graphs are on {{ link('linalg', 'Linear algebra') }} and
   {{ link('lowering', 'Lowering and fast CPU') }}.
@@ -201,7 +204,7 @@
 
 <p>
   <code>VecDot(type, w, x, n)</code> is one weight row in its stored format against activations quantized to int8 on
-  the fly (<a href="{{ src(k, 135, 159) }}">kernels.md L135–159</a>). Q8_0 and Q4_0 pair with Q8_0 activations (32
+  the fly (<a href="{{ src(k, 134, 158) }}">kernels.md L134–158</a>). Q8_0 and Q4_0 pair with Q8_0 activations (32
   int8 and an f16 scale per block); Q4_K, Q5_K and Q6_K with Q8_K (256 int8, an f32 scale, and the sum of every 16, so a
   K-quant's minimum term costs one multiply). Within a block every product is exact int32; only block scales are float.
   Which kernel does the integer work depends on the CPU:
@@ -212,16 +215,29 @@
     (<a href="{{ src('rml/quant/dot.cc', 72, 88) }}">dot.cc L72–88</a>).</li>
   <li><strong>x86-64 with AVX-512 VNNI or AVX2</strong>, picked when the program runs: <code>vpdpbusd</code> or
     <code>vpmaddubsw</code>, prefetching the weights 1536 bytes ahead
-    (<a href="{{ src('rml/quant/dot_x86.cc', 27, 45) }}">dot_x86.cc L27–45</a>).</li>
+    (<a href="{{ src('rml/quant/dot_x86.cc', 33, 51) }}">dot_x86.cc L33–51</a>).</li>
   <li><strong>Anything else</strong>: a widening loop that SSE2 lowers to <code>pmaddwd</code>.</li>
 </ul>
 
 <p>
-  With at least four inputs and K-quant weights on either x86 set, <code>PanelDots</code> unpacks 16 rows once and runs
-  them against ten inputs at a time, or six on AVX2. It is drawn on {{ link('quantization', 'Quantization', '#panels') }}.
+  On x86-64 the decoder multiplies 16 weight rows at a time through <code>PanelDots</code>, for all five types
+  (<a href="{{ src(k, 179, 200) }}">kernels.md L179–200</a>):
+</p>
+
+<ul>
+  <li><strong>A reply</strong>, up to three inputs: with AVX-512 VNNI the rows are read in place, one block of each in
+    turn, and each block prefetches the one 16 rows on. AVX2 takes one <code>VecDot</code> per row.</li>
+  <li><strong>A prompt</strong>, four inputs or more: the 16 rows are rearranged once into a panel that up to 64 inputs
+    share.</li>
+  <li><strong>AMX</strong>, for prompts on Sapphire Rapids and later: the panel is a weight tile as it stands, and one
+    instruction multiplies it with 16 inputs.</li>
+</ul>
+
+<p>
+  All three are on {{ link('quantization', 'Quantization', '#rows') }}, with drawings of the panel and the tiles.
   <code>dot_test</code> holds every kernel within 1e-6 of the sum of the terms' magnitudes of <code>VecDotRef</code>, since
-  the x86 kernels add their f32 lanes in another order; <code>docs/kernels.md</code> still describes only the
-  <code>sdot</code> and SSE2 loops and an <code>EXPECT_FLOAT_EQ</code> comparison.
+  the x86 kernels add their f32 lanes in another order; the reference paragraph of <code>docs/kernels.md</code> still
+  describes an <code>EXPECT_FLOAT_EQ</code> comparison.
 </p>
 
 <div class="jj-table-wrap">
@@ -238,12 +254,30 @@
 </div>
 
 <p>
-  <a href="{{ src(k, 161, 170) }}">kernels.md L161–170</a>: these time the SSE2 loop, which CPUs with AVX2 no longer
+  <a href="{{ src(k, 160, 169) }}">kernels.md L160–169</a>: these time the SSE2 loop, which CPUs with AVX2 no longer
   run, and rml calls them a floor. The <code>sdot</code> path is tested only on ARM, the Mac or QEMU. <code>llm::MatMul</code> uses them whenever
   the caller passes scratch for the quantized input, which <code>DecoderLM</code> sizes once, so decoding stays
   allocation-free; rounding activations to int8 moves toy-model logits by about 1e-2, as in llama.cpp
-  (<a href="{{ src(k, 172, 178) }}">L172–178</a>).
+  (<a href="{{ src(k, 171, 177) }}">L171–177</a>).
 </p>
+
+<h3 id="isa-cap">What each instruction set is worth</h3>
+
+<p>
+  <code>RML_X86_ISA</code> caps the kernels at an older CPU's set. rml's own check runs one short prompt on Qwen3 0.6B at
+  Q8_0 with a 64-token reply, on a 2.1 GHz Xeon (<a href="{{ src(k, 334, 355) }}">kernels.md L334–355</a>):
+</p>
+
+<div class="jj-table-wrap">
+  <table>
+    <thead><tr><th><code>RML_X86_ISA</code></th><th>Prompt</th><th>Reply</th></tr></thead>
+    <tbody>
+      <tr><td><code>avx512</code></td><td>359 tok/s</td><td>67 tok/s</td></tr>
+      <tr><td><code>avx2</code></td><td>226 tok/s</td><td>53 tok/s</td></tr>
+      <tr><td><code>none</code></td><td>32 tok/s</td><td>19 tok/s</td></tr>
+    </tbody>
+  </table>
+</div>
 
 <h2 id="llama-cpp">Against llama.cpp</h2>
 
@@ -287,6 +321,51 @@
 <p>
   The two middle rows are single runs on shorter prompts. Panels help the prompt, where many inputs share each row;
   prefetching helps the reply, which reads every weight from memory once per token and so runs at memory speed.
+  All the 8B timings on this page predate the changes of 2026-12-27: AMX, block attention and rows streamed 16 at a time
+  (<a href="{{ src(lb, 86, 87) }}">L86–87</a>).
+</p>
+
+<h3 id="q8-q4">Q8_0 and Q4_0</h3>
+
+<p>
+  The same machine on 2026-12-27, with Qwen3 0.6B: a 172-token prompt, a 48-token reply, medians of seven alternating runs.
+  "Before" is rml that morning, without those three changes (<a href="{{ src(lb, 50, 61) }}">L50–61</a>):
+</p>
+
+<div class="jj-table-wrap">
+  <table>
+    <thead><tr><th>Qwen3 0.6B, 4 vCPUs @ 2.10 GHz, AMX</th><th>rml before</th><th>rml</th><th>llama.cpp</th><th>rml / llama.cpp</th></tr></thead>
+    <tbody>
+      <tr><td>Q8_0 prompt</td><td>412 tok/s</td><td>641 tok/s</td><td>451 tok/s</td><td>1.42×</td></tr>
+      <tr><td>Q8_0 reply</td><td>48.7 tok/s</td><td>63.1 tok/s</td><td>74.4 tok/s</td><td><strong>0.85×</strong></td></tr>
+      <tr><td>Q4_0 prompt</td><td>442 tok/s</td><td>576 tok/s</td><td>495 tok/s</td><td>1.16×</td></tr>
+      <tr><td>Q4_0 reply</td><td>67.6 tok/s</td><td>87.6 tok/s</td><td>83.5 tok/s</td><td>1.05×</td></tr>
+    </tbody>
+  </table>
+</div>
+
+<p>
+  Q8_0 replies are the case rml still loses, and first on its list of next steps
+  (<a href="{{ src('docs/progress.md', 78, 78) }}">progress.md L78</a>,
+  <a href="{{ src('docs/progress.md', 349, 350) }}">L349–350</a>). With AVX2 only on both sides, on a noisier machine the
+  same day, rml is ahead in all four, medians of three (<a href="{{ src(lb, 63, 73) }}">llm.md L63–73</a>):
+</p>
+
+<div class="jj-table-wrap">
+  <table>
+    <thead><tr><th>Qwen3 0.6B, AVX2 only</th><th>rml</th><th>llama.cpp</th><th>rml / llama.cpp</th></tr></thead>
+    <tbody>
+      <tr><td>Q8_0 prompt</td><td>214 tok/s</td><td>160 tok/s</td><td>1.33×</td></tr>
+      <tr><td>Q8_0 reply</td><td>37.9 tok/s</td><td>28.8 tok/s</td><td>1.32×</td></tr>
+      <tr><td>Q4_0 prompt</td><td>223 tok/s</td><td>197 tok/s</td><td>1.13×</td></tr>
+      <tr><td>Q4_0 reply</td><td>41.0 tok/s</td><td>37.2 tok/s</td><td>1.10×</td></tr>
+    </tbody>
+  </table>
+</div>
+
+<p>
+  The reply rows flatter llama.cpp: <code>llama-bench</code> starts from an empty context and does not sample, while rml
+  writes after the prompt and samples every token.
 </p>
 
 <h3 id="avx2-only">With AVX2 only</h3>
@@ -318,18 +397,25 @@
   <strong>The same text?</strong> A 48-token greedy reply is the same from rml's scalar, AVX2 and AVX-512 kernels and
   from llama.cpp, except at one near-tie. After "The sky appears blue", llama.cpp and rml's scalar and AVX2 kernels
   continue " because", and rml's AVX-512 kernels " due". llama.cpp puts the two 0.1 to 1 apart in logits, and the order of
-  f32 additions is enough to tip that (<a href="{{ src(lb, 50, 57) }}">L50–57</a>). <strong>Limits.</strong> This is one
-  model, with short contexts and no real desktop yet, and Q8_0 and Q4_0 prompts still go row by row
-  (<a href="{{ src(lb, 59, 62) }}">L59–62</a>).
+  f32 additions is enough to tip that (<a href="{{ src(lb, 75, 82) }}">L75–82</a>). <strong>Limits.</strong> These are two
+  models, with short contexts and no real desktop yet (<a href="{{ src(lb, 84, 87) }}">L84–87</a>).
 </p>
 
 <h2 id="attention">Attention</h2>
 
 <p>
-  <code>Attend</code> is one pass of online softmax over the KV cache: a task is one kv head and one query position, so
+  <strong>For a prompt</strong>, attention is a matrix product. From four queries on, <code>Attend</code> takes up to 32
+  queries against 64 keys at a time: one <code>Gemm</code> for the scores, a vectorized softmax
+  (<a href="{{ src('rml/core/fast_exp.h', 44, 45) }}"><code>ExpInPlace</code></a>), then a second <code>Gemm</code> with the
+  values. With this and the AMX panels, an 828-token prompt on Qwen3 0.6B went from about 200 to over 400 tok/s
+  (<a href="{{ src(k, 204, 208) }}">kernels.md L204–208</a>).
+</p>
+
+<p>
+  <strong>For a reply</strong>, it is one pass of online softmax over the KV cache: a task is one kv head and one query position, so
   the query heads sharing a kv head read each key and value row once; keys are tiled 32 at a time, the running output
   stays in L1, and the output is rescaled once per tile. The test holds it within 2e-5 of <code>AttendRef</code> and
-  threaded output bit-identical to serial (<a href="{{ src(k, 180, 191) }}">kernels.md L180–191</a>). One decode step of a
+  threaded output bit-identical to serial, on both paths (<a href="{{ src(k, 210, 219) }}">kernels.md L210–219</a>). One decode step of a
   Llama-3-8B layer (32 heads, 8 kv heads, 128 dims) on one x86 core, <code>--config=opt</code>:
 </p>
 
@@ -344,21 +430,21 @@
 </div>
 
 <p>
-  <a href="{{ src(k, 193, 201) }}">kernels.md L193–201</a>; the int8 column was measured in a later session, in which
+  <a href="{{ src(k, 221, 229) }}">kernels.md L221–229</a>; the int8 column was measured in a later session, in which
   f32 took 1.8 / 23 ms and f16 1.7 / 25 ms. An f16 row is widened by <code>HalfToFloat</code>
   (<a href="{{ src('rml/core/dtype.h', 61, 64) }}">dtype.h L61–64</a>), exact on all 65536 halves except that a signaling NaN
   may come out quiet. These timings are from the SSE2 build, where that cost more than the halved traffic saved, and
-  int8, which widens with one multiply and is under half of f16's size, was the fastest of the three at 4096 tokens (<a href="{{ src(k, 203, 217) }}">L203–217</a>).
+  int8, which widens with one multiply and is under half of f16's size, was the fastest of the three at 4096 tokens (<a href="{{ src(k, 231, 245) }}">L231–245</a>).
   Since then <code>HalfToFloat</code> uses F16C and the dot products and weighted sums use AVX2 with FMA where the CPU has
   them (<a href="{{ src('rml/core/dtype.cc', 133, 149) }}">dtype.cc L133–149</a>,
-  <a href="{{ src('rml/llm/attention.cc', 28, 95) }}">attention.cc L28–95</a>); the table has not been re-measured.
+  <a href="{{ src('rml/llm/attention.cc', 31, 98) }}">attention.cc L31–98</a>); the table has not been re-measured.
   The kernel itself is drawn on {{ link('decoder', 'The decoder', '#attend') }}.
 </p>
 
 <h2 id="decoder-fusions">Decoder fusions</h2>
 
 <p>Each fusion in <code>rml/llm/kernels.h</code> removes a pass over an activation buffer, or the buffer
-  (<a href="{{ src(k, 219, 235) }}">kernels.md L219–235</a>):</p>
+  (<a href="{{ src(k, 247, 263) }}">kernels.md L247–263</a>):</p>
 
 <div class="jj-table-wrap">
   <table>
@@ -384,7 +470,7 @@
 </div>
 
 <p>
-  <a href="{{ src(k, 237, 251) }}">kernels.md L237–251</a>. The model is random-weight and Llama-shaped (hidden 2048,
+  <a href="{{ src(k, 265, 279) }}">kernels.md L265–279</a>. The model is random-weight and Llama-shaped (hidden 2048,
   2 layers, FFN 5632, vocab 8192), and the times are one decode step. The difference is within run-to-run noise:
   at decode the weight reads dominate and the buffers removed are a few KB. What the fusions buy is fewer pool
   dispatches per dense layer (4 instead of 7) and a smaller workspace, which rml expects to matter more at Apple Silicon's
@@ -399,7 +485,7 @@
   graph ops call whenever a view must be materialized (a reshape of a broadcast, a concat, a conv input). It drops
   size-1 axes and merges axes both operands step through as one, copies the innermost two axes as a block
   (<code>memcpy</code> for unit strides, <code>fill_n</code> for a broadcast source, a strided loop otherwise), and splits
-  copies of 64K elements or more over the default pool (<a href="{{ src(k, 253, 270) }}">kernels.md L253–270</a>;
+  copies of 64K elements or more over the default pool (<a href="{{ src(k, 281, 298) }}">kernels.md L281–298</a>;
   <a href="{{ src('rml/core/tensor.cc', 162, 162) }}">tensor.cc L162</a>). The old loop handled one innermost row per
   callback on one thread, about 4 ns an element on a nearest-2× upsample's 2-element rows.
 </p>
@@ -416,14 +502,14 @@
   </table>
 </div>
 
-<p><a href="{{ src(k, 272, 279) }}">kernels.md L272–279</a>.</p>
+<p><a href="{{ src(k, 300, 307) }}">kernels.md L300–307</a>.</p>
 
 <h2 id="recurrence">Recurrence: one loop per step</h2>
 
 <p>
   A step of an unrolled LSTM is a product of the state by a wide weight, two adds and the gate arithmetic. As separate
   nodes each costs a pass over memory and, with threads, a parallel loop. The graph's <code>matmul_fusion</code> and
-  <code>cell_fusion</code> passes merge them (<a href="{{ src(k, 281, 296) }}">kernels.md L281–296</a>):
+  <code>cell_fusion</code> passes merge them (<a href="{{ src(k, 309, 324) }}">kernels.md L309–324</a>):
 </p>
 
 <ul>
@@ -441,8 +527,8 @@
 
 <p>
   An earlier attempt (2026-10-24) at the first and third of these showed nothing at batch 64 and four threads,
-  because the product then ran unpacked and dominated the step (<a href="{{ src(k, 298, 299) }}">kernels.md L298–299</a>).
-  Best runs of the LSTM, in ms (<a href="{{ src(k, 301, 304) }}">L301–304</a>):
+  because the product then ran unpacked and dominated the step (<a href="{{ src(k, 326, 327) }}">kernels.md L326–327</a>).
+  Best runs of the LSTM, in ms (<a href="{{ src(k, 329, 332) }}">L329–332</a>):
 </p>
 
 <div class="jj-table-wrap">
@@ -478,19 +564,19 @@
   <table>
     <thead><tr><th>Item</th><th>Status at the pin</th><th>Source</th></tr></thead>
     <tbody>
-      <tr><td><code>cblas_sgemm</code> (Accelerate) in the GEMM benchmark, macOS only</td><td><span class="rml-planned">planned</span>; no Accelerate code in the tree</td><td><a href="{{ src(k, 306, 308) }}">kernels.md L306–308</a>, <a href="{{ src('docs/progress.md', 65, 65) }}">progress.md L65</a></td></tr>
-      <tr><td><code>smmla</code> (ARMv8.6 i8mm) for prefill: two weight rows against two activation rows per instruction, M2 and later</td><td><span class="rml-planned">planned</span></td><td><a href="{{ src(k, 309, 310) }}">kernels.md L309–310</a>, <a href="{{ src('docs/progress.md', 67, 67) }}">progress.md L67</a></td></tr>
-      <tr><td>Panels for Q8_0 and Q4_0 prompts</td><td><span class="rml-planned">planned</span>, first on rml's list of next steps, with a timing on a real AVX2 desktop</td><td><a href="{{ src('docs/progress.md', 75, 75) }}">progress.md L75</a>, <a href="{{ src('docs/progress.md', 332, 333) }}">L332–333</a></td></tr>
-      <tr><td>Metal backend (macOS only)</td><td><span class="rml-planned">planned</span></td><td><a href="{{ src('docs/progress.md', 82, 82) }}">progress.md L82</a></td></tr>
+      <tr><td><code>cblas_sgemm</code> (Accelerate) in the GEMM benchmark, macOS only</td><td><span class="rml-planned">planned</span>; no Accelerate code in the tree</td><td><a href="{{ src(k, 357, 359) }}">kernels.md L357–359</a>, <a href="{{ src('docs/progress.md', 65, 65) }}">progress.md L65</a></td></tr>
+      <tr><td><code>smmla</code> (ARMv8.6 i8mm) for prefill: two weight rows against two activation rows per instruction, M2 and later</td><td><span class="rml-planned">planned</span></td><td><a href="{{ src(k, 360, 361) }}">kernels.md L360–361</a>, <a href="{{ src('docs/progress.md', 67, 67) }}">progress.md L67</a></td></tr>
+      <tr><td>Faster Q8_0 replies on AVX-512, and a timing on a real AVX2 desktop</td><td><span class="rml-planned">planned</span>, first on rml's list of next steps</td><td><a href="{{ src('docs/progress.md', 78, 78) }}">progress.md L78</a>, <a href="{{ src('docs/progress.md', 349, 350) }}">L349–350</a></td></tr>
+      <tr><td>Metal backend (macOS only)</td><td><span class="rml-planned">planned</span></td><td><a href="{{ src('docs/progress.md', 85, 85) }}">progress.md L85</a></td></tr>
       <tr><td><code>backend</code> module: kernel dispatch chosen at load time from <code>__ARM_NEON</code>, <code>__ARM_FEATURE_DOTPROD</code>, <code>__ARM_FEATURE_MATMUL_INT8</code>, Accelerate and Metal</td><td><span class="rml-planned">planned</span>; no <code>rml/backend</code> directory. Dispatch today is local: GEMM and the x86 dot products pick a kernel at run time, the <code>sdot</code> path is a compile-time check, and the graph kernels use <code>target_clones</code></td><td><a href="{{ src('docs/architecture.md', 83, 90) }}">architecture.md L83–90</a></td></tr>
     </tbody>
   </table>
 </div>
 
 <p>
-  Done in Phase 5 (<a href="{{ src('docs/progress.md', 62, 75) }}">progress.md L62–75</a>): the packed f32 GEMM, the
-  quantized GEMV with on-the-fly int8 activations and its x86-64 kernels, fused tiled
-  attention, the f16 KV cache, the decoder fusions, zero allocations per decoded token, verified by
+  Done in Phase 5 (<a href="{{ src('docs/progress.md', 62, 78) }}">progress.md L62–78</a>): the packed f32 GEMM, the
+  quantized GEMV with on-the-fly int8 activations and its x86-64 kernels, panels and AMX tiles, fused tiled
+  attention, block attention for prompts, the f16 KV cache, the decoder fusions, zero allocations per decoded token, verified by
   <code>decoder_alloc_test</code>, and the llama.cpp comparison. rml's goal, decoding within about 1.5× of llama.cpp's CPU
   speed, is now set on an ordinary 16 GB computer with Linux x86-64 first, and Apple Silicon speed is optional
   (<a href="{{ src('AGENTS.md', 13, 16) }}">AGENTS.md L13–16</a>). The comparison has not been run on a Mac.
@@ -503,9 +589,9 @@
     <thead><tr><th>File</th><th>Tests</th><th>Fast kernel against reference</th></tr></thead>
     <tbody>
       <tr><td><a href="{{ src('rml/linalg/gemm_test.cc') }}"><code>gemm_test.cc</code></a></td><td>11</td><td>Every supported micro-kernel and <code>kAuto</code> against <code>GemmRef</code>, within 4e-6 · (k + 1), directly and through a <code>PackedB</code>; packed weights at 1–33 rows; summed products with row and full addends; <code>GemmPackedBColumns</code>; <code>GemmPanel</code> and <code>GemmScatteredPanel</code>.</td></tr>
-      <tr><td><a href="{{ src('rml/quant/dot_test.cc') }}"><code>dot_test.cc</code></a></td><td>10</td><td><code>VecDot</code>, each supported x86 set and <code>PanelDots</code> against <code>VecDotRef</code>, extreme bytes included; the reference against the f64 dot of dequantized rows and the true f32 dot.</td></tr>
-      <tr><td><a href="{{ src('rml/llm/attention_test.cc') }}"><code>attention_test.cc</code></a></td><td>4</td><td><code>Attend</code> within 2e-5 of <code>AttendRef</code> for f32, f16 and int8 caches; threaded equal to serial.</td></tr>
-      <tr><td><a href="{{ src('rml/llm/kernels_test.cc') }}"><code>kernels_test.cc</code></a> (llm)</td><td>15</td><td><code>MatMul</code> against <code>MatMulRef</code>; 71 inputs through the K-quant panels equal to one input at a time; fused kernels bit-identical to the unfused sequence.</td></tr>
+      <tr><td><a href="{{ src('rml/quant/dot_test.cc') }}"><code>dot_test.cc</code></a></td><td>11</td><td><code>VecDot</code>, each supported x86 set and <code>PanelDots</code> against <code>VecDotRef</code>, extreme bytes included; the reference against the f64 dot of dequantized rows and the true f32 dot.</td></tr>
+      <tr><td><a href="{{ src('rml/llm/attention_test.cc') }}"><code>attention_test.cc</code></a></td><td>4</td><td><code>Attend</code> within 2e-5 of <code>AttendRef</code> for f32, f16 and int8 caches, from one query to 150; threaded equal to serial.</td></tr>
+      <tr><td><a href="{{ src('rml/llm/kernels_test.cc') }}"><code>kernels_test.cc</code></a> (llm)</td><td>15</td><td><code>MatMul</code> against <code>MatMulRef</code>; 71 inputs through the K-quant panels against one input at a time, within 2e-6 of the terms' magnitude; fused kernels bit-identical to the unfused sequence.</td></tr>
       <tr><td><a href="{{ src('rml/graph/kernels_test.cc') }}"><code>kernels_test.cc</code></a> (graph)</td><td>7</td><td>Each <code>*Fast</code> kernel against its <code>*Ref</code>; NaN and signed zero through the tile kernels; <code>PackPatches</code> against its definition.</td></tr>
       <tr><td><a href="{{ src('rml/core/tensor_test.cc') }}"><code>tensor_test.cc</code></a></td><td>24</td><td><code>StridedCopy</code> through <code>Contiguous</code>, checked element by element against the views' strides (<a href="{{ src('rml/core/tensor_test.cc', 171, 171) }}">L171</a> on).</td></tr>
     </tbody>

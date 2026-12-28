@@ -20,8 +20,9 @@
   blocks that line up with the weight's), every product inside a block is an exact int32 sum, and only the
   block scales are float. That keeps the optimized kernel exactly comparable with its scalar reference, and
   the inner step is one instruction where the CPU has it: <code>sdot</code> on Apple Silicon, <code>vpdpbusd</code> on
-  x86-64 with AVX-512 VNNI, <code>vpmaddubsw</code> with AVX2. For a prompt, <code>PanelDots</code> unpacks 16 K-quant rows
-  once and runs them against several inputs at a time.
+  x86-64 with AVX-512 VNNI, <code>vpmaddubsw</code> with AVX2. On x86-64 <code>PanelDots</code> multiplies 16 rows at a
+  time: read in place for a reply, or rearranged once and shared by up to 64 inputs for a prompt, in AMX tiles where the
+  CPU has them.
 </p>
 
 <p>
@@ -167,7 +168,7 @@
   </svg>
   <figcaption>The most common K-quant, field by field (<a href="{{ src(q ~ 'blocks.h', 76, 83) }}">blocks.h
     L76–83</a>), with the unpacking from <code>ScaleMin</code> and <code>Nibble</code>
-    (<a href="{{ src(q ~ 'dequantize.cc', 116, 135) }}">dequantize.cc L116–135</a>).</figcaption>
+    (<a href="{{ src(q ~ 'dequantize.cc', 117, 136) }}">dequantize.cc L117–136</a>).</figcaption>
 </figure>
 
 <h3 id="unpacking">Unpacking the packed fields</h3>
@@ -181,12 +182,12 @@
   <table>
     <thead><tr><th>Helper</th><th>Used by</th><th>Reads</th><th>Source</th></tr></thead>
     <tbody>
-      <tr><td><code>HighBit(qh, j)</code></td><td>Q5_0, Q5_1</td><td>Copies the 4 qh bytes into a <code>uint32_t</code> and moves bit j to bit 4, so elements j and j + 16 get their fifth bit from bits j and j + 16.</td><td><a href="{{ src(q ~ 'dequantize.cc', 42, 47) }}">L42–47</a></td></tr>
-      <tr><td><code>TwoBits(qs, i)</code></td><td>Q2_K, Q3_K</td><td>Within each 128-element half, byte l of its 32 bytes holds elements l, l + 32, l + 64 and l + 96 in bit pairs 0–1, 2–3, 4–5, 6–7.</td><td><a href="{{ src(q ~ 'dequantize.cc', 78, 86) }}">L78–86</a></td></tr>
-      <tr><td><code>Q3Scale(s, j)</code></td><td>Q3_K</td><td>The low four bits of scale j are a nibble of bytes 0–7 (low nibbles for j &lt; 8), the high two come from bytes 8–11; minus 32 for the sign.</td><td><a href="{{ src(q ~ 'dequantize.cc', 98, 104) }}">L98–104</a></td></tr>
-      <tr><td><code>ScaleMin(s, j, scale, min)</code></td><td>Q4_K, Q5_K</td><td>The figure's eight 6-bit pairs. <code>dot.cc</code> keeps an identical copy for the kernels.</td><td><a href="{{ src(q ~ 'dequantize.cc', 116, 128) }}">L116–128</a>, <a href="{{ src(q ~ 'dot.cc', 47, 58) }}">dot.cc L47–58</a></td></tr>
-      <tr><td><code>Nibble(qs, i)</code></td><td>Q4_K, Q5_K</td><td>The figure's 64-element chunks.</td><td><a href="{{ src(q ~ 'dequantize.cc', 130, 135) }}">L130–135</a></td></tr>
-      <tr><td>inline in <code>Q6_K</code></td><td>Q6_K</td><td>Each 128-element half uses 64 ql bytes and 32 qh bytes: its quarters take the low nibbles of ql bytes 0–31 and 32–63, then the high nibbles of the same bytes; quarter k's top two bits are bit pair k of qh.</td><td><a href="{{ src(q ~ 'dequantize.cc', 163, 179) }}">L163–179</a></td></tr>
+      <tr><td><code>HighBit(qh, j)</code></td><td>Q5_0, Q5_1</td><td>Copies the 4 qh bytes into a <code>uint32_t</code> and moves bit j to bit 4, so elements j and j + 16 get their fifth bit from bits j and j + 16.</td><td><a href="{{ src(q ~ 'dequantize.cc', 43, 48) }}">L43–48</a></td></tr>
+      <tr><td><code>TwoBits(qs, i)</code></td><td>Q2_K, Q3_K</td><td>Within each 128-element half, byte l of its 32 bytes holds elements l, l + 32, l + 64 and l + 96 in bit pairs 0–1, 2–3, 4–5, 6–7.</td><td><a href="{{ src(q ~ 'dequantize.cc', 79, 87) }}">L79–87</a></td></tr>
+      <tr><td><code>Q3Scale(s, j)</code></td><td>Q3_K</td><td>The low four bits of scale j are a nibble of bytes 0–7 (low nibbles for j &lt; 8), the high two come from bytes 8–11; minus 32 for the sign.</td><td><a href="{{ src(q ~ 'dequantize.cc', 99, 105) }}">L99–105</a></td></tr>
+      <tr><td><code>ScaleMin(s, j, scale, min)</code></td><td>Q4_K, Q5_K</td><td>The figure's eight 6-bit pairs. <code>dot.cc</code> keeps an identical copy for the kernels.</td><td><a href="{{ src(q ~ 'dequantize.cc', 117, 129) }}">L117–129</a>, <a href="{{ src(q ~ 'dot.cc', 47, 58) }}">dot.cc L47–58</a></td></tr>
+      <tr><td><code>Nibble(qs, i)</code></td><td>Q4_K, Q5_K</td><td>The figure's 64-element chunks.</td><td><a href="{{ src(q ~ 'dequantize.cc', 131, 136) }}">L131–136</a></td></tr>
+      <tr><td>inline in <code>Q6_K</code></td><td>Q6_K</td><td>Each 128-element half uses 64 ql bytes and 32 qh bytes: its quarters take the low nibbles of ql bytes 0–31 and 32–63, then the high nibbles of the same bytes; quarter k's top two bits are bit pair k of qh.</td><td><a href="{{ src(q ~ 'dequantize.cc', 164, 180) }}">L164–180</a></td></tr>
     </tbody>
   </table>
 </div>
@@ -196,7 +197,7 @@
   <code>ScaleMin</code> takes the pair-4-to-7 branch, scale = (s[10] &amp; 0xF) | ((s[2] &gt;&gt; 6) &lt;&lt; 4) and
   min = (s[10] &gt;&gt; 4) | ((s[6] &gt;&gt; 6) &lt;&lt; 4). It is in chunk 200 / 64 = 3 at position 200 % 64 = 8, which
   is below 32, so q is the low nibble of qs[3 · 32 + 8] = qs[104]. Then x = d · scale · q − dmin · min
-  (<a href="{{ src(q ~ 'dequantize.cc', 137, 147) }}">dequantize.cc L137–147</a>).
+  (<a href="{{ src(q ~ 'dequantize.cc', 138, 148) }}">dequantize.cc L138–148</a>).
 </p>
 
 <h2 id="dequantize">Dequantization</h2>
@@ -211,8 +212,8 @@
   <table>
     <thead><tr><th>Function</th><th>Signature</th><th>Behaviour</th><th>Source</th></tr></thead>
     <tbody>
-      <tr><td><code>DequantizeRow</code></td><td><code>Status(GgmlType, span&lt;const byte&gt; src, span&lt;float&gt; dst)</code></td><td>Decodes <code>dst.size()</code> elements from whole blocks packed back to back. <code>InvalidArgument</code> for an unknown type, or when <code>dst</code> is not whole blocks or <code>src</code> is not exactly their bytes (the message gives both counts); <code>Unsupported</code> for I8–I64 and F64. F32, F16 and BF16 are converted element by element.</td><td><a href="{{ src(q ~ 'dequantize.h', 22, 25) }}">.h L22–25</a>, <a href="{{ src(q ~ 'dequantize.cc', 210, 272) }}">.cc L210–272</a></td></tr>
-      <tr><td><code>Dequantize</code></td><td><code>Expected&lt;Tensor&gt;(GgmlType, span&lt;const byte&gt;, const Shape&amp;)</code></td><td>A new contiguous f32 tensor of the shape, filled by <code>DequantizeRow</code>; the size check rejects a shape that does not match the bytes.</td><td><a href="{{ src(q ~ 'dequantize.h', 27, 28) }}">.h L27–28</a>, <a href="{{ src(q ~ 'dequantize.cc', 274, 279) }}">.cc L274–279</a></td></tr>
+      <tr><td><code>DequantizeRow</code></td><td><code>Status(GgmlType, span&lt;const byte&gt; src, span&lt;float&gt; dst)</code></td><td>Decodes <code>dst.size()</code> elements from whole blocks packed back to back. <code>InvalidArgument</code> for an unknown type, or when <code>dst</code> is not whole blocks or <code>src</code> is not exactly their bytes (the message gives both counts); <code>Unsupported</code> for I8–I64 and F64. F32, F16 and BF16 are converted element by element.</td><td><a href="{{ src(q ~ 'dequantize.h', 22, 25) }}">.h L22–25</a>, <a href="{{ src(q ~ 'dequantize.cc', 211, 273) }}">.cc L211–273</a></td></tr>
+      <tr><td><code>Dequantize</code></td><td><code>Expected&lt;Tensor&gt;(GgmlType, span&lt;const byte&gt;, const Shape&amp;)</code></td><td>A new contiguous f32 tensor of the shape, filled by <code>DequantizeRow</code>; the size check rejects a shape that does not match the bytes.</td><td><a href="{{ src(q ~ 'dequantize.h', 27, 28) }}">.h L27–28</a>, <a href="{{ src(q ~ 'dequantize.cc', 275, 280) }}">.cc L275–280</a></td></tr>
     </tbody>
   </table>
 </div>
@@ -221,7 +222,7 @@
   Block data comes straight from a memory-mapped file, where a 34-byte or 210-byte block need not sit on its
   struct's alignment. So the generic <code>DecodeBlocks</code> copies each block into a local struct with
   <code>memcpy</code> before decoding it, and <code>DecodeScalars</code> does the same per element
-  (<a href="{{ src(q ~ 'dequantize.cc', 185, 206) }}">L185–206</a>). The dot products below make the opposite
+  (<a href="{{ src(q ~ 'dequantize.cc', 186, 207) }}">L186–207</a>). The dot products below make the opposite
   choice and require aligned pointers.
 </p>
 
@@ -237,8 +238,8 @@
   <table>
     <thead><tr><th>Function</th><th>Scale</th><th>Rounding</th><th>Source</th></tr></thead>
     <tbody>
-      <tr><td><code>QuantizeRowQ8_0</code></td><td>d = max|x| / 127, stored as f16; an all-zero block has d = 0 and inverse 0</td><td><code>lround(x / d)</code>: halves away from zero</td><td><a href="{{ src(q ~ 'dequantize.cc', 281, 294) }}">dequantize.cc L281–294</a></td></tr>
-      <tr><td><code>QuantizeRowQ4_0</code></td><td>d = x<sub>m</sub> / −8, where x<sub>m</sub> is the first value of largest magnitude, sign included</td><td><code>min(15, int(x / d + 8.5))</code>: the argument is never negative, so the truncating cast rounds halves up</td><td><a href="{{ src(q ~ 'dequantize.cc', 296, 317) }}">L296–317</a></td></tr>
+      <tr><td><code>QuantizeRowQ8_0</code></td><td>d = max|x| / 127, stored as f16; an all-zero block has d = 0 and inverse 0</td><td><code>lround(x / d)</code>: halves away from zero; an AVX2 version that rounds the same way runs where the CPU has it</td><td><a href="{{ src(q ~ 'dequantize.cc', 282, 299) }}">dequantize.cc L282–299</a>, <a href="{{ src(q ~ 'dot_x86.cc', 1213, 1239) }}">dot_x86.cc L1213–1239</a></td></tr>
+      <tr><td><code>QuantizeRowQ4_0</code></td><td>d = x<sub>m</sub> / −8, where x<sub>m</sub> is the first value of largest magnitude, sign included</td><td><code>min(15, int(x / d + 8.5))</code>: the argument is never negative, so the truncating cast rounds halves up</td><td><a href="{{ src(q ~ 'dequantize.cc', 301, 322) }}">L301–322</a></td></tr>
       <tr><td><code>QuantizeRowQ8_K</code></td><td>d = max|x| / 127, kept in f32</td><td><code>nearbyint(x / d)</code>, then each group of 16 q summed into <code>bsums</code>; an AVX2 version runs where the CPU has it</td><td><a href="{{ src(q ~ 'dot.cc', 301, 324) }}">dot.cc L301–324</a></td></tr>
       <tr><td><code>QuantizeActivations</code></td><td colspan="2">Dispatches to Q8_0 or Q8_K; <code>InvalidArgument</code> for any other type, a source that is not whole blocks, or a destination that is not exactly their bytes</td><td><a href="{{ src(q ~ 'dot.h', 36, 38) }}">dot.h L36–38</a>, <a href="{{ src(q ~ 'dot.cc', 326, 343) }}">dot.cc L326–343</a></td></tr>
     </tbody>
@@ -302,7 +303,7 @@
   programmer error (<code>RML_CHECK</code>, <a href="{{ src(q ~ 'dot.cc', 345, 376) }}">L345–376</a>). The
   <code>bsums</code> are what make the K-quant minimum cheap: the sub-block's min term is
   min · Σa, and Σa over 32 activations is two of the stored 16-sums, one multiply instead of 32
-  (<a href="{{ src(kd, 140, 146) }}">kernels.md L140–146</a>).
+  (<a href="{{ src(kd, 139, 145) }}">kernels.md L139–145</a>).
 </p>
 
 <figure class="jj-diagram">
@@ -376,7 +377,7 @@
     <a href="#x86">their own kernels</a>. Elsewhere it is a plain widening loop, which baseline SSE2
     vectorizes through int16 and <code>pmaddwd</code> (<a href="{{ src(q ~ 'dot.cc', 72, 88) }}">L72–88</a>).
     The <code>sdot</code> path is compiled and tested only on ARM, the Mac or QEMU
-    (<a href="{{ src(kd, 159, 159) }}">kernels.md L159</a>).</li>
+    (<a href="{{ src(kd, 158, 158) }}">kernels.md L158</a>).</li>
   <li><strong>References decode element by element.</strong> <code>VecDotRef</code> computes each q on its own,
     exactly as <code>blocks.h</code> describes it, and accumulates the same int32 sums; the K-quant reference sums
     min · a<sub>i</sub> one element at a time instead of using <code>bsums</code>
@@ -386,16 +387,17 @@
     debug check catches a misaligned pointer (<a href="{{ src(q ~ 'dot.h', 40, 44) }}">dot.h L40–44</a>,
     <a href="{{ src(q ~ 'dot.cc', 41, 45) }}">dot.cc L41–45</a>).</li>
   <li><strong>No overflow.</strong> rml's notes bound Q6_K's worst sub-block sum at 16 · 32 · 128 · 128, far
-    inside int32 (<a href="{{ src(kd, 143, 146) }}">kernels.md L143–146</a>).</li>
+    inside int32 (<a href="{{ src(kd, 142, 145) }}">kernels.md L142–145</a>).</li>
 </ul>
 
-<h3 id="x86">x86-64: AVX2 and AVX-512 VNNI</h3>
+<h3 id="x86">x86-64: AVX2, AVX-512 VNNI and AMX</h3>
 
 <p>
   rml is compiled for baseline x86-64, so <code>VecDot</code> asks <code>BestX86Isa()</code> once which set the CPU
-  has and calls that set's kernel. Setting <code>RML_X86_ISA</code> to <code>avx2</code> or <code>none</code> caps the
-  answer, to time or debug what an older CPU would run (<a href="{{ src(q ~ 'dot_x86.h', 17, 32) }}">dot_x86.h L17–32</a>,
-  <a href="{{ src(q ~ 'dot_x86.cc', 735, 781) }}">dot_x86.cc L735–781</a>,
+  has and calls that set's kernel. Setting <code>RML_X86_ISA</code> to <code>avx512</code>, <code>avx2</code> or
+  <code>none</code> caps the answer, to time or debug what an older CPU would run
+  (<a href="{{ src(q ~ 'dot_x86.h', 18, 34) }}">dot_x86.h L18–34</a>,
+  <a href="{{ src(q ~ 'dot_x86.cc', 1316, 1365) }}">dot_x86.cc L1316–1365</a>,
   <a href="{{ src(q ~ 'dot.cc', 345, 348) }}">dot.cc L345–348</a>). The unpack-then-dot loops above run only where it
   answers <code>kNone</code>.
 </p>
@@ -404,8 +406,9 @@
   <table>
     <thead><tr><th><code>X86Isa</code></th><th>Needs</th><th>Inner step</th><th>Kernels</th></tr></thead>
     <tbody>
-      <tr><td><code>kAvx512Vnni</code></td><td>AVX-512 F, BW, DQ, VL and VNNI, plus the AVX2 set (Ice Lake and Zen 4 on)</td><td><code>vpdpbusd</code>: four unsigned × signed byte products added into each int32 lane</td><td><a href="{{ src(q ~ 'dot_x86.cc', 280, 411) }}">L280–411</a>, and the panels below</td></tr>
-      <tr><td><code>kAvx2</code></td><td>AVX2, FMA and F16C (Haswell and Zen on)</td><td><code>vpmaddubsw</code>: two products into each int16, then <code>vpmaddwd</code> to int32</td><td><a href="{{ src(q ~ 'dot_x86.cc', 122, 246) }}">L122–246</a></td></tr>
+      <tr><td><code>kAmxInt8</code></td><td>The AVX-512 set, AMX tiles with int8 products (Sapphire Rapids on), and Linux's permission to use them</td><td><code>tdpbssd</code> or <code>tdpbsud</code>: 16 inputs × 16 rows at once</td><td>Prompts only: <a href="{{ src(q ~ 'dot_x86.cc', 1034, 1211) }}">L1034–1211</a>. Single dots use the VNNI kernels</td></tr>
+      <tr><td><code>kAvx512Vnni</code></td><td>AVX-512 F, BW, DQ, VL and VNNI, plus the AVX2 set (Ice Lake and Zen 4 on)</td><td><code>vpdpbusd</code>: four unsigned × signed byte products added into each int32 lane</td><td><a href="{{ src(q ~ 'dot_x86.cc', 294, 423) }}">L294–423</a>, and the 16-row kernels below</td></tr>
+      <tr><td><code>kAvx2</code></td><td>AVX2, FMA and F16C (Haswell and Zen on)</td><td><code>vpmaddubsw</code>: two products into each int16, then <code>vpmaddwd</code> to int32</td><td><a href="{{ src(q ~ 'dot_x86.cc', 136, 260) }}">L136–260</a></td></tr>
       <tr><td><code>kNone</code></td><td>Anything else</td><td>The portable loops in <code>dot.cc</code></td><td><a href="{{ src(q ~ 'dot.cc', 72, 200) }}">dot.cc L72–200</a></td></tr>
     </tbody>
   </table>
@@ -416,27 +419,55 @@
     unsigned already. Q6_K uses its raw 0–63 value and subtracts 32 times the activation sums, which
     <code>bsums</code> already holds. Q8_0 and Q4_0 weights are signed, so the weight's sign moves to the
     activation: |w| · (sign(w) · x), safe because activations stay in [−127, 127]
-    (<a href="{{ src(q ~ 'dot_x86.cc', 27, 36) }}">L27–36</a>).</li>
+    (<a href="{{ src(q ~ 'dot_x86.cc', 33, 42) }}">L33–42</a>).</li>
   <li><strong>Only float order differs.</strong> Block sums are exact in int32 and convert to f32 exactly. The lanes
     are then accumulated in f32 across blocks and reduced once per row, so the result can differ from
     <code>VecDotRef</code> only by the order of the f32 additions
-    (<a href="{{ src(q ~ 'dot_x86.cc', 38, 45) }}">L38–45</a>).</li>
+    (<a href="{{ src(q ~ 'dot_x86.cc', 44, 51) }}">L44–51</a>).</li>
   <li><strong>Prefetching.</strong> A decode step streams every weight from memory once, and the hardware prefetcher
-    restarts at each 4 KiB page. Each row kernel therefore prefetches 1536 bytes ahead; rml's comment credits it with
-    decoding Qwen3 8B 1.5× faster on a Xeon (<a href="{{ src(q ~ 'dot_x86.cc', 108, 120) }}">L108–120</a>).</li>
-  <li><strong>Activations too.</strong> <code>QuantizeRowQ8_K</code> takes an AVX2 path on either set, 32 values at a
-    time (<a href="{{ src(q ~ 'dot_x86.cc', 248, 278) }}">L248–278</a>).</li>
+    restarts at each 4 KiB page. Each single-row kernel therefore prefetches 1536 bytes ahead; rml's comment credits it with
+    decoding Qwen3 8B 1.5× faster on a Xeon (<a href="{{ src(q ~ 'dot_x86.cc', 122, 134) }}">L122–134</a>).</li>
+  <li><strong>Activations too.</strong> <code>QuantizeRowQ8_K</code> and <code>QuantizeRowQ8_0</code> take an AVX2 path on
+    every x86 set, 32 values at a time (<a href="{{ src(q ~ 'dot_x86.cc', 262, 292) }}">L262–292</a>,
+    <a href="{{ src(q ~ 'dot_x86.cc', 1213, 1239) }}">L1213–1239</a>).</li>
 </ul>
+
+<h3 id="rows">Sixteen rows at a time</h3>
+
+<p>
+  <code>PanelDots</code> takes 16 weight rows and any number of inputs (<a href="{{ src(q ~ 'dot.h', 46, 57) }}">dot.h
+  L46–57</a>). <code>HasPanelDots</code> reports a kernel for all five paired types on every x86 set
+  (<a href="{{ src(q ~ 'dot_x86.cc', 1367, 1379) }}">dot_x86.cc L1367–1379</a>). The number of inputs decides how it works
+  (<a href="{{ src(q ~ 'dot_x86.cc', 1267, 1312) }}">L1267–1312</a>):
+</p>
+
+<div class="jj-table-wrap">
+  <table>
+    <thead><tr><th>Inputs</th><th>AVX2</th><th>AVX-512 VNNI</th><th>AMX</th></tr></thead>
+    <tbody>
+      <tr><td>1 to 3 (a reply has 1)</td><td>One <code>VecDot</code> per row</td><td colspan="2">The 16 rows in place, one block column at a time</td></tr>
+      <tr><td>4 or more (a prompt)</td><td colspan="2">Rows rearranged into a panel, then tiles of inputs</td><td>The same panel, loaded as a weight tile</td></tr>
+    </tbody>
+  </table>
+</div>
+
+<p>
+  <strong>In place, for a reply.</strong> A decode step reads every weight from memory once, so its speed is how fast the
+  rows stream in. Taking one block from each of 16 rows keeps 16 sequential reads going, and each block prefetches the one
+  needed 16 rows later. rml's comment measures 1.6 to 1.9 times the bytes per second of one row after another on a Sapphire
+  Rapids Xeon, with nothing copied (<a href="{{ src(q ~ 'dot_x86.cc', 425, 458) }}">L425–458</a>). For Q8_0 and Q4_0 one
+  512-bit register holds a block from each of two rows, so eight f32 sums cover all 16. The weights are made unsigned by
+  adding 128 or 8. What that adds to a sum depends only on the input, so it is worked out once per block and shared by the
+  rows (<a href="{{ src(q ~ 'dot_x86.cc', 978, 1032) }}">L978–1032</a>).
+</p>
 
 <h3 id="panels">Panels for prompts</h3>
 
 <p>
-  A prompt multiplies each weight row by many inputs, and <code>VecDot</code> would unpack the row again for each one.
-  <code>PanelDots</code> unpacks 16 rows once instead (<a href="{{ src(q ~ 'dot.h', 46, 57) }}">dot.h L46–57</a>). It
-  exists for Q4_K, Q5_K and Q6_K on both x86 sets, which <code>HasPanelDots</code> reports
-  (<a href="{{ src(q ~ 'dot_x86.cc', 783, 786) }}">dot_x86.cc L783–786</a>). Panels for Q8_0 and Q4_0 are
-  <span class="rml-planned">planned</span> (<a href="{{ src('docs/progress.md', 75, 75) }}">progress.md L75</a>). The figure
-  shows the AVX-512 version:
+  A prompt multiplies each weight row by many inputs, and <code>VecDot</code> would unpack the row again for each one. A
+  panel unpacks 16 rows once instead. Rearranging costs a few inputs' worth of work, so it starts at four
+  (<code>kMinPackedInputs</code>, <a href="{{ src(q ~ 'dot_x86.cc', 1283, 1284) }}">L1283–1284</a>). The figure shows a
+  K-quant block on AVX-512:
 </p>
 
 <figure class="jj-diagram">
@@ -484,14 +515,15 @@
     <text class="d-muted" x="310" y="331" text-anchor="middle" font-size="12">one vector of 16 outputs, no horizontal add</text>
     <text class="d-muted" x="20" y="364" font-size="12">offset: the K-quant minimums, or Q6_K's 32 × scale, times the bsums.</text>
   </svg>
-  <figcaption>One super-block (<a href="{{ src(q ~ 'dot_x86.cc', 413, 444) }}">dot_x86.cc L413–444</a>, packing
-    <a href="{{ src(q ~ 'dot_x86.cc', 500, 559) }}">L500–559</a>, the tile
-    <a href="{{ src(q ~ 'dot_x86.cc', 567, 610) }}">L567–610</a>).</figcaption>
+  <figcaption>One super-block (<a href="{{ src(q ~ 'dot_x86.cc', 460, 491) }}">dot_x86.cc L460–491</a>, packing
+    <a href="{{ src(q ~ 'dot_x86.cc', 547, 606) }}">L547–606</a>, the tile
+    <a href="{{ src(q ~ 'dot_x86.cc', 630, 663) }}">L630–663</a>).</figcaption>
 </figure>
 
 <p>
-  The two sets differ in how many rows and inputs a tile holds
-  (<a href="{{ src(q ~ 'dot_x86.cc', 423, 435) }}">L423–435</a>, <a href="{{ src(q ~ 'dot_x86.cc', 676, 721) }}">L676–721</a>):
+  The sets differ in how many rows and inputs a tile holds
+  (<a href="{{ src(q ~ 'dot_x86.cc', 470, 482) }}">L470–482</a>, <a href="{{ src(q ~ 'dot_x86.cc', 729, 774) }}">L729–774</a>,
+  <a href="{{ src(q ~ 'dot_x86.cc', 937, 976) }}">L937–976</a>):
 </p>
 
 <div class="jj-table-wrap">
@@ -499,15 +531,25 @@
     <thead><tr><th>Set</th><th>Rows a vector</th><th>Inputs a tile</th><th>Why that many</th><th>Leftover inputs</th></tr></thead>
     <tbody>
       <tr><td>AVX-512 VNNI</td><td>16</td><td>10</td><td><code>vpdpbusd</code> takes 5 cycles and starts two a cycle, so about ten sums must be in flight</td><td>Tiles of 4, then 1</td></tr>
-      <tr><td>AVX2</td><td>8, so a panel is two halves</td><td>6</td><td>Registers: 6 int16 sums, 6 totals, a weight, an input and a scale vector, one spare of 16</td><td>Tiles of 2, then 1</td></tr>
+      <tr><td>AVX2, K-quants</td><td>8, so a panel is two halves</td><td>6</td><td>Registers: 6 int16 sums, 6 totals, a weight, an input and a scale vector, one spare of 16</td><td>Tiles of 2, then 1</td></tr>
+      <tr><td>AVX2, Q8_0 and Q4_0</td><td>8</td><td>4</td><td>rml gives no reason; the f32 sums also stay in registers</td><td>One at a time</td></tr>
+      <tr><td><a href="#amx">AMX</a></td><td>16</td><td>16 a tile, 64 in flight</td><td>A product takes about 50 cycles but one can start every 16</td><td>A shorter tile</td></tr>
     </tbody>
   </table>
 </div>
 
 <p>
+  <strong>Q8_0 and Q4_0.</strong> Their blocks hold 32 elements with one f16 scale and no activation sums, so the integer
+  sums become f32 after every block. Up to eight blocks of the 16 rows are packed at a time, stored plus 128 (Q8_0) or 8
+  (Q4_0) to make them unsigned, and that bias times the sum of the block's activations comes off again. AVX2 cannot do this
+  for Q8_0, where two products of a byte up to 255 overflow int16: its weights stay signed, with the sign moved to the
+  activation, and are widened at once (<a href="{{ src(q ~ 'dot_x86.cc', 786, 935) }}">L786–935</a>).
+</p>
+
+<p>
   AVX2's <code>vpmaddubsw</code> adds pairs of products into int16, which can overflow, so <code>PanelTileAvx2</code>
   widens to int32 as often as each type needs (<code>kFlushGroups</code>,
-  <a href="{{ src(q ~ 'dot_x86.cc', 622, 674) }}">L622–674</a>). One group adds at most 2 · max q · 127 to a lane, and
+  <a href="{{ src(q ~ 'dot_x86.cc', 675, 727) }}">L675–727</a>). One group adds at most 2 · max q · 127 to a lane, and
   int16 holds 32767:
 </p>
 
@@ -518,20 +560,111 @@
       <tr><td>Q4_K</td><td>15</td><td>8</td><td>8 · 2 · 15 · 127 = 30480</td></tr>
       <tr><td>Q5_K</td><td>31</td><td>4</td><td>4 · 2 · 31 · 127 = 31496</td></tr>
       <tr><td>Q6_K</td><td>63</td><td>2</td><td>2 · 2 · 63 · 127 = 32004</td></tr>
+      <tr><td>Q4_0, plus 8</td><td>15</td><td>8, the whole block</td><td>8 · 2 · 15 · 127 = 30480</td></tr>
     </tbody>
   </table>
 </div>
 
 <p>
-  rml measures the AVX2 panels at 2.4 to 4 times its row-by-row AVX2 kernels
-  (<a href="{{ src('docs/progress.md', 74, 74) }}">progress.md L74</a>).
+  rml measures the AVX2 K-quant panels at 2.4 to 4 times its row-by-row AVX2 kernels
+  (<a href="{{ src('docs/progress.md', 74, 74) }}">progress.md L74</a>). The Q8_0 panels, with AVX2 rounding of the
+  activations, took Qwen3 0.6B's prompt from 83 to 319 tok/s on AVX-512 VNNI and from 102 to 214 with AVX2 only
+  (<a href="{{ src('docs/progress.md', 75, 75) }}">L75</a>).
 </p>
 
+<h3 id="amx">AMX tiles</h3>
+
 <p>
-  <strong>Worked example.</strong> The unpacked elements take 64 × 64 = 4096 bytes: 16 rows of 256 one-byte elements,
-  small enough to stay in L1 while every input reads them. <code>llm::MatMul</code> passes at most 60 inputs at a time,
-  so a 172-token prompt is split 60 + 60 + 52. On AVX-512 each 60 is six tiles of ten, and the 52 is five tiles of ten
-  and two single inputs. On AVX2 each 60 is ten tiles of six, and the 52 is eight tiles of six and two of two. When <code>MatMul</code> chooses a panel is on {{ link('decoder', 'The decoder', '#kernels') }}.
+  AMX adds eight tile registers of up to 16 rows by 64 bytes and one instruction that multiplies two of them. A panel
+  already has the shape it wants for weights, and the inputs are read where they are, with no packing
+  (<a href="{{ src(q ~ 'dot_x86.cc', 1034, 1048) }}">L1034–1048</a>):
+</p>
+
+<figure class="jj-diagram">
+  <svg viewBox="0 0 640 372" role="img" aria-labelledby="qt-amx-title qt-amx-desc">
+    <title id="qt-amx-title">One AMX product: 16 inputs times 16 weight rows</title>
+    <desc id="qt-amx-desc">The input tile, tile 4, has one row for each of 16 inputs, holding that input's 32 int8
+      activations for the block. The weight tile, tile 5, has one row per group of four elements, eight in all, and in
+      each row the four elements of all 16 weight rows. One tdpbssd multiplies them and adds the result to a sum tile of
+      16 inputs by 16 weight rows, int32. Four sum tiles, 0 to 3, are in flight at once and cover 64 inputs. The sums are
+      then stored, converted to f32, multiplied by the block scales and added to the outputs.</desc>
+
+    <rect class="d-box" x="20" y="16" width="270" height="84" rx="5"/>
+    <text x="155" y="38" text-anchor="middle">tile 4: 16 inputs</text>
+    <text class="d-muted" x="155" y="58" text-anchor="middle" font-size="12">row i = input i's 32 activations</text>
+    <text class="d-muted" x="155" y="76" text-anchor="middle" font-size="12">16 × 32 bytes, read in place</text>
+
+    <rect class="d-box" x="330" y="16" width="270" height="84" rx="5"/>
+    <text x="465" y="38" text-anchor="middle">tile 5: 16 weight rows</text>
+    <text class="d-muted" x="465" y="58" text-anchor="middle" font-size="12">row g = elements 4g … 4g+3 of each</text>
+    <text class="d-muted" x="465" y="76" text-anchor="middle" font-size="12">8 × 64 bytes, the packed panel</text>
+
+    <line class="d-line" x1="155" y1="100" x2="250" y2="128"/>
+    <line class="d-line" x1="465" y1="100" x2="370" y2="128"/>
+
+    <rect class="d-box d-accent" x="90" y="128" width="440" height="54" rx="5"/>
+    <text x="310" y="150" text-anchor="middle">tdpbssd: 16 × 16 × 32 = 8192 products</text>
+    <text class="d-muted" x="310" y="170" text-anchor="middle" font-size="12">tdpbsud for K-quants, whose weights are unsigned</text>
+
+    <line class="d-line" x1="310" y1="182" x2="310" y2="208"/>
+
+    <rect class="d-box" x="90" y="208" width="101" height="60" rx="5"/>
+    <text x="140" y="232" text-anchor="middle">tile 0</text>
+    <text class="d-muted" x="140" y="252" text-anchor="middle" font-size="12">inputs 0–15</text>
+    <rect class="d-box" x="203" y="208" width="101" height="60" rx="5"/>
+    <text x="253" y="232" text-anchor="middle">tile 1</text>
+    <text class="d-muted" x="253" y="252" text-anchor="middle" font-size="12">16–31</text>
+    <rect class="d-box" x="316" y="208" width="101" height="60" rx="5"/>
+    <text x="366" y="232" text-anchor="middle">tile 2</text>
+    <text class="d-muted" x="366" y="252" text-anchor="middle" font-size="12">32–47</text>
+    <rect class="d-box" x="429" y="208" width="101" height="60" rx="5"/>
+    <text x="479" y="232" text-anchor="middle">tile 3</text>
+    <text class="d-muted" x="479" y="252" text-anchor="middle" font-size="12">48–63</text>
+
+    <line class="d-line" x1="310" y1="268" x2="310" y2="292"/>
+    <rect class="d-box" x="90" y="292" width="440" height="50" rx="5"/>
+    <text x="310" y="313" text-anchor="middle">out[i][row] += sum · d(row) · d(input i)</text>
+    <text class="d-muted" x="310" y="331" text-anchor="middle" font-size="12">scaled while the next block's products run</text>
+    <text class="d-muted" x="20" y="364" font-size="12">A sum tile holds 16 inputs × 16 rows of int32.</text>
+  </svg>
+  <figcaption>One Q8_0 or Q4_0 block (<code>TileProducts</code> and <code>LegacyPanelDotsAmx</code>,
+    <a href="{{ src(q ~ 'dot_x86.cc', 1086, 1169) }}">L1086–1169</a>; K-quants
+    <a href="{{ src(q ~ 'dot_x86.cc', 1171, 1211) }}">L1171–1211</a>). Tile 6 takes the last inputs when their number is
+    not a multiple of 16.</figcaption>
+</figure>
+
+<ul>
+  <li><strong>Why four sum tiles.</strong> A product takes about 50 cycles but one can start every 16, and a vector load
+    that follows a tile store of the same bytes waits for it. So up to 64 inputs go through four sum tiles at once, and
+    a block's sums are scaled only after the next block's products have started.</li>
+  <li><strong>Scales change often.</strong> The sums leave the tiles after every 32 elements, or 16 for Q6_K, because the
+    scale changes there.</li>
+  <li><strong>Permission.</strong> Linux grants a process its tiles once, for all threads, through
+    <code>arch_prctl</code>. Without that, or without AMX, the VNNI panels run
+    (<a href="{{ src(q ~ 'dot_x86.cc', 1241, 1262) }}">L1241–1262</a>).</li>
+</ul>
+
+<p>
+  <strong>Worked example.</strong> A K-quant panel's elements take 64 × 64 = 4096 bytes: 16 rows of 256 one-byte elements,
+  small enough to stay in L1 while every input reads them. <code>llm::MatMul</code> passes at most 64 inputs at a time, so
+  a 172-token prompt is split 64 + 64 + 44:
+</p>
+
+<div class="jj-table-wrap">
+  <table>
+    <thead><tr><th>Kernel</th><th>64 inputs</th><th>44 inputs</th></tr></thead>
+    <tbody>
+      <tr><td>AMX</td><td>4 tiles of 16</td><td>2 tiles of 16 and one of 12</td></tr>
+      <tr><td>AVX-512 VNNI</td><td>6 tiles of 10 and one of 4</td><td>4 tiles of 10 and one of 4</td></tr>
+      <tr><td>AVX2, K-quants</td><td>10 tiles of 6 and two of 2</td><td>7 tiles of 6 and one of 2</td></tr>
+      <tr><td>AVX2, Q8_0 and Q4_0</td><td>16 tiles of 4</td><td>11 tiles of 4</td></tr>
+    </tbody>
+  </table>
+</div>
+
+<p>
+  How <code>MatMul</code> calls <code>PanelDots</code> is on {{ link('decoder', 'The decoder', '#kernels') }}, and what the
+  kernels do for whole models on {{ link('kernels', 'Kernels', '#llama-cpp') }}.
 </p>
 
 <h3 id="benchmark">The benchmark</h3>
@@ -541,9 +674,9 @@
   are random (masked with <code>0x3B</code>), so the result means nothing but the work is real; activations are quantized
   from normal draws, because random bytes would make some f32 scales subnormal, which x86 multiplies slowly
   (<a href="{{ src(q ~ 'dot_benchmark.cc', 14, 36) }}">dot_benchmark.cc L14–36</a>). <code>BM_PanelDots</code> times 16 such
-  rows against 64 inputs (<a href="{{ src(q ~ 'dot_benchmark.cc', 38, 64) }}">L38–64</a>). The numbers rml publishes predate
+  rows against 64 inputs, for all five types (<a href="{{ src(q ~ 'dot_benchmark.cc', 38, 64) }}">L38–64</a>). The numbers rml publishes predate
   the x86 kernels and time the SSE2 loops
-  (<a href="{{ src(kd, 161, 170) }}">kernels.md L161–170</a>):
+  (<a href="{{ src(kd, 160, 169) }}">kernels.md L160–169</a>):
 </p>
 
 <div class="jj-table-wrap">
@@ -562,7 +695,7 @@
 <p>
   The unpack-then-dot shape is what turns Q4_K from the slowest reference into the fastest kernel. SSE2 has no
   int8 multiply, so every product there goes through int16, and rml calls these numbers a floor. No per-row timings of
-  the AVX2, VNNI or <code>sdot</code> kernels are published at this commit; what the VNNI kernels do for a whole model is on
+  the AVX2, VNNI, AMX or <code>sdot</code> kernels are published at this commit; what the x86 kernels do for a whole model is on
   {{ link('kernels', 'Kernels', '#llama-cpp') }}. The benchmark registers no reference for Q5_K, hence the dash.
 </p>
 
@@ -593,9 +726,9 @@
   <table>
     <thead><tr><th>Caller</th><th>Uses</th><th>How</th><th>Source</th></tr></thead>
     <tbody>
-      <tr><td><code>io::GgufReader</code></td><td><code>GgmlTypeIsKnown</code>, block sizes</td><td>Rejects a tensor of unknown type as <code>Unsupported</code> and one whose rows are not whole blocks, and computes each tensor's byte size.</td><td><a href="{{ src('rml/io/gguf.cc', 470, 483) }}">gguf.cc L470–483</a></td></tr>
+      <tr><td><code>io::GgufReader</code></td><td><code>GgmlTypeIsKnown</code>, block sizes</td><td>Rejects a tensor of unknown type as <code>Unsupported</code> and one whose rows are not whole blocks, and computes each tensor's byte size.</td><td><a href="{{ src('rml/io/gguf.cc', 470, 487) }}">gguf.cc L470–487</a></td></tr>
       <tr><td><code>llm::WeightMatrix</code></td><td>block sizes, <code>DequantizeRow</code></td><td>A <code>[rows, cols]</code> view of any ggml type in place; <code>MakeWeightMatrix</code> checks whole blocks and the byte count and dequantizes one probe block, which rejects integer types.</td><td><a href="{{ src('rml/llm/kernels.h', 22, 37) }}">kernels.h L22–37</a>, <a href="{{ src('rml/llm/kernels.cc', 43, 64) }}">kernels.cc L43–64</a></td></tr>
-      <tr><td><code>llm::MatMul</code> and friends</td><td><code>QuantizeActivations</code>, <code>VecDot</code>, <code>PanelDots</code></td><td>With caller scratch of <code>QuantizedInputBytes</code>, the input is quantized once for every matrix that shares its activation format (q, k and v; gate and up), then each output is one <code>VecDot</code>, or 16 rows go through <code>PanelDots</code> when there are at least four inputs. Without scratch, or for float weights, each row is dequantized 256 elements at a time and reused for every token.</td><td><a href="{{ src('rml/llm/kernels.h', 42, 60) }}">kernels.h L42–60</a>, <a href="{{ src('rml/llm/kernels.cc', 94, 172) }}">kernels.cc L94–172</a></td></tr>
+      <tr><td><code>llm::MatMul</code> and friends</td><td><code>QuantizeActivations</code>, <code>VecDot</code>, <code>PanelDots</code></td><td>With caller scratch of <code>QuantizedInputBytes</code>, the input is quantized once for every matrix that shares its activation format (q, k and v; gate and up), then every full block of 16 rows is one <code>PanelDots</code> call where the CPU has a kernel, and other outputs are one <code>VecDot</code> each. Without scratch, or for float weights, each row is dequantized 256 elements at a time and reused for every token.</td><td><a href="{{ src('rml/llm/kernels.h', 42, 60) }}">kernels.h L42–60</a>, <a href="{{ src('rml/llm/kernels.cc', 94, 169) }}">kernels.cc L94–169</a></td></tr>
       <tr><td><code>llm::WeightSource::Vector</code></td><td><code>DequantizeRow</code></td><td>Norm weights and other vectors, from any stored type to f32.</td><td><a href="{{ src('rml/llm/weight_source.cc', 199, 208) }}">weight_source.cc L199–208</a></td></tr>
     </tbody>
   </table>
@@ -603,7 +736,7 @@
 
 <p>
   Rounding activations to int8 moves the toy models' logits by about 1e-2 against the float reference, which
-  rml notes is what llama.cpp does too (<a href="{{ src(kd, 172, 178) }}">kernels.md L172–178</a>). The decoder
+  rml notes is what llama.cpp does too (<a href="{{ src(kd, 171, 177) }}">kernels.md L171–177</a>). The decoder
   that drives these products is on {{ link('decoder', 'The decoder') }}, the GGUF reader on
   {{ link('model-files', 'Model files') }}, and the threading and fusions of the products on
   {{ link('kernels', 'LLM kernels') }}.
@@ -617,14 +750,14 @@
     <tbody>
       <tr><td><a href="{{ src(q ~ 'ggml_type_test.cc') }}"><code>ggml_type_test.cc</code></a></td><td>2</td><td>Block elements and bytes for F32, Q4_K and Q6_K; Q8_0 and Q4_0 sizes equal <code>Tensor</code>'s dtype storage; names; ids 4 and 99 unknown with 0 bytes, 30 (BF16) known.</td></tr>
       <tr><td><a href="{{ src(q ~ 'dequantize_test.cc') }}"><code>dequantize_test.cc</code></a></td><td>7 (one parameterized over 10 types)</td><td>Every block type dequantizes to gguf-py's values within 1e-6 + 1e-6 |x|; Q8_0 and Q4_0 quantize to gguf-py's bytes exactly; a Q8_0 round trip stays within half a step plus the scale's f16 rounding; F16 and BF16, Q8_K and Q8_1 decode exactly; <code>Dequantize</code> fills a tensor and rejects mismatched shapes; integer types are <code>Unsupported</code> and id 99 <code>InvalidArgument</code>.</td></tr>
-      <tr><td><a href="{{ src(q ~ 'dot_test.cc') }}"><code>dot_test.cc</code></a></td><td>10 (seven parameterized over the 5 paired types)</td><td>Kernel within 1e-6 of the terms' magnitude of the reference for 1, 2, 3, 8 and 17 blocks, for the kernel <code>VecDot</code> picks and for every x86 set the CPU supports; weight bytes 0x00, 0x7F, 0x80 and 0xFF against full-scale activations do not overflow, row by row or in panels; each set's panels against the reference for 1, 9, 10 and 23 inputs; the reference equals the f64 dot of the dequantized rows within 1e-5 of the magnitude; the kernel is within 2% of the magnitude of the true float dot; zero activations give exactly 0; the pairing; Q8_K rounding and group sums; <code>QuantizeActivations</code> size and type errors.</td></tr>
+      <tr><td><a href="{{ src(q ~ 'dot_test.cc') }}"><code>dot_test.cc</code></a></td><td>11 (seven parameterized over the 5 paired types)</td><td>Kernel within 1e-6 of the terms' magnitude of the reference for 1, 2, 3, 8 and 17 blocks, for the kernel <code>VecDot</code> picks and for every x86 set the CPU supports; weight bytes 0x00, 0x7F, 0x80 and 0xFF against full-scale activations do not overflow, row by row or in panels; each set's 16-row kernels against the reference for 1, 3, 4, 9, 16, 23, 60, 64 and 85 inputs, over 41 of the 32-element blocks; the reference equals the f64 dot of the dequantized rows within 1e-5 of the magnitude; the kernel is within 2% of the magnitude of the true float dot; zero activations give exactly 0; the pairing; Q8_K rounding and group sums; Q8_0 quantization against its definition, halves included; <code>QuantizeActivations</code> size and type errors.</td></tr>
     </tbody>
   </table>
 </div>
 
 <p>
   The random weights in <code>dot_test</code> overwrite every f16 scale with a finite value in [0.01, 0.06) so the
-  product is a number (<a href="{{ src(q ~ 'dot_test.cc', 29, 56) }}">dot_test.cc L29–56</a>). The kernel test runs
-  under ASan and UBSan as well (<a href="{{ src(kd, 158, 159) }}">kernels.md L158–159</a>), and rml ran the AVX2 paths under
-  QEMU's Haswell model (<a href="{{ src('docs/progress.md', 214, 216) }}">progress.md L214–216</a>).
+  product is a number (<a href="{{ src(q ~ 'dot_test.cc', 30, 57) }}">dot_test.cc L30–57</a>). The kernel test runs
+  under ASan and UBSan as well (<a href="{{ src(kd, 157, 158) }}">kernels.md L157–158</a>), and rml ran the AVX2 paths under
+  QEMU's Haswell model (<a href="{{ src('docs/progress.md', 217, 219) }}">progress.md L217–219</a>).
 </p>
