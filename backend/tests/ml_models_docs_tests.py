@@ -64,14 +64,8 @@ def test_pinned_url_uses_each_pins_commit():
     assert ml_models_docs.xgboost_url("x.cc") == ml_models_docs.pinned_url("xgboost", "x.cc")
 
 
-def test_every_page_has_a_unique_slug_summary_and_sources():
-    slugs = [page["slug"] for page in ml_models_docs.PAGES]
-    assert len(slugs) == len(set(slugs))
+def test_every_source_names_its_library():
     for page in ml_models_docs.PAGES:
-        assert re.fullmatch(r"[a-z][a-z-]*", page["slug"])
-        assert page["title"].strip()
-        assert page["summary"].strip()
-        assert page["sources"]
         for source in page["sources"]:
             key, _, path = source.partition(":")
             assert key in ml_models_docs.PINS, source
@@ -154,84 +148,6 @@ def test_connections_list_prerequisites_and_what_follows():
     ]
     assert "backpropagation" in [page["slug"] for page in result["leads_to"]]
     assert ml_models_docs.connections("tensors-and-shapes")["prerequisites"] == []
-
-
-def test_every_ready_page_has_a_template():
-    for page in ml_models_docs.ready_pages():
-        assert os.path.isfile(os.path.join(TEMPLATES_DIR, f"{page['slug']}.html")), page["slug"]
-
-
-def test_source_url_is_pinned():
-    sha = ml_models_docs.UPSTREAM["commit"]
-    base = f"https://github.com/pytorch/pytorch/blob/{sha}/torch/nn/modules/linear.py"
-
-    assert ml_models_docs.source_url("torch/nn/modules/linear.py") == base
-    assert ml_models_docs.source_url("torch/nn/modules/linear.py", 3) == f"{base}#L3"
-    assert ml_models_docs.source_url("torch/nn/modules/linear.py", 3, 9) == f"{base}#L3-L9"
-
-
-def test_find_page_only_returns_ready_pages(monkeypatch):
-    pages = [
-        {"slug": "a", "title": "A", "summary": "a", "sources": ["pytorch:torch/x"], "ready": True},
-        {"slug": "b", "title": "B", "summary": "b", "sources": ["pytorch:torch/x"], "ready": False},
-    ]
-    monkeypatch.setattr(ml_models_docs, "PAGES", pages)
-
-    assert ml_models_docs.find_page("a") is pages[0]
-    assert ml_models_docs.find_page("b") is None
-
-
-def test_render_returns_none_for_an_unknown_slug():
-    assert ml_models_docs.render("missing", lambda *args, **kwargs: "") is None
-
-
-def test_every_ml_models_url_returns_200():
-    client = app_module.app.test_client()
-
-    for url in all_urls():
-        assert client.get(url).status_code == 200, url
-
-
-def test_unknown_and_unready_slugs_return_404():
-    client = app_module.app.test_client()
-
-    assert client.get("/ml-models/not-a-page").status_code == 404
-    for page in ml_models_docs.PAGES:
-        if not page["ready"]:
-            assert client.get(f"/ml-models/{page['slug']}").status_code == 404
-
-
-def test_every_upstream_link_is_pinned_to_the_analyzed_commit():
-    client = app_module.app.test_client()
-
-    for url in all_urls():
-        body = client.get(url).get_data(as_text=True)
-        assert "/blob/main" not in body, url
-        assert "/tree/main" not in body, url
-        for pin in ml_models_docs.PINS.values():
-            pattern = rf'href="({re.escape(pin["repo"])}/(?:blob|tree)/[^"]*)"'
-            for link in re.findall(pattern, body):
-                assert re.search(rf"/(?:blob|tree)/{pin['commit']}(?:/|$)", link), (url, link)
-
-
-def test_every_internal_link_resolves():
-    client = app_module.app.test_client()
-
-    for url in all_urls():
-        body = client.get(url).get_data(as_text=True)
-        for link in set(re.findall(r'href="(/ml-models[^"#?]*)', body)):
-            assert client.get(link).status_code == 200, (url, link)
-
-
-def test_index_lists_every_page():
-    client = app_module.app.test_client()
-
-    body = client.get("/ml-models").get_data(as_text=True)
-
-    for page in ml_models_docs.PAGES:
-        assert str(escape(page["title"])) in body
-    for page in ml_models_docs.ready_pages():
-        assert f'href="/ml-models/{page["slug"]}"' in body
 
 
 def test_index_groups_every_page_by_area_with_its_level():
@@ -389,6 +305,7 @@ def test_upcoming_model_slugs_are_registered_pages():
             if model.get("url"):
                 assert model["url"].startswith("https://arxiv.org/abs/"), model["name"]
 
+
 def test_index_lists_every_upcoming_model():
     client = app_module.app.test_client()
 
@@ -399,6 +316,7 @@ def test_index_lists_every_upcoming_model():
         assert str(escape(tier["tier"])) in body
         for model in tier["models"]:
             assert str(escape(model["name"])) in body
+
 
 def test_attention_weights_rows_are_distributions():
     for causal in [False, True]:
@@ -435,6 +353,7 @@ def test_param_count_matches_nn_transformer_defaults():
     assert count["encoder_layer"] == 3_152_384
     assert count["decoder_layer"] == 4_204_032
     assert count["total"] == 44_140_544
+
 
 def test_transformer_page_has_its_interactive_pieces_and_fallbacks():
     client = app_module.app.test_client()

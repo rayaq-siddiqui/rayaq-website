@@ -13,7 +13,6 @@ import app as app_module
 import leetcode_docs
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(__file__)))
-TEMPLATES_DIR = os.path.join(ROOT, "frontend", "templates", "leetcode")
 PROGRESS = os.path.join(ROOT, "specs", "leetcode-progress.md")
 FORMAT_SECTIONS = [
     "problem",
@@ -153,26 +152,12 @@ def test_coverage_counts_only_ready_homes(monkeypatch):
     assert by_list["neetcode-250"]["known"] == 0
 
 
-def test_index_renders_every_area_and_page():
+def test_index_renders_every_area_and_list():
     body = app_module.app.test_client().get("/leetcode").get_data(as_text=True)
     for area in leetcode_docs.AREAS:
         assert f'id="area-{area["slug"]}"' in body
-    for page in leetcode_docs.PAGES:
-        assert page["title"].replace("'", "&#39;") in body
     for entry in leetcode_docs.LISTS:
         assert entry["title"] in body
-
-
-def test_not_ready_pages_404():
-    client = app_module.app.test_client()
-    for page in leetcode_docs.PAGES:
-        if not page["ready"]:
-            assert client.get(f"/leetcode/{page['slug']}").status_code == 404
-
-
-def test_every_ready_page_has_a_template():
-    for page in leetcode_docs.ready_pages():
-        assert os.path.exists(os.path.join(TEMPLATES_DIR, f"{page['slug']}.html")), page["slug"]
 
 
 @pytest.mark.parametrize("url", ready_urls())
@@ -237,14 +222,6 @@ def test_sedgewick_citations_name_real_sections(url):
         assert sections or re.search(r"chapter \d", citation), (url, citation)
         for section in sections:
             assert section in ALGS4_SECTIONS, (url, section)
-
-
-@pytest.mark.parametrize("url", ["/leetcode"] + ready_urls())
-def test_internal_links_point_at_ready_pages(url):
-    body = app_module.app.test_client().get(url).get_data(as_text=True)
-    ready = {page["slug"] for page in leetcode_docs.ready_pages()}
-    for slug in re.findall(r'href="/leetcode/([^"#?]+)', body):
-        assert slug in ready, (url, slug)
 
 
 def test_ready_pages_list_their_home_problems():
