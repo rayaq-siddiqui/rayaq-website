@@ -61,7 +61,7 @@ SECTIONS = [
 ]
 
 STANDALONE_PAGES = [
-    {"path": "/", "title": "Rayaq Siddiqui", "summary": "Who I am, fun projects and the blog."},
+    {"path": "/", "title": "Rayaq Siddiqui", "summary": "Who I am, the blog, projects and useful references."},
     {"path": "/resume", "title": "Resume", "summary": "Experience, projects, education and skills."},
     {"path": "/blog", "title": "Blog", "summary": "Posts by Rayaq Siddiqui."},
     {

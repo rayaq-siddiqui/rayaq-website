@@ -81,7 +81,7 @@ def home():
     return render_template(
         "home.html",
         highlights=rml_docs.HIGHLIGHTS,
-        posts=blog.published_posts(limit=3),
+        posts=blog.published_posts(limit=10),
         **resume_context(),
     )
 
@@ -171,7 +171,13 @@ def robots():
 
 @app.route("/favicon.ico")
 def favicon():
-    return app.send_static_file("favicon.png")
+    return app.send_static_file("chalk-icon.png")
+
+
+@app.route("/apple-touch-icon.png")
+@app.route("/apple-touch-icon-precomposed.png")
+def touch_icon():
+    return app.send_static_file("chalk-touch-icon.png")
 
 
 @app.errorhandler(404)
