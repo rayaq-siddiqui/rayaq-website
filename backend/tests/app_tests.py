@@ -282,6 +282,32 @@ def test_home_links_to_rml_page():
     assert 'href="/rml"' in body
 
 
+def test_cloudmesh_returns_200():
+    client = app_module.app.test_client()
+
+    response = client.get("/cloudmesh")
+
+    assert response.status_code == 200
+    assert 'href="https://github.com/DCP-CloudMesh/CloudMesh"' in response.get_data(as_text=True)
+
+
+def test_cloudmesh_pages_return_200_and_unknown_ones_404():
+    client = app_module.app.test_client()
+
+    for slug in ("training-round", "networking", "results", "distributedml"):
+        assert client.get(f"/cloudmesh/{slug}").status_code == 200
+    assert client.get("/cloudmesh/nope").status_code == 404
+
+
+def test_home_keeps_cloudmesh_out_of_the_references():
+    client = app_module.app.test_client()
+
+    projects, references = client.get("/").get_data(as_text=True).split('id="references"')
+
+    assert 'href="/cloudmesh"' in projects
+    assert 'href="/cloudmesh"' not in references.split("</section>")[0]
+
+
 def test_jj_cloud_returns_200():
     client = app_module.app.test_client()
 
@@ -347,6 +373,7 @@ def test_home_leads_projects_with_the_capstone():
     projects = projects_section(client.get("/").get_data(as_text=True))
 
     links = [
+        'href="/cloudmesh"',
         'href="https://github.com/DCP-CloudMesh/CloudMesh"',
         'href="/rml"',
         'id="references"',
