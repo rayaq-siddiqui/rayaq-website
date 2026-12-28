@@ -106,7 +106,7 @@ EXPERIENCES = [
         ],
         "map": {
             "slug": "d-matrix",
-            "name": "d-Matrix",
+            "name": "d-Matrix intern",
             "when": "2024",
             "label": "20x faster AI inference",
             "big": "20x",
@@ -131,7 +131,7 @@ EXPERIENCES = [
         ],
         "map": {
             "slug": "ibm",
-            "name": "IBM",
+            "name": "IBM intern",
             "when": "2023",
             "label": "$35M saved a year",
             "big": "$35M",
@@ -157,7 +157,7 @@ EXPERIENCES = [
         ],
         "map": {
             "slug": "blackberry",
-            "name": "BlackBerry",
+            "name": "BlackBerry intern",
             "when": "2022",
             "label": "~382x faster inference",
             "big": "~382x",
@@ -179,7 +179,7 @@ EXPERIENCES = [
         ],
         "map": {
             "slug": "rbc",
-            "name": "RBC",
+            "name": "RBC intern",
             "when": "2022",
             "label": "~600 hours saved a month",
             "big": "600 hours",
@@ -204,7 +204,7 @@ EXPERIENCES = [
         ],
         "map": {
             "slug": "polar",
-            "name": "Polar",
+            "name": "Polar intern",
             "when": "2021",
             "label": "2x faster tests",
             "big": "2x",

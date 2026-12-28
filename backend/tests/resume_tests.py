@@ -100,3 +100,8 @@ def test_each_skill_button_leads_somewhere(body):
 
     assert buttons
     assert set(buttons) == used
+
+
+def test_every_internship_says_so_on_the_map():
+    for job in resume_data.EXPERIENCES:
+        assert ("Intern" in job["role"]) == job["map"]["name"].endswith(" intern"), job["company"]
