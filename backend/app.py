@@ -8,6 +8,7 @@ import compression
 import rendered_pages
 import resume_data
 import rml_docs
+import security_headers
 import site_index
 import site_search
 import static_assets
@@ -43,6 +44,11 @@ def site_context():
 @app.after_request
 def compress_response(response):
     return compression.compress_response(request, response)
+
+
+@app.after_request
+def add_security_headers(response):
+    return security_headers.add_headers(response)
 
 
 def reference_page(key, build):

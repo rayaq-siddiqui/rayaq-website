@@ -28,6 +28,7 @@ backend/              Flask app, all server-side logic
   set_blog_password.py, seed_blog_posts.py, bundled_posts/   See "Blog" below
   reference_docs.py   Shared by every reference section; <section>_docs.py holds each one's data
   static_assets.py, rendered_pages.py, compression.py   ?v=<mtime> URLs, page cache, gzip
+  security_headers.py Sent on every response. Its policy blocks inline and third-party scripts
   tests/              *_tests.py; conftest.py blocks the network and gives each test an empty blog
 frontend/templates/   One template per route. _meta, _topbar, _footer and _search are on every page;
                       _reference.html is the layout of the reference sections, one folder each
@@ -35,7 +36,7 @@ frontend/static/      style.css (tokens and shared styles), then one CSS file pe
                       scripts, fonts/ with their licences, and icons/
 deploy/               Caddyfile and systemd unit, mirrored from the VM
 docs/, specs/         See above
-tools/                install_jj.sh, check_uptime.sh, check_mobile.js (320-1920px overflow), weather/ (rebuilds
+tools/                install_jj.sh, check_uptime.sh, check_mobile.js (every page, 320-1920px), weather/ (rebuilds
                       the map's land), ml_models/ (offline figures), site/ (renders the icon PNGs and og.png)
 vmrun.sh              ./vmrun.sh '<command>' runs one command on the production VM
 ```
@@ -115,8 +116,8 @@ loosen a spec without the owner's say-so.
 
 ## CI/CD and production
 
-`.github/workflows/ci-cd.yml` runs the tests on every push and pull request. On `main`, if they pass, it
-connects to the VM, pulls, installs `requirements.txt`, restarts the service, waits for `/health`, then
+`.github/workflows/ci-cd.yml` runs the tests and `check_mobile.js` on every push and pull request. On `main`, if
+both pass, it connects to the VM, pulls, installs `requirements.txt`, restarts the service, waits for `/health`, then
 publishes any new or changed bundled post.
 
 - `main` needs a pull request, an approval and passing tests from everyone except the owner, who can push.
