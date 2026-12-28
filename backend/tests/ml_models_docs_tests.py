@@ -315,7 +315,7 @@ def test_a_page_shows_its_area_and_level_and_opens_its_nav_group():
         area = ml_models_docs.find_area(page["area"])
         assert f'href="/ml-models#area-{area["slug"]}">{escape(area["title"])}</a>' in body
         assert f'<span class="jj-badge">{page["level"]}</span>' in body
-        assert f'<details class="jj-nav-group" open>\n          <summary>{escape(area["title"])}</summary>' in body
+        assert f'<details class="jj-nav-group" open>\n    <summary>{escape(area["title"])}</summary>' in body
 
 
 def test_ready_topic_pages_have_diagrams_tables_and_a_snippet():

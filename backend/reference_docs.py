@@ -88,6 +88,7 @@ def render(directory, pages, slug, render_template, /, **extras):
         intro, body = "", content
     return render_template(
         f"{directory}/base.html",
+        section=directory,
         intro=intro + separator,
         content=body,
         toc=table_of_contents(body),
