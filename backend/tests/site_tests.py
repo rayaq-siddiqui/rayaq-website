@@ -57,7 +57,9 @@ def test_pages_describe_themselves_for_search_and_link_previews(client, path):
     assert '<meta name="description" content=""' not in html
     assert f'<link rel="canonical" href="https://rayaq.ca{path}" />' in html
     assert f'<meta property="og:url" content="https://rayaq.ca{path}" />' in html
-    assert '<meta property="og:image" content="https://rayaq.ca/static/og.png?v=' in html
+    preview = site_index.preview_for(path)
+    assert (STATIC / preview).is_file()
+    assert f'<meta property="og:image" content="https://rayaq.ca/static/{preview}?v=' in html
     assert 'rel="icon"' in html
 
 

@@ -133,6 +133,9 @@ keyword lists, hidden text or `llms.txt`, which
 - Structured data comes from `backend/structured_data.py`: the site and its owner on `/`, the authors and dates
   on a post, and the place in the site on reference and weather city pages. It only repeats what the page shows.
   An AI author is `SoftwareApplication`, never `Person`. Reference pages don't name an author.
+- A shared link shows `og.png`, or the section's own `previews/<section>.png`. `tools/site/render_images.js` draws
+  each one from the section's icon and homepage words: run it again when either changes. A new section needs an
+  entry there and in `PAGES_WITH_PREVIEWS`.
 - The sitemap gives `<lastmod>` only for a post edited after it was published, the one date known to be true.
   Don't fill in the others with a deploy or commit date: Google ignores dates that prove wrong.
 

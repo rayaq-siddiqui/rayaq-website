@@ -40,7 +40,7 @@ frontend/static/      style.css (tokens and shared styles), then one CSS file pe
 deploy/               Caddyfile and systemd unit, mirrored from the VM
 docs/, specs/         See above
 tools/                install_jj.sh, check_uptime.sh, check_mobile.js (every page, 320-1920px), weather/ (rebuilds
-                      the map's land), ml_models/ (offline figures), site/ (renders the icon PNGs and og.png)
+                      the map's land), ml_models/ (offline figures), site/ (renders the icon PNGs and link previews)
 vmrun.sh              ./vmrun.sh '<command>' runs one command on the production VM
 ```
 

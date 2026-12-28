@@ -46,6 +46,7 @@ def site_context():
         "site_url": site_index.absolute_url,
         "site_sections": site_index.SECTIONS,
         "icon_for": site_index.icon_for,
+        "preview_for": site_index.preview_for,
         "structured_data": structured_data,
     }
 

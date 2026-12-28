@@ -85,11 +85,17 @@ STANDALONE_PAGES = [
 
 
 PAGES_WITH_ICONS = {section["path"] for section in SECTIONS} | {"/resume", "/weather", "/blog"}
+PAGES_WITH_PREVIEWS = {"/cloudmesh", "/rml", "/leetcode", "/ml-models", "/jj", "/jj-dojo", "/jj-vfs-poc"}
 
 
 def icon_for(path):
     root = path.strip("/").split("/")[0]
     return f"icons/{root}.svg" if f"/{root}" in PAGES_WITH_ICONS else "icons/site.svg"
+
+
+def preview_for(path):
+    root = path.strip("/").split("/")[0]
+    return f"previews/{root}.png" if f"/{root}" in PAGES_WITH_PREVIEWS else "og.png"
 
 
 def _build_entries():
