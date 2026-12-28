@@ -25,7 +25,7 @@ GitHub Actions tests and deploys every push to `main`.
 backend/     Flask app and its tests
 frontend/    Templates and static files
 deploy/      Caddyfile and systemd unit, mirrored from the VM
-docs/        Design guide, reference section guide, cost log
+docs/        Design guide, decisions, reference section guide, cost log
 specs/       What each reference section must do, and where it stands
 tools/       Setup, checks and one-time generators
 ```

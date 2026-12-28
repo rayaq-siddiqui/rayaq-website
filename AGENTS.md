@@ -11,6 +11,7 @@ deploys it.
 Read the guide that fits the change first, and keep it current:
 
 - `docs/DESIGN.md`: how the site looks and behaves, and the owner's decisions about it
+- `docs/DECISIONS.md`: why it is built, released and secured this way, and how to rename a section
 - `docs/REFERENCE_SECTIONS.md`: how the eight reference sections work
 - `specs/<section>.md` and `specs/<section>-progress.md`: what one section must do, and where it stands
 
