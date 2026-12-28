@@ -8488,10 +8488,6 @@ def pack_sequences(sequences, enforce_sorted=True):
     return {"data": data, "batch_sizes": batch_sizes, "sorted_indices": order, "unsorted_indices": unsorted}
 
 
-def padded_waste(lengths):
-    return {"padded": len(lengths) * max(lengths), "packed": sum(lengths)}
-
-
 def seq2seq_attention(encoder_states, query):
     scores = [sum(a * b for a, b in zip(s, query)) for s in encoder_states]
     weights = softmax_probs(scores)
@@ -8730,7 +8726,6 @@ def vae_example():
             "guess": normal_curve(e["guesses"][1][0], e["guesses"][1][1], -3.0, 3.5),
         },
     }
-
 
 
 POSITION_EXAMPLE = {
@@ -11761,10 +11756,6 @@ def kaplan_loss_n(n, k):
     return (k["n_c"] / n) ** k["alpha_n"]
 
 
-def kaplan_loss_d(d, k):
-    return (k["d_c"] / d) ** k["alpha_d"]
-
-
 def chinchilla_loss(n, d, c):
     return c["e"] + c["a"] / n ** c["alpha"] + c["b"] / d ** c["beta"]
 
@@ -13432,7 +13423,6 @@ def tt_example():
         "popularity": popularity,
         "serving": tt_serving(e["scale"]),
     }
-
 
 
 DT_EXAMPLE = {
