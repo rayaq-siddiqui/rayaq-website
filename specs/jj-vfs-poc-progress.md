@@ -3,14 +3,14 @@
 Running log for the daily jj-vfs-poc architecture Routine. Read this first, update it last.
 The contract is `specs/jj-vfs-poc.md` (spec v1); this file records where the build actually stands.
 
-**Last updated:** 2026-12-21 (fourteenth run, weekly maintenance). Upstream moved 80 commits
-and jj-lib went from 0.43.0 to 0.48.0; every page was re-checked and the pin moved to `6559d10`.
+**Last updated:** 2026-12-28 (fifteenth run, weekly maintenance). Upstream moved 47 commits;
+the affected pages were updated and the pin moved to `d5dfe24`.
 Every §5 page is live; the Routine is maintenance only.
 
 ## Upstream pin
 
-`jj-vcs/jj-vfs-poc@6559d102c6bf9097c04de5f163699e78ef235941` (committed 2026-12-18; the pages
-describe the prototype crate `crates/jjfsd-prototype`; `jj-lib` 0.48.0), analyzed 2026-12-21. Held in `jj_vfs_docs.UPSTREAM`.
+`jj-vcs/jj-vfs-poc@d5dfe24935af9a879ff35de2ec76052bdb7d43b4` (committed 2026-12-23; the pages
+describe the prototype crate `crates/jjfsd-prototype`; `jj-lib` 0.48.0), analyzed 2026-12-28. Held in `jj_vfs_docs.UPSTREAM`.
 jj-lib links point at the `v0.48.0` tag of `jj-vcs/jj`.
 
 ## §10 acceptance criteria
@@ -28,7 +28,19 @@ jj-lib links point at the `v0.48.0` tag of `jj-vcs/jj`.
       in headless Chromium this run).
 - [x] The Routine has run in maintenance mode (second, third, fifth to tenth runs: no upstream
       change; eleventh run: header-only change, links remapped; twelfth run: new module, new page;
-      thirteenth run: workspace split, every page re-pointed; fourteenth run: jj-lib 0.48).
+      thirteenth run: workspace split, every page re-pointed; fourteenth run: jj-lib 0.48;
+      fifteenth run: reads can fetch outside the lock).
+
+## Fifteenth run (2026-12-28)
+
+- Upstream moved `6559d10..d5dfe24` (47 commits, 49 files, 2026-12-23). The prototype crate's
+  code is unchanged, so `FUSE_OPS` and jj-lib (0.48.0) hold.
+- `e1f15a6`: `core-vfs` gains `read_fetch`/`read_fetched` and how a fetch runs outside the
+  store lock, with its line ranges remapped; `testing` gets current counts (32 unit, 3
+  integration, 5 CI jobs) and the new `ci/fuse-mounts.sh` and `ci/jj-fork-rev` checks; one
+  `Cargo.toml` range each on the index and `inodes`. Pin bumped in the same commit.
+- Suite green (1,366 tests); `/health`, `/`, `/jj`, `/jj-vfs-poc` and all 8 pages returned 200;
+  no overflow at 390px on the changed pages.
 
 ## Fourteenth run (2026-12-21)
 
@@ -58,32 +70,10 @@ jj-lib links point at the `v0.48.0` tag of `jj-vcs/jj`.
   jj-lib (0.43.0) hold.
 - Suite green (1098 tests); `/health`, `/`, `/jj`, `/jj-vfs-poc` and all 8 pages returned 200.
 
-## Twelfth run (2026-12-07)
+## Eleventh and twelfth runs (2026-11-30 to 2026-12-07)
 
-- Upstream moved `39c759d..a26afed` (2026-12-04). PR #79 added `src/core_vfs/`: the
-  `FileBackend` and `SymlinkBackend` traits, `VfsError` and its errno mapping, and the shared
-  context, attribute, flag and id types, with 29 unit tests. `jjfsd` doesn't use any of it yet.
-  PR #80 rewrote the README (now titled "jj-vfs", with a Project Status section listing what is
-  on main, in progress and planned). PR #81 restyled its Mermaid diagrams.
-- `f2f01e9`: new `core-vfs` page (landed-vs-planned SVG, both traits, types, errno table, what
-  the README plans, tests); index gains the module row, thirteen `pub mod`s, `libc`'s new use
-  (core_vfs errnos; `anyhow` is still unused) and the new status wording; `testing` gets the
-  new count (59 library tests on Linux, counted from source, not run) and a core_vfs subsection,
-  and its `lib.rs` (+1 line) and license-header (now the contributing guide) links were fixed.
-  Pin bumped in the same commit. `FUSE_OPS` and jj-lib (0.43.0) hold.
-- Suite green (1098 tests); `/health`, `/`, `/jj`, `/jj-vfs-poc` and all 8 pages returned 200;
-  no overflow at 390px on `core-vfs`, `testing` or the index.
-
-## Eleventh run (2026-11-30)
-
-- Upstream moved `37b8f86..39c759d` (2026-11-27): Apache 2.0 headers (13 lines + a blank line)
-  at the top of every `.rs` file, a `license-headers.yml` PR check, `AGENTS.md` files, and
-  `src/core_vfs/README.md`. No code changed, so `FUSE_OPS`, jj-lib (0.43.0) and the source sets
-  hold. Every `.rs` link (180 distinct anchors, each re-checked against the old line) and its
-  `L<n>` label moved by +14; `mounting` now says main.rs is 95 lines; `testing` gains a
-  license-header section. Pin bumped in the same commit, `adc9878`.
-- Suite green (1092 tests); `/health`, `/`, `/jj`, `/jj-vfs-poc` and all 7 pages returned 200;
-  no overflow at 390px on the changed pages.
+- `adc9878`: upstream `37b8f86..39c759d` only added license headers; every `.rs` link moved by +14.
+- `f2f01e9`: upstream `39c759d..a26afed` added `src/core_vfs/`; new `core-vfs` page.
 
 ## Fifth to tenth runs (2026-10-12 to 2026-11-23)
 
@@ -198,4 +188,7 @@ The queue is empty. Later runs diff upstream against the pin and update affected
   links, `fsync` durability, `--no-passthrough` and OTel have no coverage, and
   `DirectoryBackend`'s new methods (`remove_child_to_move`, `restore_child`, `link_child`,
   `check_move_in`, `fsyncdir`) aren't tabled. Part of the §5 proposal above.
+- **More uncovered features (fifteenth run).** jjfsd range reads with a 4 MiB window, content
+  descriptors through `ReadFile`, `--fuse-threads` (8 by default on Linux), fetch deadlines and
+  the Nix dev shell have no coverage. Part of the same proposal.
 - **README mentions hydrating from jj-server.** Nothing in source does this; no page claims it.
