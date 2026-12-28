@@ -30,8 +30,36 @@ jobs:
 
       - run: pytest -v
 
+  layout:
+    runs-on: ubuntu-latest
+    env:
+      BLOG_DATA_DIR: /tmp/blog-data
+      # The runner's own Chrome, so nothing is downloaded.
+      CHROMIUM: /usr/bin/google-chrome
+      BASE_URL: http://127.0.0.1:8000
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - run: pip install -r backend/requirements.txt
+
+      - run: npm install --prefix "$RUNNER_TEMP/browser" playwright@1.63.0
+        env:
+          PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: "1"
+
+      - name: Check every page from 320px to 1920px
+        run: |
+          (cd backend && python seed_blog_posts.py)
+          # The dead proxy keeps the weather page from spending the site's Open-Meteo allowance.
+          HTTPS_PROXY=http://127.0.0.1:9 gunicorn --chdir backend -w 3 -b 127.0.0.1:8000 app:app &
+          curl -fsS --retry 30 --retry-connrefused --retry-delay 1 "$BASE_URL/health"
+          NODE_PATH="$RUNNER_TEMP/browser/node_modules" node tools/check_mobile.js
+
   deploy:
-    needs: test
+    needs: [test, layout]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'rayaq-siddiqui/rayaq-website'
     runs-on: ubuntu-latest
     steps:
