@@ -1,200 +1,182 @@
-{% set main = "server/src/main.rs" %}
-{% set be = "server/src/backend.rs" %}
-{% set ops = "server/src/op_store.rs" %}
-{% set err = "server/src/error_util.rs" %}
-{% set hash = "server/src/hash_utils.rs" %}
-{% set store = "server/src/store/mod.rs" %}
-{% set mem = "server/src/store/memorystore.rs" %}
-{% set common = "common/src/lib.rs" %}
 <header class="jj-header">
   <h1>The server</h1>
-  <p class="tagline">
-    <code>jj-cc-server</code> is one tonic process serving a health service, <code>BackendService</code> and
-    <code>OpStoreService</code>. All three share a single in-memory store. Each RPC checks that the
-    repository is registered, computes IDs where needed, and reads or writes the store.
-  </p>
+  <p class="tagline"><code>jj-server</code>: five gRPC services over one pluggable store</p>
 </header>
 
 <p class="jj-note">
-  In short: four flags (<code>--host</code>, <code>--port</code>, <code>--store-type</code>,
-  <code>--sqlite-path</code>), and only the memory store runs. Writes compute their object's ID
-  server-side, except <code>WriteCommit</code>, which keeps a commit ID the client supplies. Reads return the
-  stored object, a synthesized root, or <code>NotFound</code>. Symlink RPCs return
-  <code>Unimplemented</code>. Registration hands out a random UUID per repository and keeps it only in
-  memory, so a restart forgets every repository.
+  In short: one binary answers every client. Each call passes metrics, deadline and sign-in layers before it reaches a service, and the server checks every object’s hash before storing it. When two writers leave the operation log with two heads, the server itself runs jj’s merge.
 </p>
 
+<h2 id="request">The path of a request</h2>
 <p>
-  The crate is <code>jj-commit-cloud-server</code>, and its binary is <code>jj-cc-server</code>
-  (<a href="{{ src('server/Cargo.toml') }}"><code>server/Cargo.toml</code></a>). The wire messages are on
-  <a href="{{ url_for('jj_server', slug='protobufs') }}">protobufs</a>, the hashing on
-  <a href="{{ url_for('jj_server', slug='object-ids') }}">object-ids</a>, and the clients of these RPCs on
-  <a href="{{ url_for('jj_server', slug='client-backend') }}">client-backend</a> and
-  <a href="{{ url_for('jj_server', slug='client-op-store') }}">client-op-store</a>.
+  <a href="{{ src('server/src/main.rs', 1332, 2381) }}"><code>run()</code></a> builds a <code>tonic</code> server and wraps every service in three layers. From the outside in:
 </p>
-
-<h2 id="arguments">Command-line arguments</h2>
 <div class="jj-table-wrap">
-  <table>
-    <thead><tr><th>Flag</th><th>Type</th><th>Default</th><th>Effect</th></tr></thead>
-    <tbody>
-      <tr><td><code>--host</code></td><td>string</td><td><code>127.0.0.1</code></td><td>Interface to bind.</td></tr>
-      <tr><td><code>-p</code>, <code>--port</code></td><td><code>u16</code></td><td><code>8080</code></td><td>Port. <code>0</code> picks a free one, and the log line shows which.</td></tr>
-      <tr><td><code>--store-type</code></td><td><code>memory</code> | <code>sqlite</code></td><td><code>memory</code></td><td><code>sqlite</code> prints "SQLite storage backend is not yet implemented" and exits with status 1.</td></tr>
-      <tr><td><code>--sqlite-path</code></td><td>path</td><td>none</td><td>Parsed but never read. Its help text names <code>~/.jj-cc-server/commit_cloud.db</code> as the default.</td></tr>
-    </tbody>
-  </table>
-</div>
-<p class="jj-source"><a href="{{ src(main, 23, 48) }}"><code>StoreType</code> and <code>Args</code></a> · <a href="{{ src(main, 72, 79) }}">store selection</a></p>
-
-<h2 id="startup">Startup</h2>
-<ol>
-  <li>Logging goes to stdout through <code>tracing_subscriber</code>, filtered by <code>RUST_LOG</code> plus a <code>jj_cc_server=info</code> directive (<a href="{{ src(main, 64, 70) }}">L64–70</a>).</li>
-  <li>The arguments are parsed, and a SQLite request exits (<a href="{{ src(main, 72, 79) }}">L72–79</a>).</li>
-  <li>The health reporter marks the overall service <code>""</code> and <code>OpStoreService</code> as <code>Serving</code>. <code>BackendService</code> is never given a status, so a health check naming it gets an error rather than <code>Serving</code> (<a href="{{ src(main, 83, 89) }}">L83–89</a>).</li>
-  <li>A <code>TcpListener</code> binds <code>host:port</code> and logs the actual address (<a href="{{ src(main, 91, 93) }}">L91–93</a>).</li>
-  <li><code>CommitCloudServerImpl::default()</code> creates one <code>Arc&lt;dyn Store&gt;</code> around a fresh <code>MemoryStore</code>. Both services get a clone of that <code>Arc</code> (<a href="{{ src(main, 50, 60) }}">L50–60</a>, <a href="{{ src(main, 96, 98) }}">L96–98</a>).</li>
-  <li><code>Server::builder()</code> adds the three services and serves until Ctrl-C, then shuts down gracefully (<a href="{{ src(main, 100, 117) }}">L100–117</a>).</li>
-</ol>
-<p>
-  The server sets no TLS, authentication, message-size limits or timeouts, so tonic's defaults apply.
+<table>
+<thead><tr><th>Layer</th><th>What it does</th></tr></thead>
+<tbody>
+<tr><td><code>MetricsLayer</code></td><td>Counts and times every call, including the ones the next layers turn away.</td></tr>
+<tr><td><a href="{{ src('server/src/resilience/mod.rs', 837, 841) }}"><code>ResilienceLayer</code></a></td><td>Drops a call whose deadline has already passed before any sign-in or database work, sets a time limit on the rest, turns a panic into <code>INTERNAL</code>, and cleans every error message (<a href="{{ src('server/src/resilience/mod.rs', 249, 282) }}"><code>sanitize_grpc_error_message</code></a>).</td></tr>
+<tr><td><a href="{{ src('server/src/auth/mod.rs', 819, 821) }}"><code>ServerAuthLayer</code></a></td><td>Works out who is calling and attaches that identity to the request.</td></tr>
+<tr><td>The service</td><td>One of the five below, or the standard gRPC health service.</td></tr>
+</tbody>
+</table>
+</div><p>
+  The server speaks plain HTTP/2. It relies on a proxy in front of it to provide TLS.
 </p>
 
-<div class="jj-diagram">
-  <svg viewBox="0 0 760 300" role="img" aria-labelledby="srv-title srv-desc">
-    <title id="srv-title">How a request moves through jj-cc-server</title>
-    <desc id="srv-desc">
-      A gRPC request reaches the tonic server, which routes it to the health service, the BackendService
-      implementation or the OpStoreService implementation. Both service implementations call
-      ensure_repo_registered_error, compute IDs with hash_utils on writes, and read or write the shared
-      Store trait object, whose only implementation is MemoryStore.
-    </desc>
-    <defs>
-      <marker id="srv-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-        <path d="M0,0 L10,5 L0,10 z" class="d-muted"></path>
-      </marker>
-    </defs>
-    <g font-size="12">
-      <a href="{{ src(main, 100, 117) }}"><rect class="d-box" x="20" y="120" width="140" height="44" rx="6"></rect>
-      <text x="90" y="146" text-anchor="middle">tonic Server</text></a>
-      <a href="{{ src(main, 83, 89) }}"><rect class="d-box" x="220" y="20" width="180" height="44" rx="6"></rect>
-      <text x="310" y="46" text-anchor="middle">health service</text></a>
-      <a href="{{ src(be, 23, 182) }}"><rect class="d-box" x="220" y="120" width="180" height="44" rx="6"></rect>
-      <text x="310" y="146" text-anchor="middle">CommitCloudBackendService</text></a>
-      <a href="{{ src(ops, 23, 205) }}"><rect class="d-box" x="220" y="220" width="180" height="44" rx="6"></rect>
-      <text x="310" y="246" text-anchor="middle">CommitCloudOpStoreService</text></a>
-      <a href="{{ src(err, 3, 14) }}"><rect class="d-box" x="460" y="20" width="180" height="44" rx="6"></rect>
-      <text x="550" y="46" text-anchor="middle">ensure_repo_registered</text></a>
-      <a href="{{ src(hash) }}"><rect class="d-box" x="460" y="230" width="160" height="44" rx="6"></rect>
-      <text x="540" y="256" text-anchor="middle">hash_utils</text></a>
-      <a href="{{ src(store, 9, 37) }}"><rect class="d-box" x="660" y="120" width="80" height="44" rx="6"></rect>
-      <text x="700" y="146" text-anchor="middle">Store</text></a>
-      <a href="{{ src(mem, 16, 25) }}"><rect class="d-box" x="645" y="230" width="110" height="44" rx="6"></rect>
-      <text x="700" y="256" text-anchor="middle">MemoryStore</text></a>
-    </g>
-    <g class="d-line" stroke-width="1.5" marker-end="url(#srv-arrow)">
-      <line x1="160" y1="132" x2="216" y2="50"></line>
-      <line x1="160" y1="142" x2="216" y2="142"></line>
-      <line x1="160" y1="152" x2="216" y2="236"></line>
-      <line x1="400" y1="128" x2="456" y2="56"></line>
-      <line x1="400" y1="226" x2="456" y2="64"></line>
-      <line x1="400" y1="156" x2="456" y2="236"></line>
-      <line x1="400" y1="248" x2="456" y2="250"></line>
-      <line x1="400" y1="142" x2="656" y2="142"></line>
-      <line x1="400" y1="236" x2="656" y2="154"></line>
-      <line x1="700" y1="164" x2="700" y2="226"></line>
-    </g>
-  </svg>
-</div>
-
-<h2 id="registration">Repository registration</h2>
+<h2 id="services">The five services</h2>
 <p>
-  <a href="{{ src(be, 25, 33) }}"><code>RegisterRepository</code></a> ignores its request, including the
-  optional <code>name</code>, generates a random version-4 UUID, adds it to the store's set of registered
-  repositories (<a href="{{ src(mem, 35, 41) }}"><code>register_repo</code></a>), and returns it as
-  <code>repo_id</code>. The client calls it once, while the backend's <code>init</code> runs, and writes the
-  ID into <code>config.toml</code> (<a href="{{ src('lib/src/cc_backend.rs', 42, 56) }}"><code>cc_backend.rs</code></a>;
-  see <a href="{{ url_for('jj_server', slug='client-backend') }}#init-load">client-backend</a>). Each
-  <code>jj cc init</code> therefore makes a new, empty repository. There is no RPC to list or delete
-  repositories, and no way for two clients to share a repo ID other than copying the config.
-</p>
-<p>
-  Every other RPC calls <a href="{{ src(err, 3, 14) }}"><code>ensure_repo_registered_error</code></a>,
-  which returns <code>NotFound</code> with "repository should have been registered before …" when the ID
-  is unknown. Since the registered set lives in memory, every repository is unknown after a restart, and
-  existing clients get <code>NotFound</code> on every call.
+  Every message is on <a href="{{ url_for('jj_server', slug='protobufs') }}">Every schema</a>. These are the functions that answer them.
 </p>
 
-<h2 id="backend-service"><code>BackendService</code>, RPC by RPC</h2>
+<h3 id="backend-service">BackendService: projects, files, trees and commits</h3>
 <div class="jj-table-wrap">
-  <table>
-    <thead><tr><th>RPC</th><th>Validation</th><th>What it does</th><th>Errors</th><th>Source</th></tr></thead>
-    <tbody>
-      <tr><td><code>RegisterRepository</code></td><td>None</td><td>See <a href="#registration">above</a>.</td><td>None</td><td><a href="{{ src(be, 25, 33) }}">L25</a></td></tr>
-      <tr><td><code>ReadCommit</code></td><td>Repo registered</td><td>Returns the stored commit. The root commit isn't synthesized; the client answers it locally.</td><td><code>NotFound</code></td><td><a href="{{ src(be, 35, 53) }}">L35</a></td></tr>
-      <tr><td><code>WriteCommit</code></td><td>Repo registered, then <code>commit</code> present</td><td>If <code>commit_id</code> is empty, computes it with <code>compute_git_commit_hash</code>. Otherwise keeps the client's ID unchecked. Stores the commit under that ID and returns it.</td><td><code>NotFound</code>, <code>InvalidArgument</code></td><td><a href="{{ src(be, 55, 78) }}">L55</a></td></tr>
-      <tr><td><code>ReadTree</code></td><td>Repo registered</td><td>The empty tree ID (<a href="{{ src(common, 19, 23) }}"><code>EMPTY_TREE_ID_BYTES</code></a>) returns no entries without a lookup. Otherwise returns the stored entries.</td><td><code>NotFound</code></td><td><a href="{{ src(be, 80, 106) }}">L80</a></td></tr>
-      <tr><td><code>WriteTree</code></td><td>Repo registered</td><td>Computes the ID with <code>compute_git_tree_hash</code> and stores the entries.</td><td><code>NotFound</code></td><td><a href="{{ src(be, 108, 122) }}">L108</a></td></tr>
-      <tr><td><code>ReadFile</code></td><td>Repo registered</td><td>Server-streaming in the proto, but sends the whole file as one <code>chunk</code>, from a spawned task over a channel of capacity 1.</td><td><code>NotFound</code></td><td><a href="{{ src(be, 124, 149) }}">L124</a></td></tr>
-      <tr><td><code>WriteFile</code></td><td>Repo registered</td><td>Unary. Computes the ID with <code>compute_git_blob_hash</code> and stores the bytes. A TODO says large files (over 4 MB) need a streaming upload.</td><td><code>NotFound</code></td><td><a href="{{ src(be, 151, 167) }}">L151</a></td></tr>
-      <tr><td><code>ReadSymlink</code>, <code>WriteSymlink</code></td><td>None</td><td>Not implemented.</td><td><code>Unimplemented</code></td><td><a href="{{ src(be, 169, 181) }}">L169</a></td></tr>
-    </tbody>
-  </table>
+<table>
+<thead><tr><th>Handler</th><th>What it does</th></tr></thead>
+<tbody>
+<tr><td><a href="{{ src('server/src/backend/mod.rs', 745, 762) }}"><code>register_project</code></a></td><td>Creates a project, the owner of shared objects.</td></tr>
+<tr><td><a href="{{ src('server/src/backend/mod.rs', 764, 806) }}"><code>register_repository</code></a></td><td>Creates a repository inside a project.</td></tr>
+<tr><td><a href="{{ src('server/src/backend/mod.rs', 808, 930) }}"><code>delete_repository</code></a></td><td>Deletes the repository’s operation log, views, heads and workspaces. Objects stay, because the project owns them.</td></tr>
+<tr><td><a href="{{ src('server/src/backend/mod.rs', 932, 983) }}"><code>read_commit</code></a></td><td>Returns one commit.</td></tr>
+<tr><td><a href="{{ src('server/src/backend/mod.rs', 985, 1009) }}"><code>write_commit</code></a></td><td>Checks the hash and the parents, then stores the commit.</td></tr>
+<tr><td><a href="{{ src('server/src/backend/mod.rs', 1011, 1031) }}"><code>list_commits</code></a></td><td>Streams a project’s new commits, so a client can catch its index up.</td></tr>
+<tr><td><a href="{{ src('server/src/backend/mod.rs', 1033, 1056) }}"><code>resolve_commit_prefix</code></a></td><td>Finds the commit a short ID means.</td></tr>
+<tr><td><a href="{{ src('server/src/backend/mod.rs', 1058, 1071) }}"><code>resolve_change_prefix</code></a></td><td>Finds the commits a short change ID means, by walking a limited stretch of history.</td></tr>
+<tr><td><a href="{{ src('server/src/backend/mod.rs', 1073, 1095) }}"><code>read_tree</code></a></td><td>Returns one directory.</td></tr>
+<tr><td><a href="{{ src('server/src/backend/mod.rs', 1097, 1111) }}"><code>write_tree</code></a></td><td>Checks and stores one directory.</td></tr>
+<tr><td><a href="{{ src('server/src/backend/mod.rs', 1115, 1130) }}"><code>read_file</code></a></td><td>Streams a file, or a range of one, in 64 KiB pieces.</td></tr>
+<tr><td><a href="{{ src('server/src/backend/mod.rs', 1132, 1153) }}"><code>write_file</code></a></td><td>Stores a small file sent in one message.</td></tr>
+<tr><td><a href="{{ src('server/src/backend/mod.rs', 1155, 1398) }}"><code>write_file_stream</code></a></td><td>Stores a large file sent in pieces.</td></tr>
+<tr><td><a href="{{ src('server/src/backend/mod.rs', 1400, 1415) }}"><code>read_symlink</code></a></td><td>Returns a symlink’s target.</td></tr>
+<tr><td><a href="{{ src('server/src/backend/mod.rs', 1417, 1436) }}"><code>write_symlink</code></a></td><td>Stores a symlink.</td></tr>
+<tr><td><a href="{{ src('server/src/backend/mod.rs', 1438, 1443) }}"><code>write_files</code></a></td><td>Stores up to 1,000 files or 16 MiB in one call.</td></tr>
+<tr><td><a href="{{ src('server/src/backend/mod.rs', 1445, 1450) }}"><code>batch_write</code></a></td><td>Stores up to 2,000 objects of any kind or 16 MiB, children first, and can publish an operation at the end.</td></tr>
+</tbody>
+</table>
 </div>
-<p>
-  Writes are idempotent by construction: writing the same object twice computes the same ID and
-  overwrites the entry with identical data. A client-supplied commit ID is the exception. Nothing stops
-  two different commits from being stored under one ID, and the later write wins (see
-  <a href="{{ url_for('jj_server', slug='object-ids') }}#edge-cases">object-ids</a>). A file-level TODO asks
-  for logging of file and operation IDs (<a href="{{ src(be, 1, 1) }}">L1</a>).
-</p>
-
-<h2 id="op-store-service"><code>OpStoreService</code>, RPC by RPC</h2>
+<h3 id="op-store-service">OpStoreService: the operation log</h3>
 <div class="jj-table-wrap">
-  <table>
-    <thead><tr><th>RPC</th><th>Validation</th><th>What it does</th><th>Errors</th><th>Source</th></tr></thead>
-    <tbody>
-      <tr><td><code>ReadOperation</code></td><td>Repo registered</td><td>Returns the stored operation. Failing that, the root ID gets a synthesized root operation.</td><td><code>NotFound</code></td><td><a href="{{ src(ops, 25, 76) }}">L25</a></td></tr>
-      <tr><td><code>WriteOperation</code></td><td><code>operation</code> present, then repo registered</td><td>Computes the ID with <code>hash_operation</code> and stores the operation.</td><td><code>InvalidArgument</code>, <code>NotFound</code></td><td><a href="{{ src(ops, 78, 101) }}">L78</a></td></tr>
-      <tr><td><code>ReadView</code></td><td>Repo registered</td><td>Returns the stored view. Failing that, the root ID gets a view whose only head is the root commit.</td><td><code>NotFound</code></td><td><a href="{{ src(ops, 103, 141) }}">L103</a></td></tr>
-      <tr><td><code>WriteView</code></td><td><code>view</code> present, then repo registered</td><td>Computes the ID with <code>hash_view</code> and stores the view.</td><td><code>InvalidArgument</code>, <code>NotFound</code></td><td><a href="{{ src(ops, 143, 163) }}">L143</a></td></tr>
-      <tr><td><code>GetOpHeads</code></td><td>Repo registered</td><td>Returns the stored heads, or <code>[root operation]</code> if none were ever written.</td><td><code>NotFound</code></td><td><a href="{{ src(ops, 165, 184) }}">L165</a></td></tr>
-      <tr><td><code>UpdateOpHeads</code></td><td>Repo registered</td><td>Passes <code>old_op_head_ids</code> and <code>new_op_head_id</code> to the store, and returns the resulting heads.</td><td><code>NotFound</code></td><td><a href="{{ src(ops, 186, 204) }}">L186</a></td></tr>
-    </tbody>
-  </table>
+<table>
+<thead><tr><th>Handler</th><th>What it does</th></tr></thead>
+<tbody>
+<tr><td><a href="{{ src('server/src/op_store/mod.rs', 244, 295) }}"><code>read_operation</code></a></td><td>Returns one operation.</td></tr>
+<tr><td><a href="{{ src('server/src/op_store/mod.rs', 297, 317) }}"><code>write_operation</code></a></td><td>Checks and stores one operation.</td></tr>
+<tr><td><a href="{{ src('server/src/op_store/mod.rs', 319, 347) }}"><code>resolve_operation_prefix</code></a></td><td>Finds the operation a short ID means.</td></tr>
+<tr><td><a href="{{ src('server/src/op_store/mod.rs', 349, 388) }}"><code>read_view</code></a></td><td>Returns one view.</td></tr>
+<tr><td><a href="{{ src('server/src/op_store/mod.rs', 390, 408) }}"><code>write_view</code></a></td><td>Checks and stores one view.</td></tr>
+<tr><td><a href="{{ src('server/src/op_store/mod.rs', 410, 422) }}"><code>get_op_heads</code></a></td><td>Returns the current heads.</td></tr>
+<tr><td><a href="{{ src('server/src/op_store/mod.rs', 424, 458) }}"><code>update_op_heads</code></a></td><td>Adds a head and removes the ones it replaces.</td></tr>
+<tr><td><a href="{{ src('server/src/op_store/mod.rs', 460, 476) }}"><code>reconcile_op_heads</code></a></td><td>Merges several heads into one. See <a href="#reconcile">below</a>.</td></tr>
+<tr><td><a href="{{ src('server/src/op_store/mod.rs', 478, 545) }}"><code>publish_operation</code></a></td><td>Stores a view, its operation and the new head in one transaction.</td></tr>
+<tr><td><a href="{{ src('server/src/op_store/mod.rs', 554, 643) }}"><code>publish_operation_with_workspace</code></a></td><td>The same, and moves the workspace record in that transaction too.</td></tr>
+</tbody>
+</table>
 </div>
-<p>
-  The root operation and view are written out on
-  <a href="{{ url_for('jj_server', slug='client-op-store') }}#root">client-op-store</a>, along with what the
-  store's update rule does to concurrent publishes. The store itself (<a href="{{ src(store, 9, 37) }}">the
-  <code>Store</code> trait</a> and <a href="{{ src(mem) }}"><code>MemoryStore</code></a>) is covered on the
-  storage page. Every op-store RPC logs one <code>info</code> line with the repo ID, and reads also log
-  the hex ID.
-</p>
-
-<h2 id="status-codes">Status codes</h2>
+<h3 id="workspace-service">WorkspaceService: what each working copy has checked out</h3>
 <div class="jj-table-wrap">
-  <table>
-    <thead><tr><th>Code</th><th>When</th></tr></thead>
-    <tbody>
-      <tr><td><code>NotFound</code></td><td>Unregistered repo ID (<a href="{{ src(err, 3, 14) }}"><code>error_util.rs</code></a>), or an object that isn't stored and isn't a synthesized root.</td></tr>
-      <tr><td><code>InvalidArgument</code></td><td><code>WriteCommit</code>, <code>WriteOperation</code> or <code>WriteView</code> without its object.</td></tr>
-      <tr><td><code>Unimplemented</code></td><td><code>ReadSymlink</code>, <code>WriteSymlink</code>.</td></tr>
-    </tbody>
-  </table>
+<table>
+<thead><tr><th>Handler</th><th>What it does</th></tr></thead>
+<tbody>
+<tr><td><a href="{{ src('server/src/workspace/mod.rs', 373, 385) }}"><code>get_workspace</code></a></td><td>Returns one record.</td></tr>
+<tr><td><a href="{{ src('server/src/workspace/mod.rs', 387, 519) }}"><code>update_workspace</code></a></td><td>Replaces a record. The last writer wins, unless the caller says which operation it expects to find.</td></tr>
+<tr><td><a href="{{ src('server/src/workspace/mod.rs', 521, 558) }}"><code>list_workspaces</code></a></td><td>Lists a repository’s records.</td></tr>
+<tr><td><a href="{{ src('server/src/workspace/mod.rs', 560, 616) }}"><code>check_working_copy_changes</code></a></td><td>Compares the trees a workspace last reported with the root trees of its commit, and says whether they differ.</td></tr>
+<tr><td><a href="{{ src('server/src/workspace/mod.rs', 618, 648) }}"><code>delete_workspace</code></a></td><td>Deletes a record.</td></tr>
+</tbody>
+</table>
 </div>
+<h3 id="other-services">Workspaces and Admin</h3>
 <p>
-  Nothing checks ID lengths, the shape of a commit or tree, or whether referenced objects exist. A
-  commit can name parents or a tree the server has never seen, and an operation can name a view that
-  isn't stored.
+  <a href="{{ src('server/src/workspace_actions/mod.rs', 2116, 3148) }}"><code>Workspaces</code></a> holds working copies on the server for the <a href="{{ src('thin/src/main.rs') }}"><code>jj-server-thin</code></a> client. The thin client sends its edits and an action such as “commit” or “rebase”, and the server runs <code>jj_lib</code> on its behalf. <code>WriteChanges</code> isn’t implemented yet.
+</p>
+<p>
+  <a href="{{ src('server/src/workspace_actions/admin.rs', 108, 294) }}"><code>Admin</code></a> creates projects and repositories and reports the server’s version. <code>MirrorTree</code> always answers “not implemented”, and projects that ask for SHA-256 are refused.
 </p>
 
-<h2 id="limitations">What the server doesn't do</h2>
+<h2 id="verify">Nothing is stored on trust</h2>
+<p>
+  Clients send the ID they computed with each object. The server computes it again and refuses a mismatch: <a href="{{ src('server/src/hash_utils/mod.rs', 215, 291) }}"><code>verify_or_compute_git_commit_hash</code></a>, <a href="{{ src('server/src/hash_utils/mod.rs', 554, 560) }}"><code>verify_git_blob_hash</code></a>, <a href="{{ src('server/src/hash_utils/mod.rs', 569, 576) }}"><code>compute_git_tree_hash</code></a>, <a href="{{ src('server/src/hash_utils/mod.rs', 579, 581) }}"><code>hash_operation</code></a> and <a href="{{ src('server/src/hash_utils/mod.rs', 584, 586) }}"><code>hash_view</code></a>. <a href="{{ url_for('jj_server', slug='object-ids') }}">Object IDs and hashing</a> explains what goes into each one.
+</p>
+
+<h2 id="reconcile">When two people write at once</h2>
+<p>
+  Two commands can start from the same operation and both finish. Neither is refused: the log simply has two heads. A client asks the server to join them, and <a href="{{ src('server/src/reconcile_op_heads/mod.rs', 250, 258) }}"><code>reconcile_repo_op_heads_proto</code></a> does it by running <code>jj_lib</code>’s own three-way merge of views and trees, inside the server, against the server’s store.
+</p>
 <ul>
-  <li>Only the in-memory store exists. Repositories, objects and op heads are lost on restart. <code>--store-type sqlite</code> exits, and <code>--sqlite-path</code> is unused.</li>
-  <li>No authentication, TLS, quotas, or per-repository access control. Anyone with a repo ID can read and write it.</li>
-  <li>No validation of IDs, object contents or references, and client-supplied commit IDs are trusted.</li>
-  <li>Symlinks are unimplemented, and files travel as single messages either way.</li>
-  <li>No RPC lists, deletes or garbage-collects anything.</li>
-  <li><code>BackendService</code> isn't registered with the health service.</li>
+  <li>It reads the exact set of heads and merges them.</li>
+  <li>It writes the merged view and operation.</li>
+  <li>It swaps the heads only if they’re still the ones it read (compare-and-swap). If another server process got there first, it starts again.</li>
+</ul>
+<p>
+  Callers in one process wait for each other per repository, so they don’t repeat the work. At most <a href="{{ src('server/src/reconcile_op_heads/mod.rs', 81) }}">32 merges</a> run at once and the rest wait.
+</p>
+
+<h3 id="client-resolution">When the server steps back</h3>
+<p>
+  Some histories aren’t safe to join without the client: a commit rewritten or abandoned differently on both sides, an operation that doesn’t record what it replaced, a walk that is too long, or more than <a href="{{ src('server/src/reconcile_op_heads/mod.rs', 78) }}">32 heads</a>. The server then changes nothing and answers <code>client_resolution_required</code>, and the client’s own jj does the merge.
+</p>
+
+<h3 id="kill-switch">The off switch</h3>
+<p>
+  An operator can set <a href="{{ src('server/src/reconcile_op_heads/kill_switch.rs', 32, 51) }}"><code>ReconcileRepoMode</code></a> for one repository:
+</p>
+<div class="jj-table-wrap">
+<table>
+<thead><tr><th>Mode</th><th>Effect</th></tr></thead>
+<tbody>
+<tr><td><code>Normal</code></td><td>The server merges.</td></tr>
+<tr><td><code>Bypass</code></td><td>The server never merges heads. Clients do it themselves, and everything else works.</td></tr>
+<tr><td><code>Quarantine</code></td><td>Merging, updating and publishing heads are all refused. No client can use the repository, not even for <code>jj log</code>, but an operator can still read its heads.</td></tr>
+</tbody>
+</table>
+</div>
+<h2 id="auth">Who can do what</h2>
+<p>
+  The server listens on <code>127.0.0.1</code> by default. <a href="{{ src('server/src/auth/bearer.rs', 304, 317) }}"><code>enforce_bind_auth_policy</code></a> refuses any other address unless sign-in is set up, or the operator explicitly allows calls without it. Health checks are always open.
+</p>
+<div class="jj-table-wrap">
+<table>
+<thead><tr><th>Credential</th><th>How it’s checked</th></tr></thead>
+<tbody>
+<tr><td>Shared bearer token</td><td><a href="{{ src('server/src/auth/bearer.rs', 50, 52) }}"><code>BearerAuthInterceptor</code></a> keeps only SHA-256 hashes and compares them in constant time. Several tokens can be valid, for rotation.</td></tr>
+<tr><td>OIDC token</td><td><a href="{{ src('server/src/auth/oidc.rs', 269, 281) }}"><code>OidcValidator</code></a> checks RS256 and ES256 signatures against the issuer’s published keys.</td></tr>
+<tr><td>Kubernetes service account</td><td><a href="{{ src('server/src/auth/tokenreview.rs', 623, 639) }}"><code>K8sTokenReviewValidator</code></a> asks the cluster through TokenReview, and remembers answers for a short time but never outages.</td></tr>
+<tr><td>Commit token</td><td><a href="{{ src('server/src/auth/commit_token.rs', 114, 117) }}"><code>CommitTokenAuthority</code></a> signs a short-lived, read-only token for one commit in one project: 30 minutes by default, 24 hours at most.</td></tr>
+</tbody>
+</table>
+</div><p>
+  Handlers can reach storage only through <a href="{{ src('server/src/auth/authorized_store.rs', 103, 107) }}"><code>AuthorizedStoreFactory</code></a>, which wants the caller’s identity first. <a href="{{ src('server/src/auth/authorized_store.rs', 177, 182) }}"><code>authorize_write</code></a> turns away read-only identities. <a href="{{ src('server/src/auth/acl.rs', 34, 37) }}"><code>ProjectAccessPolicy</code></a> can limit a project to named service accounts. If the sign-in service itself is down, the answer is <code>UNAVAILABLE</code>, never “not signed in”.
+</p>
+<p>
+  <strong>This isn’t fine-grained access control.</strong> Without a project list, any verified caller can read and write objects in any project. Per-path rules and audit logs are <em>planned</em> in <a href="{{ src('docs/roadmap.md') }}"><code>docs/roadmap.md</code></a>.
+</p>
+
+<h2 id="settings">Main settings</h2>
+<p>
+  Every setting is a flag with a matching environment variable, all in <a href="{{ src('server/src/main.rs', 195, 670) }}"><code>Args</code></a>.
+</p>
+<div class="jj-table-wrap">
+<table>
+<thead><tr><th>Flag</th><th>Default</th><th>Meaning</th></tr></thead>
+<tbody>
+<tr><td><code>--host</code>, <code>--port</code></td><td><code>127.0.0.1</code>, <code>8080</code></td><td>Where it listens.</td></tr>
+<tr><td><code>--store-type</code></td><td><code>memory</code></td><td>Where metadata lives. The default forgets everything on restart.</td></tr>
+<tr><td><code>--blob-store</code></td><td>worked out</td><td>Where file contents live. <a href="{{ url_for('jj_server', slug='storage') }}#blobs">Storage engines</a> has the rules.</td></tr>
+<tr><td><code>--inline-blob-threshold-bytes</code></td><td><code>0</code> (off)</td><td>Files up to this size are kept in the metadata store. 4 MiB at most.</td></tr>
+<tr><td><code>--max-file-mb</code></td><td><code>512</code></td><td>Largest file.</td></tr>
+<tr><td><code>--grpc-max-message-bytes</code></td><td>64 MiB</td><td>Largest single message.</td></tr>
+<tr><td><code>--metrics-listen</code></td><td>off</td><td>A second address for health, status and metrics pages. It needs sign-in too unless it is loopback.</td></tr>
+</tbody>
+</table>
+</div><p>
+  Calls have 60 seconds and streams 10 minutes unless the operator changes that. On Cloud Run, <a href="{{ src('server/src/main.rs', 944, 971) }}"><code>validate_cloud_run_storage</code></a> refuses to start with storage that would vanish with the instance.
+</p>
+
+<h2 id="limits">Limits to know about</h2>
+<ul>
+  <li>The project calls itself experimental, and says the wire protocol and the database schemas still change without migrations.</li>
+  <li>There is no TLS in the server itself.</li>
+  <li>Nothing collects unused objects: garbage collection and quotas are <em>planned</em>.</li>
+  <li>Clients aren’t told about new operations. Push notifications are <em>planned</em>.</li>
 </ul>

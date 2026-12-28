@@ -1,6 +1,3 @@
-{% macro href(slug, path, line=None) -%}
-  {%- if slug in ready_slugs -%}{{ url_for('jj_server', slug=slug) }}{%- else -%}{{ src(path, line) }}{%- endif -%}
-{%- endmacro %}
 {% macro box(x, y, w, h, title, sub, url, planned=False) -%}
   <a href="{{ url }}">
     <rect x="{{ x }}" y="{{ y }}" width="{{ w }}" height="{{ h }}" rx="7" class="{{ 'cc-planned' if planned else 'd-box' }}"></rect>
@@ -10,190 +7,137 @@
 {%- endmacro %}
 <header class="jj-header">
   <h1>jj-server architecture</h1>
-  <p class="tagline">
-    A detailed, source-linked map of how <a href="{{ upstream.repo }}">jj-server</a> works
-    inside: a gRPC server that stores a jj repository's commits, trees, files, operations, views and op
-    heads, the client-side jj-lib store implementations that talk to it, and the custom <code>jj</code>
-    binary that ties them together.
-  </p>
+  <p class="tagline">How jj-server keeps a jj repository on a shared server: what runs where, what goes over the network, and where each byte is stored.</p>
 </header>
 
+<p class="jj-note">
+  In short: upstream jj, built with five storage parts swapped for ones that talk to a server. The server keeps commits, trees, files and the operation log in a database and a blob store, checks every object ID itself, and merges concurrent operations. Everyday jj commands stay the same.
+</p>
 <p>
-  These pages describe the project as it was on {{ upstream.commit_date }}, when it was a proof of concept
-  called jj-commit-cloud-poc. It has since been renamed jj-server and grown a great deal, and the pages are
-  being rebuilt to match. They say plainly what that version doesn't do yet. For jj's
-  own storage model (commits, operations, views and backends), see the
-  <a href="{{ url_for('jj') }}">jj architecture reference</a>. That reference describes its own pinned
-  jj version, which can differ from the <code>jj-lib</code> {{ upstream.jj_lib_version }} this project
-  builds against.
+  jj-server is a Google LLC project in the jj-vcs organization, under Apache-2.0. These pages explain it from its source at one pinned commit, dated {{ upstream.commit_date }}, which builds on jj-lib {{ upstream.jj_lib_version }}. For jj itself, see the <a href="{{ url_for('jj') }}">jj reference</a>, which can be pinned to a different version.
+</p>
+<p>
+  <strong>It is experimental.</strong> The <a href="{{ src('README.md') }}"><code>README</code></a> says the wire protocol and the database schemas still change without migrations, and asks you to keep important work in another repository too.
 </p>
 
 <h2 id="diagram">The whole system on one page</h2>
-
 <p>
-  Top: what runs on your machine, where the custom <code>jj</code> binary plugs commit-cloud stores into
-  an otherwise stock jj. Middle: the gRPC boundary. Bottom: the server. Every box links to the page that
-  explains it. jj-lib boxes link to the
-  <a href="{{ url_for('jj') }}">jj reference</a>.
+  Click any box to open its page or its source. The dashed box is a separate project.
 </p>
-
 <div class="jj-diagram">
-  <svg viewBox="0 0 760 660" role="img" aria-labelledby="cc-arch-title cc-arch-desc">
+  <svg viewBox="0 0 760 668" role="img" aria-labelledby="cc-arch-title cc-arch-desc">
     <title id="cc-arch-title">jj-server architecture</title>
-    <desc id="cc-arch-desc">
-      On the user's machine, the custom jj binary runs stock jj-cli commands plus jj cc init. jj-lib's
-      ReadonlyRepo, Transaction and Store call three cc-lib implementations: CommitCloudBackend,
-      CommitCloudOpStore and CommitCloudOpHeadsStore. The working copy, the commit index and the
-      config.toml holding the server URL and repo ID stay local. The cc-lib stores call two gRPC
-      services over tonic, BackendService and OpStoreService. On the server, jj-cc-server implements
-      them with CommitCloudBackendService and CommitCloudOpStoreService, which compute every object ID
-      with hash_utils and keep everything in a Store. The only storage engine is the in-memory
-      MemoryStore. A SQLite engine is declared, but selecting it exits at startup.
-    </desc>
-    <defs>
-      <marker id="cc-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-        <path d="M0,0 L10,5 L0,10 z" class="d-muted"></path>
-      </marker>
-    </defs>
-
-    <rect x="8" y="8" width="744" height="268" rx="10" class="cc-group"></rect>
-    <text x="22" y="28" font-size="13" font-weight="600">Your machine</text>
-    {{ box(20, 40, 480, 50, "jj (the cli crate)", "stock jj-cli commands + jj cc init", href('cli', 'cli/src/main.rs')) }}
-    {{ box(20, 116, 230, 46, "ReadonlyRepo / Transaction", "jj-lib", url_for('jj', slug='transactions')) }}
-    {{ box(270, 116, 230, 46, "Store", "jj-lib", url_for('jj', slug='commits')) }}
-    {{ box(20, 194, 150, 54, "CommitCloud", "Backend", href('client-backend', 'lib/src/cc_backend.rs')) }}
-    {{ box(184, 194, 150, 54, "CommitCloud", "OpStore", href('client-op-store', 'lib/src/cc_op_store.rs')) }}
-    {{ box(348, 194, 152, 54, "CommitCloud", "OpHeadsStore", href('client-op-store', 'lib/src/cc_op_heads_store.rs')) }}
-
-    <text x="530" y="56" font-size="12" font-weight="600">Stays local</text>
-    {{ box(530, 66, 206, 46, "working copy", ".jj/working_copy", url_for('jj', slug='working-copy')) }}
-    {{ box(530, 124, 206, 46, "commit index", "default local index store", url_for('jj')) }}
-    {{ box(530, 182, 206, 66, "config.toml", ".jj/repo/store: server_url, repo_id", href('client-backend', 'lib/src/util.rs', 4)) }}
-
-    <line x1="8" y1="300" x2="752" y2="300" class="cc-wire"></line>
-    <text x="744" y="292" font-size="11" text-anchor="end" class="cc-wire-text">network: gRPC over HTTP/2 (tonic 0.12)</text>
-    {{ box(20, 312, 230, 46, "BackendService", "9 RPCs, backend.proto", href('protobufs', 'common/proto/backend.proto')) }}
-    {{ box(270, 312, 230, 46, "OpStoreService", "6 RPCs, op_store.proto", href('protobufs', 'common/proto/op_store.proto')) }}
-
-    <rect x="8" y="380" width="744" height="268" rx="10" class="cc-group"></rect>
-    <text x="22" y="400" font-size="13" font-weight="600">jj-cc-server</text>
-    {{ box(20, 412, 230, 50, "CommitCloud", "BackendService", href('server', 'server/src/backend.rs')) }}
-    {{ box(270, 412, 230, 50, "CommitCloud", "OpStoreService", href('server', 'server/src/op_store.rs')) }}
-    {{ box(530, 412, 206, 50, "hash_utils", "computes every object ID", href('object-ids', 'server/src/hash_utils.rs')) }}
-    {{ box(20, 492, 480, 46, "Store trait", "repos, commits, trees, files, operations, views, op heads", href('storage', 'server/src/store/mod.rs')) }}
-    {{ box(530, 492, 206, 46, "tonic-health", "reports SERVING", href('server', 'server/src/main.rs')) }}
-    {{ box(20, 572, 230, 50, "MemoryStore", "the only engine", href('storage', 'server/src/store/memorystore.rs')) }}
-    {{ box(270, 572, 230, 50, "SQLite", "declared, exits at startup", href('storage', 'server/src/main.rs', 73), True) }}
-
-    <g class="d-line" stroke-width="1.5" marker-end="url(#cc-arrow)">
-      <line x1="135" y1="90" x2="135" y2="112"></line>
-      <line x1="385" y1="90" x2="385" y2="112"></line>
-      <line x1="250" y1="139" x2="266" y2="139"></line>
-      <path d="M385 162 V178 H95 V190"></path>
-      <line x1="300" y1="162" x2="259" y2="190"></line>
-      <line x1="430" y1="162" x2="424" y2="190"></line>
-      <line x1="95" y1="248" x2="95" y2="308"></line>
-      <path d="M259 248 V280 H360 V308"></path>
-      <path d="M424 248 V280 H400 V308"></path>
-      <line x1="135" y1="358" x2="135" y2="408"></line>
-      <line x1="385" y1="358" x2="385" y2="408"></line>
-      <line x1="500" y1="437" x2="526" y2="437"></line>
-      <path d="M200 412 V406 H633 V408"></path>
-      <line x1="135" y1="462" x2="135" y2="488"></line>
-      <line x1="385" y1="462" x2="385" y2="488"></line>
-      <line x1="135" y1="538" x2="135" y2="568"></line>
-    </g>
-    <line x1="385" y1="538" x2="385" y2="568" class="cc-planned" stroke-width="1.5"></line>
+    <desc id="cc-arch-desc">On your machine, the custom jj binary runs jj-lib with five jj-server parts plugged in: Backend, OpStore, OpHeadsStore, IndexStore and WorkingCopy. They call jj-server over gRPC, through a local caching daemon by default or directly. jj-vfs and the thin client call the server too. The server offers five gRPC services, shares authentication, hashing and op-head reconciliation between them, and keeps metadata in a database and file contents in a blob store.</desc>
+    <defs><marker id="cc-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" class="d-muted"></path></marker></defs>
+    <rect x="8" y="8" width="744" height="290" rx="10" class="cc-group"></rect>
+    <text x="24" y="30" font-size="13" font-weight="600">Your machine</text>
+    {{ box(230, 28, 300, 46, 'jj (custom build)', 'upstream jj-cli and jj-lib + jj server …', url_for('jj_server', slug='cli') ~ '') }}
+    {{ box(24, 118, 136, 46, 'Backend', 'commits, trees, files', url_for('jj_server', slug='client-backend') ~ '') }}
+    {{ box(168, 118, 136, 46, 'OpStore', 'operations, views', url_for('jj_server', slug='client-op-store') ~ '') }}
+    {{ box(312, 118, 136, 46, 'OpHeadsStore', 'current heads', url_for('jj_server', slug='client-op-store') ~ '#op-heads') }}
+    {{ box(456, 118, 136, 46, 'IndexStore', 'keeps a local index', url_for('jj_server', slug='client-op-store') ~ '#index') }}
+    {{ box(600, 118, 136, 46, 'WorkingCopy', 'syncs workspace state', url_for('jj_server', slug='cli') ~ '#working-copy') }}
+    <text x="24" y="106" text-anchor="start" font-size="10.5" class="d-muted">Five jj-lib traits, implemented by jj-server-lib</text>
+    <path d="M 380 74 L 380 116" class="cc-wire" marker-end="url(#cc-arrow)"></path>
+    {{ box(24, 226, 150, 50, 'jj-vfs', 'separate project', 'https://github.com/jj-vcs/jj-vfs', True) }}
+    {{ box(230, 226, 300, 50, 'jj-server-daemon', 'read cache in memory and on disk; on by default', src('daemon/src/lib.rs')) }}
+    {{ box(586, 226, 150, 50, 'jj-server-thin', 'client without jj-lib', src('thin/src/lib.rs')) }}
+    <path d="M 380 164 L 380 224" class="cc-wire" marker-end="url(#cc-arrow)"></path>
+    <text x="390" y="198" text-anchor="start" font-size="10.5" class="d-muted">Unix socket</text>
+    <path d="M 200 164 L 200 344" class="cc-wire" marker-end="url(#cc-arrow)"></path>
+    <text x="192" y="214" text-anchor="end" font-size="10.5" class="d-muted">direct, if no daemon</text>
+    <path d="M 380 276 L 380 344" class="cc-wire" marker-end="url(#cc-arrow)"></path>
+    <path d="M 661 276 L 661 344" class="cc-wire" marker-end="url(#cc-arrow)"></path>
+    <path d="M 99 276 L 99 344" class="cc-wire" marker-end="url(#cc-arrow)" stroke-dasharray="4 4"></path>
+    <text x="390" y="320" text-anchor="start" font-size="10.5" class="cc-wire-text">gRPC over HTTP/2</text>
+    <rect x="8" y="346" width="744" height="216" rx="10" class="cc-group"></rect>
+    <text x="24" y="368" font-size="13" font-weight="600">jj-server</text>
+    {{ box(24, 382, 136, 46, 'BackendService', 'objects, batches', url_for('jj_server', slug='protobufs') ~ '#backend') }}
+    {{ box(168, 382, 136, 46, 'OpStoreService', 'operations, heads', url_for('jj_server', slug='protobufs') ~ '#op-store') }}
+    {{ box(312, 382, 136, 46, 'WorkspaceService', 'workspace records', url_for('jj_server', slug='protobufs') ~ '#workspace') }}
+    {{ box(456, 382, 136, 46, 'Workspaces', 'for the thin client', url_for('jj_server', slug='protobufs') ~ '#workspaces') }}
+    {{ box(600, 382, 136, 46, 'Admin', 'repositories, state', url_for('jj_server', slug='protobufs') ~ '#admin') }}
+    {{ box(24, 442, 232, 46, 'auth', 'tokens, OIDC, Kubernetes', url_for('jj_server', slug='server') ~ '#auth') }}
+    {{ box(264, 442, 232, 46, 'hash_utils', 'recomputes every object ID', url_for('jj_server', slug='object-ids') ~ '') }}
+    {{ box(504, 442, 232, 46, 'reconcile_op_heads', 'merges sibling heads', url_for('jj_server', slug='server') ~ '#reconcile') }}
+    {{ box(24, 502, 712, 44, 'CompositeStore', 'small records to MetadataStore, file contents to BlobStore', url_for('jj_server', slug='storage') ~ '') }}
+    <path d="M 192 546 L 192 598" class="cc-wire" marker-end="url(#cc-arrow)"></path>
+    <path d="M 568 546 L 568 598" class="cc-wire" marker-end="url(#cc-arrow)"></path>
+    {{ box(8, 600, 368, 56, 'Metadata', 'memory, SQLite, PostgreSQL or Cloud Spanner', url_for('jj_server', slug='storage') ~ '#metadata') }}
+    {{ box(384, 600, 368, 56, 'File contents', 'memory, local disk, S3 or Cloud Storage', url_for('jj_server', slug='storage') ~ '#blobs') }}
   </svg>
 </div>
 
-<h2 id="components">The components</h2>
-
-<h3 id="component-cli">The custom <code>jj</code> binary</h3>
+<h2 id="command">What one command does</h2>
 <p>
-  The <code>cli</code> crate builds a binary named <code>jj</code>. Its
-  <a href="{{ src('cli/src/main.rs', 41, 47) }}"><code>main</code></a> is jj-cli's own
-  <code>CliRunner</code> with two additions: store factories that know the <code>commit_cloud</code>
-  backend, op store and op heads store, and a <code>cc</code> subcommand whose only child is
-  <code>init</code>. The factories are built from <code>StoreFactories::empty()</code>
-  (<a href="{{ src('cli/src/main.rs', 23, 27) }}">source</a>), but jj-cli merges them into its defaults
-  (<a href="{{ jj_lib('cli/src/cli_util.rs', 4230, 4234) }}">source</a>), so this binary opens ordinary
-  jj repositories as well as commit-cloud ones. <code>jj cc init --server &lt;url&gt;</code>
-  registers a new repository on the server and initialises a local workspace whose stores all point at
-  it. The <code>--create</code> flag is accepted and ignored. See
-  <a href="{{ href('cli', 'cli/src/commands/init.rs') }}">the custom jj binary</a>.
+  This is the path of <code>jj describe</code> after you edit a file, from upstream's <a href="{{ src('docs/design.md', 146) }}">design document</a>:
+</p>
+<ol>
+  <li><strong>Load.</strong> The OpHeadsStore asks the server for the repository's head. If two clients published at once, the server merges their views first.</li>
+  <li><strong>Catch up.</strong> The IndexStore fetches commits it hasn't seen and adds them to the index in <code>.jj/repo/index/</code>, so revsets run locally.</li>
+  <li><strong>Snapshot.</strong> jj finds the changed files. The Backend uploads the files, then the trees above them, then the rewritten <code>@</code> commit.</li>
+  <li><strong>Publish.</strong> The new view, operation and op head go up last, separately or in one <code>PublishOperation</code> call. Then the workspace's record is updated.</li>
+</ol>
+<p>
+  The order matters. Nothing points at an object until that object is stored, so a crash leaves unused data behind instead of a broken repository.
 </p>
 
-<h3 id="component-lib">cc-lib, the client stores</h3>
+<h2 id="components">The parts</h2>
+
+<h3 id="component-cli">The jj binary</h3>
 <p>
-  <code>cc-lib</code> implements three jj-lib traits over gRPC:
-  <a href="{{ src('lib/src/cc_backend.rs', 207, 474) }}"><code>Backend</code></a> (commits, trees and
-  files), <a href="{{ src('lib/src/cc_op_store.rs', 249, 358) }}"><code>OpStore</code></a> (operations
-  and views) and <a href="{{ src('lib/src/cc_op_heads_store.rs', 36, 92) }}"><code>OpHeadsStore</code></a>.
-  Each loads <code>server_url</code> and <code>repo_id</code> from <code>.jj/repo/store/config.toml</code>.
-  Every trait method calls <a href="{{ src('lib/src/util.rs', 34, 50) }}"><code>run_async</code></a>,
-  which spawns an OS thread, builds a single-threaded tokio runtime on it, connects a new tonic client,
-  makes one RPC and joins the thread. See <a href="{{ href('client-backend', 'lib/src/cc_backend.rs') }}">the client Backend</a>
-  and <a href="{{ href('client-op-store', 'lib/src/cc_op_store.rs') }}">the client OpStore and OpHeadsStore</a>.
+  <a href="{{ src('cli/src/main.rs') }}"><code>cli/src/main.rs</code></a> starts jj's own <code>CliRunner</code> and adds three things: the jj-server stores, a working copy, and the <code>jj server</code> commands. It starts from an empty set of stores, so this binary opens jj-server repositories and not local Git ones. See <a href="{{ url_for('jj_server', slug='cli') }}">the jj binary</a>.
 </p>
 
-<h3 id="component-common">cc-common, the wire</h3>
+<h3 id="component-lib">The client library</h3>
 <p>
-  <code>cc-common</code> compiles <code>backend.proto</code> and <code>op_store.proto</code> with
-  <code>tonic-build</code>, and holds the shared ID lengths and root IDs. See
-  <a href="{{ href('protobufs', 'common/proto/') }}">every schema</a>.
+  <code>jj-server-lib</code> holds the five trait implementations, the code that finds and starts the daemon, the write batcher and the Git import and export. See <a href="{{ url_for('jj_server', slug='client-backend') }}">the Backend</a> and <a href="{{ url_for('jj_server', slug='client-op-store') }}">the operation log, op heads and index</a>.
 </p>
 
-<h3 id="component-server">jj-cc-server</h3>
+<h3 id="component-daemon">The daemon</h3>
 <p>
-  The server crate (<code>jj-commit-cloud-server</code>, binary <code>jj-cc-server</code>) listens on
-  <code>--host</code> (default <code>127.0.0.1</code>) and <code>--port</code> (default 8080), serves both
-  services plus the standard gRPC health service, and keeps every repository in one shared
-  <code>Store</code> (<a href="{{ src('server/src/main.rs', 23, 120) }}">source</a>). It computes the ID of
-  every object it is sent, using Git's object format for commits, trees and files. See
-  <a href="{{ href('server', 'server/src/main.rs') }}">the server</a>,
-  <a href="{{ href('storage', 'server/src/store/') }}">storage engines</a> and
-  <a href="{{ href('object-ids', 'server/src/hash_utils.rs') }}">object IDs</a>.
+  <code>jj-server-daemon</code> is a per-user cache between jj and the server. It answers repeat reads from up to 256 MiB of memory and 10 GiB of disk by default, and passes every write straight through. jj starts it when needed, and talks to the server directly if it can't. Turn it off with <code>jj server daemon disable</code> or <code>JJ_SERVER_USE_DAEMON=0</code>. Details are in the <a href="{{ src('docs/design.md', 167) }}">design document</a> and <a href="{{ src('daemon/src/lib.rs') }}"><code>daemon/src/lib.rs</code></a>.
 </p>
 
-<h2 id="crate-map">Crate map</h2>
+<h3 id="component-server">The server</h3>
+<p>
+  <code>jj-server</code> keeps no state of its own when it uses an external database and blob store, so several copies can run in front of the same storage. It links jj-lib, and uses it to merge views and to run commands for the thin client. See <a href="{{ url_for('jj_server', slug='server') }}">the server</a> and <a href="{{ url_for('jj_server', slug='storage') }}">storage</a>.
+</p>
 
+<h3 id="component-thin">The thin client</h3>
+<p>
+  <code>jj-server-thin</code> is a small client for coding agents. It doesn't contain jj-lib: it sends changed files and a list of actions to the <code>Workspaces</code> service, and the server does the version control work. See <a href="{{ src('thin/src/lib.rs') }}"><code>thin/src/lib.rs</code></a>.
+</p>
+
+<h2 id="crate-map">Crates</h2>
 <div class="jj-table-wrap">
-  <table>
-    <thead><tr><th>Directory</th><th>Crate</th><th>Builds</th><th>Depends on</th></tr></thead>
-    <tbody>
-      <tr><td><a href="{{ src('cli/Cargo.toml') }}"><code>cli/</code></a></td><td><code>cli</code></td><td>binary <code>jj</code></td><td><code>jj-cli</code> and <code>jj-lib</code> {{ upstream.jj_lib_version }}, <code>cc-lib</code>, <code>clap</code>, <code>tokio</code>, <code>serde</code>, <code>toml</code>, <code>uuid</code>. Tests add <code>testutils</code>, <code>cc-common</code>, <code>tonic</code>, <code>assert_cmd</code>, <code>predicates</code>, <code>tempfile</code>.</td></tr>
-      <tr><td><a href="{{ src('lib/Cargo.toml') }}"><code>lib/</code></a></td><td><code>cc-lib</code></td><td>library</td><td><code>jj-lib</code> {{ upstream.jj_lib_version }}, <code>cc-common</code>, <code>tonic</code> 0.12.3, <code>tokio</code>, <code>async-trait</code>, <code>futures</code>, <code>serde</code>, <code>toml</code></td></tr>
-      <tr><td><a href="{{ src('common/Cargo.toml') }}"><code>common/</code></a></td><td><code>cc-common</code></td><td>library (generated gRPC code)</td><td><code>tonic</code> 0.12.3, <code>prost</code> 0.13.3. Build: <code>tonic-build</code> 0.12.3, <code>protoc-bin-vendored</code> 3.3.0.</td></tr>
-      <tr><td><a href="{{ src('server/Cargo.toml') }}"><code>server/</code></a></td><td><code>jj-commit-cloud-server</code></td><td>binary <code>jj-cc-server</code></td><td><code>cc-common</code>, <code>tonic</code>, <code>tonic-health</code>, <code>tokio</code>, <code>tokio-stream</code>, <code>gix</code> 0.85.0, <code>hex</code>, <code>clap</code>, <code>tracing</code>, <code>uuid</code>, <code>async-trait</code>. It doesn't depend on jj-lib.</td></tr>
-      <tr><td><a href="{{ src('testutils/Cargo.toml') }}"><code>testutils/</code></a></td><td><code>testutils</code></td><td>test helper library</td><td><code>tokio</code>, <code>assert_cmd</code>, <code>tempfile</code></td></tr>
-    </tbody>
-  </table>
+<table>
+<thead><tr><th>Directory</th><th>Crate</th><th>Builds</th><th>Links jj-lib</th></tr></thead>
+<tbody>
+<tr><td><a href="{{ src('cli/Cargo.toml', 1) }}"><code>cli/</code></a></td><td><code>cli</code></td><td><code>jj</code></td><td>Yes, with jj-cli</td></tr>
+<tr><td><a href="{{ src('lib/Cargo.toml', 1) }}"><code>lib/</code></a></td><td><code>jj-server-lib</code></td><td>library</td><td>Yes</td></tr>
+<tr><td><a href="{{ src('common/Cargo.toml', 1) }}"><code>common/</code></a></td><td><code>jj-server-common</code></td><td>library: protobufs, ID lengths, Git tree hashing</td><td>No</td></tr>
+<tr><td><a href="{{ src('server/Cargo.toml', 1) }}"><code>server/</code></a></td><td><code>jj-server</code></td><td><code>jj-server</code></td><td>Yes</td></tr>
+<tr><td><a href="{{ src('daemon/Cargo.toml', 1) }}"><code>daemon/</code></a></td><td><code>jj-server-daemon</code></td><td><code>jj-server-daemon</code></td><td>No</td></tr>
+<tr><td><a href="{{ src('thin/Cargo.toml', 1) }}"><code>thin/</code></a></td><td><code>jj-server-thin</code></td><td><code>jj-server-thin</code></td><td>No</td></tr>
+<tr><td><a href="{{ src('testutils/Cargo.toml', 1) }}"><code>testutils/</code></a></td><td><code>testutils</code></td><td>test helpers</td><td>Through jj-server-lib</td></tr>
+<tr><td><a href="{{ src('xtask/Cargo.toml', 1) }}"><code>xtask/</code></a></td><td><code>xtask</code></td><td>developer commands, such as <code>cargo xtask smoke</code></td><td>No</td></tr>
+</tbody>
+</table>
 </div>
-
+<h2 id="status">What works and what is planned</h2>
 <p>
-  The workspace is defined in the root <a href="{{ src('Cargo.toml') }}"><code>Cargo.toml</code></a>
-  (resolver 2). The server never links jj-lib: it works only with the generated protobuf types and
-  <code>gix</code>, which is why it must re-derive Git-compatible IDs itself.
+  Upstream's <a href="{{ src('docs/roadmap.md') }}"><code>roadmap</code></a> marks these as available: all the storage engines above, authentication, op-head reconciliation, the daemon, the thin client, and Git import and export. It marks these as <em>planned</em>:
 </p>
-
-<h2 id="status">Status and limitations</h2>
-
-<p>
-  Upstream calls this a proof of concept, "beginning life as an intern project", with "no guarantee
-  of completeness, performance, or API stability". At the pinned commit:
-</p>
-
 <ul>
-  <li><strong>Storage is in memory only.</strong> Restarting the server loses every repository. <code>--store-type sqlite</code> prints "SQLite storage backend is not yet implemented" and exits (<a href="{{ src('server/src/main.rs', 73, 79) }}">source</a>).</li>
-  <li><strong>No symlinks, copies or submodules.</strong> The symlink RPCs exist but are unimplemented on both sides, and copy tracking and submodules return <code>Unsupported</code> on the client.</li>
-  <li><strong>Files travel whole.</strong> <code>WriteFile</code> is a single message, so large files can hit gRPC's message size limit (a TODO in both the schema and the server).</li>
-  <li><strong>The custom binary only opens commit-cloud repos</strong>, and <code>jj cc init --create</code> is ignored.</li>
-  <li><strong>Signatures, tags and Git refs don't round-trip.</strong> See <a href="{{ href('protobufs', 'common/proto/') }}">what the wire doesn't carry</a>.</li>
-  <li><strong>No authentication.</strong> Any client that knows a repository's UUID can read and write it, and the server takes a client-supplied commit ID without checking it.</li>
+  <li>Garbage collection, storage quotas and lifecycle rules. Objects nothing points to stay in storage.</li>
+  <li>Writes that finish in the background through the daemon, and push notices when a repository changes.</li>
+  <li>Path-level permissions and audit logs.</li>
+  <li>A continuous Git bridge and SHA-256 repositories.</li>
+  <li>jj-vfs, which mounts a repository without checking it out, and other companion services.</li>
 </ul>
 
-<h2 id="pages">Pages</h2>
+<h2 id="pages">The pages</h2>
 <ul class="jj-page-list">
   {% for entry in pages %}
     <li class="{% if not entry.ready %}jj-page-pending{% endif %}">

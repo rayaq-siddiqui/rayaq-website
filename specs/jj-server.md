@@ -1,9 +1,9 @@
 # rayaq.ca/jj-server — jj-server architecture reference
 
-**Status:** approved for build · **Owner:** Rayaq Siddiqui · **Spec version:** 1 (2026-10-03)
+**Status:** approved for build · **Owner:** Rayaq Siddiqui · **Spec version:** 2 (2026-12-28)
 
-This is the product and technical contract for `rayaq.ca/jj-server`. The daily
-implementation Routine builds and maintains the section against it. Build progress lives in
+This is the product and technical contract for `rayaq.ca/jj-server`. The weekly
+Routine builds and maintains the section against it. Build progress lives in
 `specs/jj-server-progress.md`. Don't edit this spec without the owner's say-so. If
 the code and the spec disagree, fix the code or record a deliberate deviation in the
 progress file.
@@ -12,25 +12,27 @@ progress file.
 
 **Renamed:** upstream renamed jj-commit-cloud-poc to jj-server, and the owner asked for the section to follow
 (2026-12-28). It moved from `/jj-commit-cloud-poc`, which redirects here for good; keep the redirect.
+Version 2 of this spec is the rebuild the owner asked for the same day: upstream had grown from a small
+proof of concept into a larger server, so names, crates and source sets below follow the new code.
 
 ## 1. Goal
 
 `rayaq.ca/jj-server` is a very detailed, always-current reference to the internal
-architecture of [jj-server](https://github.com/jj-vcs/jj-server), a
-proof-of-concept "commit cloud": a gRPC server that stores a jj repository's commits, trees,
-files, operations, views and op heads, plus client implementations of jj-lib's storage
-traits and a custom `jj` binary that uses them. Someone who has read it should be able to:
+architecture of [jj-server](https://github.com/jj-vcs/jj-server), an experimental
+gRPC server that stores a jj repository's commits, trees, files, operations, views, op heads and
+index segments, plus client implementations of jj-lib's storage traits and a custom `jj` binary
+that uses them. Someone who has read it should be able to:
 
-- draw the system: the custom `jj` CLI → `cc-lib` store implementations → gRPC (tonic) →
-  `jj-cc-server` services → the server's `Store` trait → its storage engines, and say which
-  crate, type and file owns each responsibility;
+- draw the system: the custom `jj` CLI → `jj-server-lib` store implementations → gRPC (tonic) →
+  the `jj-server` services → `CompositeStore` → its metadata and blob storage engines, and say
+  which crate, type and file owns each responsibility;
 - name every RPC and every protobuf message and field in `common/proto/*.proto`, and the
   jj-lib type each converts to and from;
-- explain how each jj-lib trait method (`Backend`, `OpStore`, `OpHeadsStore`) is implemented
-  over the wire, and what is left unimplemented;
-- explain how the server computes object IDs (`hash_utils.rs`) and why they must match what
-  the client expects;
-- trace `jj cc init`, and a state-changing command such as `jj describe`, end to end across
+- explain how each jj-lib trait method (`Backend`, `OpStore`, `OpHeadsStore`, `IndexStore`) is
+  implemented over the wire, and what is left unimplemented;
+- explain how object IDs are computed (`server/src/hash_utils/`, `common/src/`) and why client and
+  server must agree;
+- trace `jj server init`, and a state-changing command such as `jj describe`, end to end across
   client and server.
 
 It's a reference, not a tutorial. Every page opens with a short plain-language summary.
@@ -38,7 +40,7 @@ It's a reference, not a tutorial. Every page opens with a short plain-language s
 ## 2. Non-goals
 
 - Deployment or usage documentation beyond what is needed to explain the code.
-- Opinion, comparison with other commit-cloud systems, or roadmap speculation.
+- Opinion, comparison with other hosted jj storage, or roadmap speculation.
 - Re-explaining jj internals. Link to the matching `/jj/<slug>` page instead (`/jj/backends`,
   `/jj/operations`, `/jj/view`, `/jj/commits`, `/jj/trees`, `/jj/protobufs`, `/jj/cli`),
   noting that `/jj` describes its own pinned jj version, which can differ from the `jj-lib`
@@ -59,7 +61,7 @@ It's a reference, not a tutorial. Every page opens with a short plain-language s
    recorded in code (§7.3) and shown on every page.
 5. **Never fabricate.** Message, field and RPC names, field numbers, CLI flags and defaults
    are copied from source. When unsure, omit and log the gap in the progress file.
-6. **PoC honesty.** Upstream promises no completeness or stability. `todo!()` or
+6. **Honesty about limits.** Upstream calls itself experimental and promises no completeness or stability. `todo!()` or
    `unimplemented!()` trait methods, TODO comments that change behaviour (such as streaming
    `WriteFile`), storage engines that are declared but not implemented, and failing or
    ignored tests are stated plainly, with source links.
@@ -82,7 +84,7 @@ It's a reference, not a tutorial. Every page opens with a short plain-language s
 - Every page shares one layout: a section nav, a breadcrumb, an on-page table of contents
   built from its `h2`/`h3`, and a footer showing the pinned upstream commit, its date, the
   `jj-lib` version, and the date of the last analysis.
-- Pages are reachable from the homepage through the "Commit Cloud" tile under "Useful references".
+- Pages are reachable from the homepage through the "jj-server" tile under "Useful references".
   The tile, icon and page headers follow `docs/DESIGN.md`.
 - Unknown slugs return 404. There is no catch-all. Headings have stable `id` anchors.
 
@@ -92,15 +94,15 @@ Paths are relative to the jj-server repo root.
 
 | Slug | Title | Must cover | Source set |
 |---|---|---|---|
-| *(index)* | Commit Cloud architecture | §6 diagram; one-paragraph tour of each component; crate map (`cli` → binary `jj`, `cc-lib`, `cc-common`, `jj-commit-cloud-server` → binary `jj-cc-server`, `testutils`) with each crate's dependencies; a "status and limitations" summary; links to every page | `README.md`, `Cargo.toml`, `*/Cargo.toml` |
-| `protobufs` | Every schema | Both `.proto` files: each service and RPC (request, response, streaming), each message with every field, number, type and meaning, and the jj-lib type it converts to and from (with the conversion code linked); how `common/build.rs` generates the Rust code | `common/proto/*.proto`, `common/build.rs`, `common/src/lib.rs` |
-| `client-backend` | The client Backend | `cc_backend.rs`: the commit-cloud `Backend` implementation method by method (which RPC each calls, ID lengths, root commit/change IDs, empty tree, how conflicts, copies and signatures are handled or rejected); the tonic channel; sync/async bridging (`run_async`); `CommitCloudConfig` and how it's loaded from the store | `lib/src/cc_backend.rs`, `lib/src/util.rs`, `lib/src/lib.rs` |
-| `client-op-store` | The client OpStore and OpHeadsStore | `cc_op_store.rs` and `cc_op_heads_store.rs` method by method: which RPC each calls, how operations and views are converted, how op heads are read and updated (and whether that update is atomic), how concurrent operations would surface; what is unimplemented | `lib/src/cc_op_store.rs`, `lib/src/cc_op_heads_store.rs` |
-| `cli` | The custom jj binary | `CliRunner` customisation in `main.rs` (store factories, the `cc` subcommand); `jj cc init` step by step (`init.rs`), what it writes locally and what it registers on the server; `repo.rs`; how a stock jj command runs unchanged on top of the commit-cloud stores (link `/jj/cli`) | `cli/src/*`, `cli/src/commands/*`, `lib/src/repo.rs` |
-| `server` | The server | `server/src/main.rs`: every CLI argument and default, storage-engine selection, tonic setup and health service; `backend.rs` and `op_store.rs` service implementations RPC by RPC (validation, ID computation, `Status` codes via `error_util.rs`); repository registration and repo UUIDs | `server/src/main.rs`, `server/src/backend.rs`, `server/src/op_store.rs`, `server/src/error_util.rs` |
-| `storage` | Server storage engines | The `Store` trait method by method; `memorystore.rs` (data structures, locking); any other engine at the pinned commit (for example SQLite) or the fact it is declared but not yet implemented; how op heads are updated atomically (or not) | `server/src/store/*` |
-| `object-ids` | Object IDs and hashing | The flagship (§8) | `server/src/hash_utils.rs`, plus the client code that computes or checks IDs |
-| `testing` | Tests | `testutils` (how a server is started for tests, how a repo is set up), each integration test under `cli/tests` and `server/tests` and what it asserts, which tests are expected to fail at the pinned commit and why | `testutils/*`, `cli/tests/*`, `server/tests/*` |
+| *(index)* | jj-server architecture | §6 diagram; one-paragraph tour of each component; crate map (every workspace member: `cli` → binary `jj`, `jj-server-lib`, `jj-server-common`, `jj-server`, `jj-server-daemon`, `jj-server-thin`, `testutils`, `xtask`); a "status and limitations" summary; links to every page | `README.md`, `Cargo.toml`, `*/Cargo.toml` |
+| `protobufs` | Every schema | All `.proto` files: each service and RPC (request, response, streaming), each message with every field, number, type and meaning, and the jj-lib type the main ones convert to and from; how `common/build.rs` generates the Rust code | `common/proto/*.proto`, `common/build.rs` |
+| `client-backend` | The client Backend | The `Backend` implementation method by method (which RPC each calls, ID lengths, root IDs, empty tree, how conflicts, copies and signatures are handled or rejected); the shared channel; sync/async bridging; write batching; how its configuration is loaded | `lib/src/backend/`, `lib/src/write_batcher.rs`, `lib/src/util.rs` |
+| `client-op-store` | The client OpStore, OpHeadsStore and IndexStore | Method by method: which RPC each calls, how operations and views are converted, how op heads are read and updated, and how concurrent operations surface; what is unimplemented | `lib/src/op_store/`, `lib/src/op_heads_store.rs`, `lib/src/index_store/` |
+| `cli` | The custom jj binary | `CliRunner` customisation (store factories, the `server` subcommands); `jj server init` step by step, what it writes locally and registers on the server; working copies, the daemon and the Git bridge at overview depth; how a stock jj command runs on these stores (link `/jj/cli`) | `cli/src/`, `lib/src/working_copy/`, `lib/src/daemon_client/`, `lib/src/git_bridge/`, `daemon/src/` |
+| `server` | The server | Every CLI argument and default, storage selection, tonic setup, authentication and health; each service RPC by RPC (validation, ID computation, `Status` codes); project and repository registration | `server/src/` |
+| `storage` | Server storage engines | `CompositeStore` and its `MetadataStore` and `BlobStore` traits method by method; each engine at the pinned commit; how op heads are updated atomically | `server/src/store/` |
+| `object-ids` | Object IDs and hashing | The flagship (§8) | `server/src/hash_utils/`, `common/src/`, plus the client code that computes or checks IDs |
+| `testing` | Tests | `testutils`, each group of integration tests and what it asserts, which tests are ignored or need external services, and `xtask` | `testutils/`, `cli/tests/`, `server/tests/`, `xtask/` |
 
 **New code upstream.** When the pin moves and a new module, crate, RPC or storage engine
 appears, the Routine adds a row to the progress file's queue with a proposed slug, title,
@@ -113,10 +115,9 @@ The `/jj-server` index page centres on one large diagram. Requirements:
 
 - **Hand-authored inline SVG**. No JS rendering library, no external image.
 - Shows, left to right or top to bottom: the user's `jj` binary (stock jj-cli commands plus
-  `jj cc`) → jj-lib (`ReadonlyRepo`/`Transaction`, `Store`) → `cc-lib`
-  (`Backend`, `OpStore`, `OpHeadsStore` implementations) → the network boundary (gRPC,
-  `BackendService`, `OpStoreService`) → `jj-cc-server` service impls → `Store` trait →
-  storage engines. Show what stays local (the working copy, `.jj/` config) and what lives
+  `jj server`) → jj-lib (`ReadonlyRepo`/`Transaction`, `Store`) → `jj-server-lib`
+  (`Backend`, `OpStore`, `OpHeadsStore`, `IndexStore` implementations) → the network boundary (gRPC and
+  its services) → `jj-server` service impls → `CompositeStore` → storage engines. Show what stays local (the working copy, `.jj/` config) and what lives
   on the server.
 - Every box links to the page that explains it (jj-lib boxes link to `/jj` pages).
 - Readable at desktop width and scrollable sideways inside its own container on mobile.
@@ -160,8 +161,9 @@ Shared by every reference section: see `docs/REFERENCE_SECTIONS.md`.
 Beyond the shared tests:
 
 - Every jj link is pinned to `v<jj_lib_version>`.
-- The `protobufs` page names every entry in `PROTO_ITEMS`, which the Routine refreshes when it
-  bumps the pin.
+- The `protobufs` page names every entry in `PROTO_ITEMS`. It is read from
+  `backend/jj_server_schemas.json`, which `specs/jj-server-tools/gen_schemas.py <jj-server clone>`
+  generates. Never edit that file by hand.
 
 ## 8. `object-ids` deep dive — requirements
 
@@ -170,7 +172,7 @@ The flagship page. It must explain, with source links:
 1. **Which IDs exist.** Commit, tree, file, symlink, operation, view and repo IDs: who
    computes each (client or server), its length and encoding.
 2. **Git-compatible hashing.** `compute_git_commit_hash`, `compute_git_tree_hash`,
-   `compute_git_blob_hash`: the exact bytes hashed for each, step by step, including how
+   `try_compute_git_blob_hash`: the exact bytes hashed for each, step by step, including how
    jj-only fields (change ID, predecessors, conflicts, signatures) are or aren't
    included, and the `gix` types used.
 3. **Operation and view hashing.** `hash_operation`, `hash_view`, the length-prefixing
@@ -184,9 +186,9 @@ The flagship page. It must explain, with source links:
 7. **Edge cases** the code handles or rejects (empty trees, missing signatures, root
    commit), each sourced.
 
-## 9. Keeping it current (the daily Routine)
+## 9. Keeping it current (the weekly Routine)
 
-A Routine ("rayaq.ca/jj-server — architecture reference agent") runs once a day.
+A Routine ("rayaq.ca/jj-server — architecture reference agent") runs once a week.
 Each run:
 
 1. Clones `jj-vcs/jj-server` at `HEAD` into scratch space (never into this repo).
@@ -199,7 +201,7 @@ Each run:
    `object-ids`, `client-backend`, `client-op-store`, `server`, `storage`, `cli`,
    `testing`, then any queued additions. The pin isn't bumped while a page is half-built.
 4. **Maintenance phase** (always once the build is done; before building while it is still
-   going): updates every affected page to match the new `HEAD`, refreshes `PROTO_ITEMS`
+   going): updates every affected page to match the new `HEAD`, regenerates the schemas (§7.5)
    and the jj-lib version, then bumps `UPSTREAM` in the same commit as the content changes.
    If nothing changed, it bumps the pin and dates only.
 5. Runs the full test suite and starts the app to check `/jj-server` and every
@@ -214,10 +216,10 @@ Each run:
 - [ ] Every §5 page exists, meets its "Must cover" column, and is registered.
 - [ ] `object-ids` meets all seven §8 items with at least two SVG diagrams; `cli` has its
       sequence diagram.
-- [ ] `protobufs` covers both `.proto` files, every RPC and every field.
+- [ ] `protobufs` covers every `.proto` file, every RPC and every field.
 - [ ] Every source link is pinned (`UPSTREAM.commit` or `v<jj_lib_version>`).
 - [ ] §7.5 tests exist and pass.
 - [ ] Homepage tile links to `/jj-server`.
 - [ ] Mobile at 390px: no horizontal page scroll; diagrams scroll inside their container.
-- [ ] The daily Routine has run at least once in maintenance mode and either bumped the pin
+- [ ] The Routine has run at least once in maintenance mode and either bumped the pin
       or recorded "no relevant upstream change".

@@ -1,0 +1,4840 @@
+[
+ {
+  "slug": "backend",
+  "path": "common/proto/backend.proto",
+  "package": "jj_server.backend",
+  "services": [
+   {
+    "name": "BackendService",
+    "line": 90,
+    "end": 297,
+    "doc": "Content-addressed object storage service backing `jj_lib::backend::Backend` and `jj-vfs`.\nOrdering & Idempotency Contract:\n- All object writes (`WriteFile`, `WriteFileStream`, `WriteFiles`, `WriteSymlink`, `WriteTree`, `WriteCommit`, `BatchWrite`) are idempotent content-addressed writes. In Milestone 1, canonical identifiers are 20-byte Git SHA-1 digests; identifier fields are variable-length `bytes` (`BYTES(64)` in storage) so JJ Server can evolve toward native prolly-tree directory digests and Bonsai-style tree deltas with derived external VCS hashes (`Commit.external_ids`).\n- Clients MUST write referenced child blobs and symlinks before calling `WriteTree`, and MUST write referenced trees and non-root parent commits before `WriteCommit`. `BatchWrite` stages files, symlinks, trees, and commits together, persists them bottom-up in dependency order, and optionally publishes a `View`, `Operation`, and additive `OpHeads` transition after every staged object is durably stored.\nStatus Codes:\n- `UNAUTHENTICATED`: Server requires authentication (static Bearer token, OIDC JWT, or Kubernetes `TokenReview`) and request metadata lacks a valid `authorization: Bearer <token>` credential.\n- `PERMISSION_DENIED`: Authenticated caller is not permitted to invoke the method (for example a `worker-for-actor` credential calling a mutating RPC, or an OIDC actor targeting a disallowed `repo_id` when actor suffix enforcement is enabled).\n- `ALREADY_EXISTS`: `RegisterRepository` specifies a `repo_id` that is already registered under a different `project_id`.\n- `NOT_FOUND`: `project_id` is unregistered, or the requested object digest does not exist.\n- `FAILED_PRECONDITION`: A `WriteTree` or `WriteCommit` references missing dependencies, `RegisterRepository` targets a `repo_id` whose multi-batch `DeleteRepository` is still draining (retry `DeleteRepository` to finish draining before re-registering), `ResolveChangePrefix` specifies a `repo_id` bound to a different `project_id`, or `DeleteRepository` supplies a `project_id` that does not match the repository's registered `project_id`.\n- `INVALID_ARGUMENT`: Malformed identifier, canonical repository `path`, or digest length, hash mismatch, duplicate or invalid tree entry name, invalid `TreeEntry.raw_git_mode` or `TreeEntry.raw_git_order`, unsupported `File.copy_id`, invalid symlink target, missing payload, unscoped `ResolveChangePrefix` (neither `repo_id` nor `visible_head_ids` set), invalid `Commit.external_ids` key/value format, or invalid cursor.\n- `OUT_OF_RANGE`: `ReadFile` byte `offset > stored file length` (`offset == stored file length` returns an empty stream, including `offset == 0` for empty files), or a gRPC message (such as unary `WriteFile`, including protobuf framing overhead) exceeds the server's configured `--grpc-max-message-bytes` limit (default 64 MiB).\n- `RESOURCE_EXHAUSTED`: a file sent through `WriteFile`, `WriteFileStream`, `WriteFiles` or `BatchWrite` exceeds the per-file blob cap: 512 MiB, or less when the server sets `--max-file-mb` or its blob store caps blob size (the in-memory store caps it at 256 MiB). `WriteFiles` and `BatchWrite` also fail when inline file and symlink payload bytes exceed the server's batch payload cap (16 MiB).\n- `DATA_LOSS`: Stored symlink bytes are not valid UTF-8 or contain NUL bytes, or stored commit, operation, or view metadata is malformed (for example, an invalid stored `change_id` or `parent_commit_ids` digest length).\n- `DEADLINE_EXCEEDED`: Request exceeded the client's `grpc-timeout` or the server's default RPC deadline. On mutating RPCs, the outcome is unknown (the write may still have committed); check state or safely retry idempotent RPCs (`RegisterProject`, `RegisterRepository`, `DeleteRepository`, and content-addressed object writes).\n- `UNAVAILABLE`: Transient storage, authentication backend (OIDC discovery/ JWKS or Kubernetes `TokenReview`), or backend unavailability (including `DeleteRepository` exceeding its per-call batch cap under sustained concurrent writes); callers may safely retry idempotent RPCs.\n- `UNIMPLEMENTED`: Requested option or repository `HashAlgorithm` is not yet enabled on this server.",
+    "rpcs": [
+     {
+      "name": "RegisterProject",
+      "line": 94,
+      "end": 94,
+      "doc": "Registers or ensures a shared `project_id` namespace that owns immutable commits, directory trees, symlinks, and blob reachability across sibling repositories.",
+      "request": "RegisterProjectRequest",
+      "request_stream": false,
+      "response": "RegisterProjectResponse",
+      "response_stream": false,
+      "server": [
+       "server/src/backend/mod.rs",
+       745,
+       762
+      ],
+      "daemon": [
+       "daemon/src/service/backend.rs",
+       108,
+       126
+      ]
+     },
+     {
+      "name": "RegisterRepository",
+      "line": 101,
+      "end": 102,
+      "doc": "Allocates or registers a `repo_id` (isolated operation log and view state) bound to `project_id` (defaults to `repo_id` when `project_id` is empty). Fails with `FAILED_PRECONDITION` if a previous multi-batch `DeleteRepository` on `repo_id` is still draining; retry `DeleteRepository` to finish draining before re-registering.",
+      "request": "RegisterRepositoryRequest",
+      "request_stream": false,
+      "response": "RegisterRepositoryResponse",
+      "response_stream": false,
+      "server": [
+       "server/src/backend/mod.rs",
+       764,
+       806
+      ],
+      "daemon": [
+       "daemon/src/service/backend.rs",
+       128,
+       176
+      ]
+     },
+     {
+      "name": "DeleteRepository",
+      "line": 135,
+      "end": 136,
+      "doc": "Deletes a registered `repo_id` and all repository-scoped state (`Views`, `Operations`, `OpHeads`, and `Workspaces`) while preserving shared project objects (`Commits`, `Trees`, `Symlinks`, `Blobs`, and `ProjectBlobs`) for sibling repositories.\nIdempotency & Isolation Contract:\n- Idempotent: returns `existed = false` when `repo_id` is already absent (or when a concurrent caller completes draining and replaces `repo_id` after batch 0 already tombstoned the original repository).\n- When `project_id` is supplied and does not match the registered `project_id` of `repo_id` on batch 0, fails with `FAILED_PRECONDITION` without deleting the repository.\n- Executes in a single serializable transaction whenever repository-scoped child rows fit within backend mutation limits. Repositories exceeding the single-transaction mutation cap (5,000 child rows on Cloud Spanner, which active repositories reach after a few thousand jj commands since each command writes an operation and view) fall back to draining child rows in bounded serializable batches while atomically tombstoning the repository (`OpHeads = []`) on batch 0 and every subsequent drain batch before deleting the repository row and remaining children together, returning `UNAVAILABLE` for idempotent retry if the per-call batch cap interrupts convergence.\n- Tombstone isolation during multi-batch drain: once batch 0 commits `OpHeads = []`, all live read, operation, and workspace RPCs treat the draining repository as not found (`NOT_FOUND`, never exposing partial child rows), `RegisterRepository` returns `FAILED_PRECONDITION` until a retried `DeleteRepository` finishes draining and removes the repository row, and subsequent drain batches abort cleanly with `existed = false` if another caller finishes draining and re-registers `repo_id` (under the same or a different `project_id`), so recreated repositories are never deleted.",
+      "request": "DeleteRepositoryRequest",
+      "request_stream": false,
+      "response": "DeleteRepositoryResponse",
+      "response_stream": false,
+      "server": [
+       "server/src/backend/mod.rs",
+       808,
+       930
+      ],
+      "daemon": [
+       "daemon/src/service/backend.rs",
+       178,
+       233
+      ]
+     },
+     {
+      "name": "ReadCommit",
+      "line": 140,
+      "end": 140,
+      "doc": "Reads a commit header by `commit_id`, synthesizing the virtual all-zero `ROOT_COMMIT_ID` when no physical root commit row is stored.",
+      "request": "ReadCommitRequest",
+      "request_stream": false,
+      "response": "ReadCommitResponse",
+      "response_stream": false,
+      "server": [
+       "server/src/backend/mod.rs",
+       932,
+       983
+      ],
+      "daemon": [
+       "daemon/src/service/backend.rs",
+       235,
+       360
+      ]
+     },
+     {
+      "name": "WriteCommit",
+      "line": 145,
+      "end": 145,
+      "doc": "Persists a commit and returns its canonical `commit_id` (verifying digest parity if supplied). Idempotent: re-writing identical commit content returns the same `commit_id`.",
+      "request": "WriteCommitRequest",
+      "request_stream": false,
+      "response": "WriteCommitResponse",
+      "response_stream": false,
+      "server": [
+       "server/src/backend/mod.rs",
+       985,
+       1009
+      ],
+      "daemon": [
+       "daemon/src/service/backend.rs",
+       362,
+       380
+      ]
+     },
+     {
+      "name": "ListCommits",
+      "line": 160,
+      "end": 160,
+      "doc": "Lists `commit_id` digests stored in `project_id`. Supports both full-scan key-order cursor pagination (`page_token`) and incremental watermark sync (`since_token`). On a multi-page full scan (`since_token` empty), the server snapshots `sync_token` at the start of page 1 and carries it across `next_page_token` so concurrent inserts behind the `commit_id` cursor are never missed by subsequent `since_token` calls. On an incremental scan (`since_token` non-empty), pages advance in watermark order and `sync_token` tracks the high-water mark of the returned commits (or stays at `since_token` when no new commits exist). Incremental `since_token` delivery is at-least-once: backends such as PostgreSQL anchor watermarks to MVCC `pg_snapshot_xmin()`, so concurrent or long-running transactions can cause commits already seen in a prior poll to be re-emitted and callers must tolerate and deduplicate repeated `commit_id`s.",
+      "request": "ListCommitsRequest",
+      "request_stream": false,
+      "response": "ListCommitsResponse",
+      "response_stream": false,
+      "server": [
+       "server/src/backend/mod.rs",
+       1011,
+       1031
+      ],
+      "daemon": [
+       "daemon/src/service/backend.rs",
+       382,
+       398
+      ]
+     },
+     {
+      "name": "ResolveCommitPrefix",
+      "line": 165,
+      "end": 166,
+      "doc": "Resolves a hex `commit_id` prefix within `project_id` via primary-key range scan. The virtual all-zero `ROOT_COMMIT_ID` participates in prefix matching even when no physical root commit row is stored.",
+      "request": "ResolveCommitPrefixRequest",
+      "request_stream": false,
+      "response": "ResolveCommitPrefixResponse",
+      "response_stream": false,
+      "server": [
+       "server/src/backend/mod.rs",
+       1033,
+       1056
+      ],
+      "daemon": [
+       "daemon/src/service/backend.rs",
+       400,
+       418
+      ]
+     },
+     {
+      "name": "ResolveChangePrefix",
+      "line": 188,
+      "end": 189,
+      "doc": "Resolves a `change_id` prefix (accepting either `z-k` reverse-hex or `0-9a-f` hex) scoped to commits reachable from `visible_head_ids` or `repo_id`'s current views (matching `jj_lib::index::Index` semantics). Callers must set `repo_id` or `visible_head_ids`; unscoped project-wide calls are rejected with `INVALID_ARGUMENT` (and mismatched `repo_id` / `project_id` bindings return `FAILED_PRECONDITION`). Missing repositories, operations, views, or walked commits return `NOT_FOUND`; malformed stored metadata returns `DATA_LOSS`.\nTraversal fetches commits in batches, prioritizing heads and recent draft branches first and then filling the remaining walk window in descending generation order up to `MAX_ANCESTRY_WALK_COMMITS`. Resolution stops early with `OBJECT_PREFIX_AMBIGUOUS_MATCH` (`truncated = false`) as soon as two distinct matching `change_id`s are observed. On `OBJECT_PREFIX_SINGLE_MATCH`, when more matching commits exist than `max_results` (clamped to a server maximum), the server deterministically selects the top `cap` commits ordered descending by `(generation, commit_id)` (preferring finite generations over legacy generation `0`), sorts the selected `commit_ids` in ascending byte order for wire stability, and sets `truncated = true`.",
+      "request": "ResolveChangePrefixRequest",
+      "request_stream": false,
+      "response": "ResolveChangePrefixResponse",
+      "response_stream": false,
+      "server": [
+       "server/src/backend/mod.rs",
+       1058,
+       1071
+      ],
+      "daemon": [
+       "daemon/src/service/backend.rs",
+       420,
+       438
+      ]
+     },
+     {
+      "name": "ReadTree",
+      "line": 195,
+      "end": 195,
+      "doc": "Reads directory entries for `tree_id` in UTF-8 `RepoPathComponent` byte order (`page_size = 0` returns all entries up to the server maximum; `page_size > 0` returns cursor-paginated slices). Empty trees succeed without I/O.",
+      "request": "ReadTreeRequest",
+      "request_stream": false,
+      "response": "ReadTreeResponse",
+      "response_stream": false,
+      "server": [
+       "server/src/backend/mod.rs",
+       1073,
+       1095
+      ],
+      "daemon": [
+       "daemon/src/service/backend.rs",
+       439,
+       444
+      ]
+     },
+     {
+      "name": "WriteTree",
+      "line": 202,
+      "end": 202,
+      "doc": "Persists directory entries, rejecting duplicate or invalid entry names and hashing in canonical Git tree sort order (or the validated original Git `raw_git_order` and `raw_git_mode` for historical non-canonical trees) while storing entries sorted by UTF-8 `name` with `File.size_bytes` populated from stored file lengths.",
+      "request": "WriteTreeRequest",
+      "request_stream": false,
+      "response": "WriteTreeResponse",
+      "response_stream": false,
+      "server": [
+       "server/src/backend/mod.rs",
+       1097,
+       1111
+      ],
+      "daemon": [
+       "daemon/src/service/backend.rs",
+       445,
+       450
+      ]
+     },
+     {
+      "name": "ReadFile",
+      "line": 206,
+      "end": 206,
+      "doc": "Streams file bytes in 64 KiB chunks. Supports optional `offset` and `max_bytes` for partial hydration.",
+      "request": "ReadFileRequest",
+      "request_stream": false,
+      "response": "ReadFileResponse",
+      "response_stream": true,
+      "server": [
+       "server/src/backend/mod.rs",
+       1115,
+       1130
+      ],
+      "daemon": [
+       "daemon/src/service/backend.rs",
+       452,
+       457
+      ]
+     },
+     {
+      "name": "WriteFile",
+      "line": 214,
+      "end": 214,
+      "doc": "Persists a small file in a single unary call and returns its canonical Git blob `file_id` (20 bytes for SHA-1). Subject to both the server's configured gRPC message size limit (`--grpc-max-message-bytes`, default 64 MiB, returning `OUT_OF_RANGE` including protobuf framing overhead) and the per-file blob cap (512 MiB or lower, see `RESOURCE_EXHAUSTED` above). Idempotent; prefer `WriteFileStream` for large files.",
+      "request": "WriteFileRequest",
+      "request_stream": false,
+      "response": "WriteFileResponse",
+      "response_stream": false,
+      "server": [
+       "server/src/backend/mod.rs",
+       1132,
+       1153
+      ],
+      "daemon": [
+       "daemon/src/service/backend.rs",
+       458,
+       463
+      ]
+     },
+     {
+      "name": "WriteFileStream",
+      "line": 223,
+      "end": 223,
+      "doc": "Streams file uploads in chunks (up to the per-file blob cap, 512 MiB or lower, see `RESOURCE_EXHAUSTED` above) and returns the canonical Git blob `file_id` (20 bytes for SHA-1). When the first chunk supplies `total_size`, the server hashes `\"blob <total_size>\\0\"` in a single streaming pass and rejects truncated or overlong streams; when `expected_file_id` is supplied, the server verifies digest parity before publishing. Idempotent across concurrent uploads.",
+      "request": "WriteFileChunk",
+      "request_stream": true,
+      "response": "WriteFileResponse",
+      "response_stream": false,
+      "server": [
+       "server/src/backend/mod.rs",
+       1155,
+       1398
+      ],
+      "daemon": [
+       "daemon/src/service/backend.rs",
+       464,
+       469
+      ]
+     },
+     {
+      "name": "ReadSymlink",
+      "line": 227,
+      "end": 227,
+      "doc": "Reads the UTF-8 target path of a symlink by its canonical Git blob `symlink_id` (20 bytes for SHA-1).",
+      "request": "ReadSymlinkRequest",
+      "request_stream": false,
+      "response": "ReadSymlinkResponse",
+      "response_stream": false,
+      "server": [
+       "server/src/backend/mod.rs",
+       1400,
+       1415
+      ],
+      "daemon": [
+       "daemon/src/service/backend.rs",
+       471,
+       588
+      ]
+     },
+     {
+      "name": "WriteSymlink",
+      "line": 231,
+      "end": 231,
+      "doc": "Persists a symlink target string and returns its canonical Git blob `symlink_id` (20 bytes for SHA-1). Idempotent.",
+      "request": "WriteSymlinkRequest",
+      "request_stream": false,
+      "response": "WriteSymlinkResponse",
+      "response_stream": false,
+      "server": [
+       "server/src/backend/mod.rs",
+       1417,
+       1436
+      ],
+      "daemon": [
+       "daemon/src/service/backend.rs",
+       590,
+       635
+      ]
+     },
+     {
+      "name": "WriteFiles",
+      "line": 240,
+      "end": 240,
+      "doc": "Persists multiple small files in a single unary call and returns their canonical Git blob `file_id` digests in 1:1 positional order. Validates all paths, digests, and batch limits (at most 1,000 files and 16 MiB of combined file bytes) before writing, deduplicates identical blobs within the request, and fails closed with `INVALID_ARGUMENT` (malformed input or count limit) or `RESOURCE_EXHAUSTED` (byte limit). Idempotent; prefer `WriteFileStream` for large files.",
+      "request": "WriteFilesRequest",
+      "request_stream": false,
+      "response": "WriteFilesResponse",
+      "response_stream": false,
+      "server": [
+       "server/src/backend/mod.rs",
+       1438,
+       1443
+      ],
+      "daemon": [
+       "daemon/src/service/backend.rs",
+       637,
+       642
+      ]
+     },
+     {
+      "name": "BatchWrite",
+      "line": 296,
+      "end": 296,
+      "doc": "Persists a batch of files, symlinks, trees, and commits in bottom-up dependency order and optionally executes an atomic `PublishOperation` (`View` + `Operation` + additive `OpHeads` transition) once every staged object is durably stored.\nOrdering, Limits & Failure Contract:\n- Validates auth, repository-to-project binding (when `publish` is set), quarantine kill-switch state, all paths, digests, tree/commit DAG acyclicity, and batch limits (at most 2,000 total objects and 16 MiB of combined inline file and symlink payload bytes) before mutating storage.\n- Deduplicates identical objects within the request and persists stages in strict write-before-publish order: files and symlinks -> trees bottom-up -> commits parent-before-child -> optional atomic `PublishOperation`.\n- Mid-batch storage errors abort before `publish` runs; already-persisted immutable content-addressed objects remain harmlessly unreachable and retrying the request is idempotent.\nStatus Codes (in addition to those of the service):\n- `INVALID_ARGUMENT`: More than 2,000 objects; a missing `commit`, `publish.view`, or `publish.operation`; a supplied digest that doesn't match its object; a cycle among the batch's trees or commits; a virtual root commit or operation ID listed next to other parents; a `publish.operation.view_id` that is neither empty nor the hash of `publish.view`; or a malformed commit, view, or operation. All of this is checked before anything is written. A storage backend may also reject a value with this code (for example a tree entry name over 1,024 bytes on Cloud Spanner) after objects of earlier stages were stored.\n- `NOT_FOUND`: `project_id` is neither a registered project nor a registered repository (whose project is then used), or `publish.repo_id` is unregistered.\n- `FAILED_PRECONDITION`: A tree references a file, symlink, or subtree, or a commit references a root tree or parent commit, that is neither in the batch nor stored in the project (submodule commits and conflict IDs in a tree are not checked); `publish` references an unpersisted commit or parent operation; `publish.repo_id` belongs to another project (`PERMISSION_DENIED` if the caller may not access that project); or it is quarantined via the per-repository reconciliation kill switch. This call didn't publish the operation, but an earlier attempt may have.\n- `RESOURCE_EXHAUSTED`: Besides the size limits above, the storage backend is out of capacity, such as disk space or connections, which can happen at any stage.\n- `DATA_LOSS`: Stored metadata that the batch needs is malformed, such as the operation heads of `publish.repo_id`. Can happen at any stage.\n- `INTERNAL`: The storage backend failed in a way that no other code describes, such as a failed SQLite query. Can happen at any stage.\n- `ABORTED` is not returned: `publish` is additive and lock-free, like `PublishOperation` without `workspace`, so stale `old_op_head_ids` don't fail it.\nReferences are checked when their stage runs, and the state of `publish.repo_id` again when publishing, so except where noted above, a failed call may leave objects of the batch stored. A retry is safe after any failure, with `publish` too: an operation that is already published is not published twice.",
+      "request": "BatchWriteRequest",
+      "request_stream": false,
+      "response": "BatchWriteResponse",
+      "response_stream": false,
+      "server": [
+       "server/src/backend/mod.rs",
+       1445,
+       1450
+      ],
+      "daemon": [
+       "daemon/src/service/backend.rs",
+       644,
+       649
+      ]
+     }
+    ]
+   }
+  ],
+  "messages": [
+   {
+    "name": "RegisterProjectRequest",
+    "line": 312,
+    "end": 318,
+    "doc": "",
+    "fields": [
+     {
+      "name": "project_id",
+      "type": "optional string",
+      "number": 1,
+      "line": 315,
+      "doc": "Optional explicit project ID; if omitted, the server allocates a new UUIDv4."
+     },
+     {
+      "name": "name",
+      "type": "optional string",
+      "number": 2,
+      "line": 317,
+      "doc": "Optional human-readable project alias."
+     }
+    ]
+   },
+   {
+    "name": "RegisterProjectResponse",
+    "line": 320,
+    "end": 322,
+    "doc": "",
+    "fields": [
+     {
+      "name": "project_id",
+      "type": "string",
+      "number": 1,
+      "line": 321,
+      "doc": ""
+     }
+    ]
+   },
+   {
+    "name": "RegisterRepositoryRequest",
+    "line": 324,
+    "end": 339,
+    "doc": "",
+    "fields": [
+     {
+      "name": "project_id",
+      "type": "string",
+      "number": 1,
+      "line": 327,
+      "doc": "Shared project ID owning commits, trees, symlinks, and blobs. Defaults to `repo_id` when empty so standalone repositories remain isolated."
+     },
+     {
+      "name": "repo_id",
+      "type": "optional string",
+      "number": 2,
+      "line": 333,
+      "doc": "Optional explicit repository ID; if omitted (`None`), the server allocates a new UUIDv4 (except when actor repository suffix enforcement is enabled for an OIDC actor caller, which requires an explicit `repo_id` and returns `INVALID_ARGUMENT` when omitted). Setting `Some(\"\")` or whitespace-only returns `INVALID_ARGUMENT`."
+     },
+     {
+      "name": "name",
+      "type": "optional string",
+      "number": 3,
+      "line": 335,
+      "doc": "Optional human-readable repository alias."
+     },
+     {
+      "name": "hash_algorithm",
+      "type": "HashAlgorithm",
+      "number": 4,
+      "line": 338,
+      "doc": "Object hash algorithm for the repository (defaults to `HASH_ALGORITHM_SHA1`)."
+     }
+    ]
+   },
+   {
+    "name": "RegisterRepositoryResponse",
+    "line": 341,
+    "end": 344,
+    "doc": "",
+    "fields": [
+     {
+      "name": "repo_id",
+      "type": "string",
+      "number": 1,
+      "line": 342,
+      "doc": ""
+     },
+     {
+      "name": "project_id",
+      "type": "string",
+      "number": 2,
+      "line": 343,
+      "doc": ""
+     }
+    ]
+   },
+   {
+    "name": "DeleteRepositoryRequest",
+    "line": 346,
+    "end": 352,
+    "doc": "",
+    "fields": [
+     {
+      "name": "repo_id",
+      "type": "string",
+      "number": 1,
+      "line": 347,
+      "doc": ""
+     },
+     {
+      "name": "project_id",
+      "type": "optional string",
+      "number": 2,
+      "line": 351,
+      "doc": "Optional guard: when set, the server verifies `repo_id` is registered under this `project_id` before deleting it, returning `FAILED_PRECONDITION` on mismatch (`Some(\"\")` or invalid identifier returns `INVALID_ARGUMENT`)."
+     }
+    ]
+   },
+   {
+    "name": "DeleteRepositoryResponse",
+    "line": 354,
+    "end": 357,
+    "doc": "",
+    "fields": [
+     {
+      "name": "existed",
+      "type": "bool",
+      "number": 1,
+      "line": 356,
+      "doc": "True if `repo_id` existed and was deleted; false if it was already absent."
+     }
+    ]
+   },
+   {
+    "name": "Timestamp",
+    "line": 359,
+    "end": 362,
+    "doc": "",
+    "fields": [
+     {
+      "name": "millis_since_epoch",
+      "type": "int64",
+      "number": 1,
+      "line": 360,
+      "doc": ""
+     },
+     {
+      "name": "tz_offset",
+      "type": "int32",
+      "number": 2,
+      "line": 361,
+      "doc": ""
+     }
+    ]
+   },
+   {
+    "name": "Signature",
+    "line": 364,
+    "end": 368,
+    "doc": "",
+    "fields": [
+     {
+      "name": "name",
+      "type": "string",
+      "number": 1,
+      "line": 365,
+      "doc": ""
+     },
+     {
+      "name": "email",
+      "type": "string",
+      "number": 2,
+      "line": 366,
+      "doc": ""
+     },
+     {
+      "name": "timestamp",
+      "type": "Timestamp",
+      "number": 3,
+      "line": 367,
+      "doc": ""
+     }
+    ]
+   },
+   {
+    "name": "SecureSig",
+    "line": 375,
+    "end": 378,
+    "doc": "Detached cryptographic signature (`gpgsig`) over a commit. `data` is the canonical unsigned Git commit payload (without `gpgsig`) bound together with `sig` into `Commit.commit_id`; servers and clients MUST derive or verify `data` against canonical commit bytes rather than trusting unverified wire payloads.",
+    "fields": [
+     {
+      "name": "data",
+      "type": "bytes",
+      "number": 1,
+      "line": 376,
+      "doc": ""
+     },
+     {
+      "name": "sig",
+      "type": "bytes",
+      "number": 2,
+      "line": 377,
+      "doc": ""
+     }
+    ]
+   },
+   {
+    "name": "Commit",
+    "line": 382,
+    "end": 418,
+    "doc": "Represents a jj commit object. `root_tree_id` stores `Merge<TreeId>` terms (1 element for resolved commits; odd length >= 3 for algebraic conflicts).",
+    "fields": [
+     {
+      "name": "commit_id",
+      "type": "bytes",
+      "number": 1,
+      "line": 383,
+      "doc": ""
+     },
+     {
+      "name": "change_id",
+      "type": "bytes",
+      "number": 2,
+      "line": 384,
+      "doc": ""
+     },
+     {
+      "name": "parent_commit_ids",
+      "type": "repeated bytes",
+      "number": 3,
+      "line": 385,
+      "doc": ""
+     },
+     {
+      "name": "root_tree_id",
+      "type": "repeated bytes",
+      "number": 4,
+      "line": 386,
+      "doc": ""
+     },
+     {
+      "name": "description",
+      "type": "string",
+      "number": 5,
+      "line": 387,
+      "doc": ""
+     },
+     {
+      "name": "author",
+      "type": "Signature",
+      "number": 6,
+      "line": 388,
+      "doc": ""
+     },
+     {
+      "name": "committer",
+      "type": "Signature",
+      "number": 7,
+      "line": 389,
+      "doc": ""
+     },
+     {
+      "name": "predecessors",
+      "type": "repeated bytes",
+      "number": 8,
+      "line": 390,
+      "doc": ""
+     },
+     {
+      "name": "conflict_labels",
+      "type": "repeated string",
+      "number": 9,
+      "line": 393,
+      "doc": "Parallel to `root_tree_id` for labeled conflicts, or empty when unlabeled. Entries must not contain newlines; all-empty lists canonicalize to empty."
+     },
+     {
+      "name": "secure_sig",
+      "type": "optional SecureSig",
+      "number": 10,
+      "line": 394,
+      "doc": ""
+     },
+     {
+      "name": "raw_git_commit",
+      "type": "bytes",
+      "number": 11,
+      "line": 399,
+      "doc": "Optional raw Git commit payload preserved on `import-git` so `export-git` reproduces non-standard Git headers, encodings, and signatures bit-for-bit. When non-empty, its canonical Git commit digest MUST equal `commit_id` and its headers MUST match the structured `Commit` fields."
+     },
+     {
+      "name": "external_ids",
+      "type": "map<string, bytes>",
+      "number": 12,
+      "line": 417,
+      "doc": "Optional external VCS commit identifiers (for example `git-sha1`, `git-sha256`, or `perforce-cl`) attached at import time or derived after the fact when canonical JJ Server IDs diverge from flat Git Merkle hashes. Excluded from `commit_id` hashing. Keys are lowercase ASCII `[a-z0-9._-]` (1 to 64 bytes, excluding `.` and `..`, at most 16 entries per commit) and values are 1 to 64 bytes (20 bytes for `git-sha1`, 32 bytes for `git-sha256`). Servers enforce key and digest format validation, while secondary-index cross-commit uniqueness across `(project_id, key, external_id)` is planned for post-M1. The keys `actor-sub` and `actor-uid` are server-managed provenance fields (UTF-8, 1..=256 bytes, no ASCII control characters) stamped from verified OIDC or Kubernetes `TokenReview` identities on `WriteCommit` and stripped or overwritten regardless of client input. Because commits are immutable content-addressed inserts, `actor-sub` and `actor-uid` record the first uploader (when authenticated via OIDC or Kubernetes `TokenReview`; later duplicate uploads of identical commit bytes keep the existing stored copy, and static-token or unauthenticated first uploads omit attribution)."
+     }
+    ]
+   },
+   {
+    "name": "ReadCommitRequest",
+    "line": 420,
+    "end": 423,
+    "doc": "",
+    "fields": [
+     {
+      "name": "project_id",
+      "type": "string",
+      "number": 1,
+      "line": 421,
+      "doc": ""
+     },
+     {
+      "name": "commit_id",
+      "type": "bytes",
+      "number": 2,
+      "line": 422,
+      "doc": ""
+     }
+    ]
+   },
+   {
+    "name": "ReadCommitResponse",
+    "line": 425,
+    "end": 427,
+    "doc": "",
+    "fields": [
+     {
+      "name": "commit",
+      "type": "Commit",
+      "number": 1,
+      "line": 426,
+      "doc": ""
+     }
+    ]
+   },
+   {
+    "name": "WriteCommitRequest",
+    "line": 429,
+    "end": 432,
+    "doc": "",
+    "fields": [
+     {
+      "name": "project_id",
+      "type": "string",
+      "number": 1,
+      "line": 430,
+      "doc": ""
+     },
+     {
+      "name": "commit",
+      "type": "Commit",
+      "number": 2,
+      "line": 431,
+      "doc": ""
+     }
+    ]
+   },
+   {
+    "name": "WriteCommitResponse",
+    "line": 434,
+    "end": 436,
+    "doc": "",
+    "fields": [
+     {
+      "name": "commit_id",
+      "type": "bytes",
+      "number": 1,
+      "line": 435,
+      "doc": ""
+     }
+    ]
+   },
+   {
+    "name": "ListCommitsRequest",
+    "line": 438,
+    "end": 454,
+    "doc": "",
+    "fields": [
+     {
+      "name": "project_id",
+      "type": "string",
+      "number": 1,
+      "line": 439,
+      "doc": ""
+     },
+     {
+      "name": "page_token",
+      "type": "bytes",
+      "number": 2,
+      "line": 443,
+      "doc": "Exclusive cursor from a prior `ListCommitsResponse.next_page_token`. When combined with `since_token`, continues paginating incremental results after `since_token` starting strictly after `page_token`."
+     },
+     {
+      "name": "page_size",
+      "type": "uint32",
+      "number": 3,
+      "line": 446,
+      "doc": "Maximum number of commit IDs to return (`0` uses the server default of 5,000; servers clamp large values to a configured maximum)."
+     },
+     {
+      "name": "since_token",
+      "type": "bytes",
+      "number": 4,
+      "line": 453,
+      "doc": "Optional opaque watermark token from a prior `ListCommitsResponse.sync_token`; when set, returns commits inserted into `project_id` at or after that watermark with at-least-once delivery semantics (callers must tolerate and deduplicate commits already seen in a prior poll, for example under PostgreSQL MVCC `pg_snapshot_xmin()` watermarks when concurrent writes overlap)."
+     }
+    ]
+   },
+   {
+    "name": "ListCommitsResponse",
+    "line": 456,
+    "end": 469,
+    "doc": "",
+    "fields": [
+     {
+      "name": "commit_ids",
+      "type": "repeated bytes",
+      "number": 1,
+      "line": 457,
+      "doc": ""
+     },
+     {
+      "name": "next_page_token",
+      "type": "bytes",
+      "number": 2,
+      "line": 459,
+      "doc": "Non-empty when additional pages remain in the current scan."
+     },
+     {
+      "name": "sync_token",
+      "type": "bytes",
+      "number": 3,
+      "line": 468,
+      "doc": "Opaque watermark token to pass as `since_token` on subsequent incremental sync calls once `next_page_token` reaches empty (empty when watermark tracking is not enabled). On a full scan (`since_token` empty), snapshotted at page 1 and carried across pages; on an incremental scan (`since_token` non-empty), advances to the high-water mark of the returned commits (or remains at `since_token` when empty). Incremental delivery across polls is at-least-once (for example under PostgreSQL MVCC `pg_snapshot_xmin()`), so callers must tolerate duplicate `commit_id`s already seen in a prior poll."
+     }
+    ]
+   },
+   {
+    "name": "ResolveCommitPrefixRequest",
+    "line": 471,
+    "end": 475,
+    "doc": "",
+    "fields": [
+     {
+      "name": "project_id",
+      "type": "string",
+      "number": 1,
+      "line": 472,
+      "doc": ""
+     },
+     {
+      "name": "hex_prefix",
+      "type": "string",
+      "number": 2,
+      "line": 474,
+      "doc": "Even- or odd-length hexadecimal `commit_id` prefix (`0-9a-f`)."
+     }
+    ]
+   },
+   {
+    "name": "ResolveCommitPrefixResponse",
+    "line": 477,
+    "end": 480,
+    "doc": "",
+    "fields": [
+     {
+      "name": "status",
+      "type": "ObjectPrefixStatus",
+      "number": 1,
+      "line": 478,
+      "doc": ""
+     },
+     {
+      "name": "matched_commit_id",
+      "type": "bytes",
+      "number": 2,
+      "line": 479,
+      "doc": ""
+     }
+    ]
+   },
+   {
+    "name": "ResolveChangePrefixRequest",
+    "line": 482,
+    "end": 505,
+    "doc": "",
+    "fields": [
+     {
+      "name": "project_id",
+      "type": "string",
+      "number": 1,
+      "line": 483,
+      "doc": ""
+     },
+     {
+      "name": "prefix",
+      "type": "string",
+      "number": 2,
+      "line": 486,
+      "doc": "Even- or odd-length `change_id` prefix in either jj `z-k` reverse-hex or `0-9a-f` hex."
+     },
+     {
+      "name": "repo_id",
+      "type": "optional string",
+      "number": 3,
+      "line": 494,
+      "doc": "Repository scope; at least one of `repo_id` or `visible_head_ids` must be provided (unscoped project-wide calls are rejected with `INVALID_ARGUMENT`). When set without `visible_head_ids`, restricts candidate commits to those reachable from `repo_id`'s current active views (`View.head_ids` and `View.wc_commit_ids`); when set alongside `visible_head_ids`, validates that `repo_id` belongs to `project_id` (`FAILED_PRECONDITION` on mismatch)."
+     },
+     {
+      "name": "visible_head_ids",
+      "type": "repeated bytes",
+      "number": 4,
+      "line": 498,
+      "doc": "Explicit visible head `commit_id`s overriding `repo_id`'s current views (for `--at-op` historical views). At least one of `repo_id` or `visible_head_ids` must be provided (`INVALID_ARGUMENT` otherwise)."
+     },
+     {
+      "name": "max_results",
+      "type": "uint32",
+      "number": 5,
+      "line": 504,
+      "doc": "Maximum `commit_ids` entries to return on `OBJECT_PREFIX_SINGLE_MATCH` (`0` uses the server default cap; servers always clamp to a configured maximum). When additional matching commits exist, the server selects the top `cap` commits by descending `(generation, commit_id)`, returns them sorted in ascending byte order, and sets `truncated = true`."
+     }
+    ]
+   },
+   {
+    "name": "ResolveChangePrefixResponse",
+    "line": 507,
+    "end": 520,
+    "doc": "",
+    "fields": [
+     {
+      "name": "status",
+      "type": "ObjectPrefixStatus",
+      "number": 1,
+      "line": 508,
+      "doc": ""
+     },
+     {
+      "name": "matched_change_id",
+      "type": "bytes",
+      "number": 2,
+      "line": 509,
+      "doc": ""
+     },
+     {
+      "name": "commit_ids",
+      "type": "repeated bytes",
+      "number": 3,
+      "line": 513,
+      "doc": "Matching commit IDs on `OBJECT_PREFIX_SINGLE_MATCH`, sorted in ascending byte order after selecting the top `cap` commits by descending `(generation, commit_id)`."
+     },
+     {
+      "name": "truncated",
+      "type": "bool",
+      "number": 4,
+      "line": 519,
+      "doc": "True on `OBJECT_PREFIX_SINGLE_MATCH` or `OBJECT_PREFIX_NO_MATCH` when `commit_ids` was capped at `max_results` (or the server's configured maximum) or when the traversal hit the server ancestry walk cap (`MAX_ANCESTRY_WALK_COMMITS`). Always false on `OBJECT_PREFIX_AMBIGUOUS_MATCH`."
+     }
+    ]
+   },
+   {
+    "name": "File",
+    "line": 522,
+    "end": 531,
+    "doc": "",
+    "fields": [
+     {
+      "name": "id",
+      "type": "bytes",
+      "number": 1,
+      "line": 523,
+      "doc": ""
+     },
+     {
+      "name": "executable",
+      "type": "bool",
+      "number": 2,
+      "line": 524,
+      "doc": ""
+     },
+     {
+      "name": "copy_id",
+      "type": "bytes",
+      "number": 3,
+      "line": 525,
+      "doc": ""
+     },
+     {
+      "name": "size_bytes",
+      "type": "optional uint64",
+      "number": 4,
+      "line": 530,
+      "doc": "Optional uncompressed byte length populated from stored file sizes so virtual filesystems (`jj-vfs`) can answer `getattr()` / `stat()` from `ReadTree` without extra file RPCs. Ignored when computing canonical Git tree digests."
+     }
+    ]
+   },
+   {
+    "name": "TreeValue",
+    "line": 533,
+    "end": 543,
+    "doc": "",
+    "fields": [
+     {
+      "name": "file",
+      "type": "File",
+      "number": 1,
+      "line": 535,
+      "doc": "",
+      "oneof": "value"
+     },
+     {
+      "name": "symlink_id",
+      "type": "bytes",
+      "number": 2,
+      "line": 536,
+      "doc": "",
+      "oneof": "value"
+     },
+     {
+      "name": "tree_id",
+      "type": "bytes",
+      "number": 3,
+      "line": 537,
+      "doc": "",
+      "oneof": "value"
+     },
+     {
+      "name": "conflict_id",
+      "type": "bytes",
+      "number": 4,
+      "line": 538,
+      "doc": "",
+      "oneof": "value"
+     },
+     {
+      "name": "git_submodule_id",
+      "type": "bytes",
+      "number": 5,
+      "line": 541,
+      "doc": "Git submodule (`0o160000` gitlink) target commit digest (20 bytes for SHA-1).",
+      "oneof": "value"
+     }
+    ]
+   },
+   {
+    "name": "TreeEntry",
+    "line": 545,
+    "end": 563,
+    "doc": "",
+    "fields": [
+     {
+      "name": "name",
+      "type": "string",
+      "number": 1,
+      "line": 546,
+      "doc": ""
+     },
+     {
+      "name": "value",
+      "type": "TreeValue",
+      "number": 2,
+      "line": 547,
+      "doc": ""
+     },
+     {
+      "name": "raw_git_mode",
+      "type": "optional string",
+      "number": 3,
+      "line": 555,
+      "doc": "Optional raw Git octal file mode string (5 to 7 ASCII octal digits, e.g. \"100664\", \"040000\", or \"0100644\") preserved verbatim for historical Git trees whose mode differs from the canonical mode for `value`. Must be omitted on canonical entries (`\"40000\"`, `\"100644\"`, `\"100755\"`, `\"120000\"`, `\"160000\"`). Directories and submodules must have zero permission bits, files and symlinks must not set special bits (`> 0o777`), and file owner-execute bit (`0o100`) must match `File.executable`."
+     },
+     {
+      "name": "raw_git_order",
+      "type": "optional uint32",
+      "number": 4,
+      "line": 562,
+      "doc": "Optional 0-based position in the original raw Git tree object for historical `treeNotSorted` trees whose entry order differs from canonical Git trailing-`/` sort order. Must be omitted on canonical trees (and all 0- or 1-entry trees); when set on any entry, must be set on every entry as a dense `0..N-1` bijection whose order strictly differs from canonical Git sort order."
+     }
+    ]
+   },
+   {
+    "name": "ReadTreeRequest",
+    "line": 565,
+    "end": 583,
+    "doc": "",
+    "fields": [
+     {
+      "name": "project_id",
+      "type": "string",
+      "number": 1,
+      "line": 566,
+      "doc": ""
+     },
+     {
+      "name": "tree_id",
+      "type": "bytes",
+      "number": 2,
+      "line": 567,
+      "doc": ""
+     },
+     {
+      "name": "path",
+      "type": "string",
+      "number": 3,
+      "line": 575,
+      "doc": "Optional canonical repository-relative directory path (empty for root or when omitted) passed as advisory context such as path-aware routing or observability. Does not affect canonical content-addressed `tree_id` digests or deduplication, so callers may omit `path` or read a tree with a different canonical `path` than the one supplied on write. Must not exceed 4,096 bytes or contain NUL bytes (`\\0`), leading or trailing `/`, empty segments (`//`), or `.` / `..` segments."
+     },
+     {
+      "name": "page_size",
+      "type": "uint32",
+      "number": 4,
+      "line": 579,
+      "doc": "Optional page size for wide directories (`0` returns all entries in one response up to the server ceiling; positive values are clamped to the server's maximum page size)."
+     },
+     {
+      "name": "page_token",
+      "type": "string",
+      "number": 5,
+      "line": 582,
+      "doc": "Exclusive lower-bound entry `name` cursor from a prior `ReadTreeResponse.next_page_token`."
+     }
+    ]
+   },
+   {
+    "name": "ReadTreeResponse",
+    "line": 585,
+    "end": 590,
+    "doc": "",
+    "fields": [
+     {
+      "name": "tree_id",
+      "type": "bytes",
+      "number": 1,
+      "line": 586,
+      "doc": ""
+     },
+     {
+      "name": "entries",
+      "type": "repeated TreeEntry",
+      "number": 2,
+      "line": 587,
+      "doc": ""
+     },
+     {
+      "name": "next_page_token",
+      "type": "string",
+      "number": 3,
+      "line": 589,
+      "doc": "Non-empty when additional directory entries remain after this page."
+     }
+    ]
+   },
+   {
+    "name": "WriteTreeRequest",
+    "line": 592,
+    "end": 603,
+    "doc": "",
+    "fields": [
+     {
+      "name": "project_id",
+      "type": "string",
+      "number": 1,
+      "line": 593,
+      "doc": ""
+     },
+     {
+      "name": "path",
+      "type": "string",
+      "number": 2,
+      "line": 601,
+      "doc": "Optional canonical repository-relative directory path (empty for root or when omitted) passed as advisory context such as path-aware routing or observability. Does not affect canonical content-addressed `tree_id` digests or deduplication, so callers may omit `path` or read a tree with a different canonical `path` than the one supplied on write. Must not exceed 4,096 bytes or contain NUL bytes (`\\0`), leading or trailing `/`, empty segments (`//`), or `.` / `..` segments."
+     },
+     {
+      "name": "entries",
+      "type": "repeated TreeEntry",
+      "number": 3,
+      "line": 602,
+      "doc": ""
+     }
+    ]
+   },
+   {
+    "name": "WriteTreeResponse",
+    "line": 605,
+    "end": 607,
+    "doc": "",
+    "fields": [
+     {
+      "name": "tree_id",
+      "type": "bytes",
+      "number": 1,
+      "line": 606,
+      "doc": ""
+     }
+    ]
+   },
+   {
+    "name": "ReadFileRequest",
+    "line": 609,
+    "end": 626,
+    "doc": "",
+    "fields": [
+     {
+      "name": "project_id",
+      "type": "string",
+      "number": 1,
+      "line": 610,
+      "doc": ""
+     },
+     {
+      "name": "file_id",
+      "type": "bytes",
+      "number": 2,
+      "line": 611,
+      "doc": ""
+     },
+     {
+      "name": "offset",
+      "type": "uint64",
+      "number": 3,
+      "line": 614,
+      "doc": "Byte offset to start reading from (`0` reads from the beginning of the blob)."
+     },
+     {
+      "name": "max_bytes",
+      "type": "uint64",
+      "number": 4,
+      "line": 616,
+      "doc": "Maximum number of bytes to stream (`0` streams until EOF)."
+     },
+     {
+      "name": "path",
+      "type": "string",
+      "number": 5,
+      "line": 625,
+      "doc": "Optional canonical repository-relative file path (for example `src/main.rs`) passed as advisory context such as path-aware routing or observability; empty when omitted. Does not affect canonical content-addressed `file_id` digests or deduplication, so callers may omit `path` or read a file with a different canonical `path` than the one supplied on write. Must not exceed 4,096 bytes or contain NUL bytes (`\\0`), leading or trailing `/`, empty segments (`//`), or `.` / `..` segments."
+     }
+    ]
+   },
+   {
+    "name": "ReadFileResponse",
+    "line": 628,
+    "end": 630,
+    "doc": "",
+    "fields": [
+     {
+      "name": "chunk",
+      "type": "bytes",
+      "number": 1,
+      "line": 629,
+      "doc": ""
+     }
+    ]
+   },
+   {
+    "name": "WriteFileRequest",
+    "line": 632,
+    "end": 644,
+    "doc": "",
+    "fields": [
+     {
+      "name": "project_id",
+      "type": "string",
+      "number": 1,
+      "line": 633,
+      "doc": ""
+     },
+     {
+      "name": "content",
+      "type": "bytes",
+      "number": 2,
+      "line": 634,
+      "doc": ""
+     },
+     {
+      "name": "path",
+      "type": "string",
+      "number": 3,
+      "line": 643,
+      "doc": "Optional canonical repository-relative file path (for example `src/main.rs`) passed as advisory context such as path-aware routing or observability; empty when omitted. Does not affect canonical content-addressed `file_id` digests or deduplication, so callers may omit `path` or read a file with a different canonical `path` than the one supplied on write. Must not exceed 4,096 bytes or contain NUL bytes (`\\0`), leading or trailing `/`, empty segments (`//`), or `.` / `..` segments."
+     }
+    ]
+   },
+   {
+    "name": "WriteFileChunk",
+    "line": 656,
+    "end": 678,
+    "doc": "Client-streaming frame for `WriteFileStream`. `project_id` MUST be populated on the first frame (and, if repeated on subsequent frames, MUST match the first frame's `project_id`). `path` MAY be populated on the first frame (and, if non-empty on subsequent frames, MUST match the first frame's `path`, returning `INVALID_ARGUMENT` on mismatch including when the first frame omitted `path`). `total_size` and `expected_file_id` MAY be set only on the first frame (`INVALID_ARGUMENT` on subsequent frames). An empty file MUST be sent as a single frame with `project_id` and an empty `chunk`; subsequent frames MUST carry a non-empty `chunk` (`INVALID_ARGUMENT` otherwise), and a zero-frame stream returns `INVALID_ARGUMENT`.",
+    "fields": [
+     {
+      "name": "project_id",
+      "type": "string",
+      "number": 1,
+      "line": 657,
+      "doc": ""
+     },
+     {
+      "name": "chunk",
+      "type": "bytes",
+      "number": 2,
+      "line": 658,
+      "doc": ""
+     },
+     {
+      "name": "total_size",
+      "type": "optional uint64",
+      "number": 3,
+      "line": 662,
+      "doc": "Optional total byte length of the file (first frame only). Enables single-pass `\"blob <total_size>\\0\"` SHA-1 hashing and fails closed with `INVALID_ARGUMENT` if the stream ends with fewer or more bytes."
+     },
+     {
+      "name": "expected_file_id",
+      "type": "optional bytes",
+      "number": 4,
+      "line": 666,
+      "doc": "Optional caller-computed canonical `file_id` digest (first frame only). Verified against the server-computed `file_id` at EOF (`INVALID_ARGUMENT` on wrong byte length or digest mismatch)."
+     },
+     {
+      "name": "path",
+      "type": "string",
+      "number": 5,
+      "line": 677,
+      "doc": "Optional canonical repository-relative file path (for example `src/main.rs`) passed as advisory context such as path-aware routing or observability; empty when omitted. Does not affect canonical content-addressed `file_id` digests or deduplication, so callers may omit `path` or read a file with a different canonical `path` than the one supplied on write. Carried on the first frame alongside `project_id`; optional on subsequent frames, and if non-empty on a subsequent frame MUST match the first frame's `path`. Must not exceed 4,096 bytes or contain NUL bytes (`\\0`), leading or trailing `/`, empty segments (`//`), or `.` / `..` segments."
+     }
+    ]
+   },
+   {
+    "name": "WriteFileResponse",
+    "line": 680,
+    "end": 682,
+    "doc": "",
+    "fields": [
+     {
+      "name": "file_id",
+      "type": "bytes",
+      "number": 1,
+      "line": 681,
+      "doc": ""
+     }
+    ]
+   },
+   {
+    "name": "ReadSymlinkRequest",
+    "line": 684,
+    "end": 696,
+    "doc": "",
+    "fields": [
+     {
+      "name": "project_id",
+      "type": "string",
+      "number": 1,
+      "line": 685,
+      "doc": ""
+     },
+     {
+      "name": "symlink_id",
+      "type": "bytes",
+      "number": 2,
+      "line": 686,
+      "doc": ""
+     },
+     {
+      "name": "path",
+      "type": "string",
+      "number": 3,
+      "line": 695,
+      "doc": "Optional canonical repository-relative symlink path (for example `docs/latest`) passed as advisory context such as path-aware routing or observability; empty when omitted. Does not affect canonical content-addressed `symlink_id` digests or deduplication, so callers may omit `path` or read a symlink with a different canonical `path` than the one supplied on write. Must not exceed 4,096 bytes or contain NUL bytes (`\\0`), leading or trailing `/`, empty segments (`//`), or `.` / `..` segments."
+     }
+    ]
+   },
+   {
+    "name": "ReadSymlinkResponse",
+    "line": 698,
+    "end": 700,
+    "doc": "",
+    "fields": [
+     {
+      "name": "target",
+      "type": "string",
+      "number": 1,
+      "line": 699,
+      "doc": ""
+     }
+    ]
+   },
+   {
+    "name": "WriteSymlinkRequest",
+    "line": 702,
+    "end": 714,
+    "doc": "",
+    "fields": [
+     {
+      "name": "project_id",
+      "type": "string",
+      "number": 1,
+      "line": 703,
+      "doc": ""
+     },
+     {
+      "name": "target",
+      "type": "string",
+      "number": 2,
+      "line": 704,
+      "doc": ""
+     },
+     {
+      "name": "path",
+      "type": "string",
+      "number": 3,
+      "line": 713,
+      "doc": "Optional canonical repository-relative symlink path (for example `docs/latest`) passed as advisory context such as path-aware routing or observability; empty when omitted. Does not affect canonical content-addressed `symlink_id` digests or deduplication, so callers may omit `path` or read a symlink with a different canonical `path` than the one supplied on write. Must not exceed 4,096 bytes or contain NUL bytes (`\\0`), leading or trailing `/`, empty segments (`//`), or `.` / `..` segments."
+     }
+    ]
+   },
+   {
+    "name": "WriteSymlinkResponse",
+    "line": 716,
+    "end": 718,
+    "doc": "",
+    "fields": [
+     {
+      "name": "symlink_id",
+      "type": "bytes",
+      "number": 1,
+      "line": 717,
+      "doc": ""
+     }
+    ]
+   },
+   {
+    "name": "WriteFileItem",
+    "line": 720,
+    "end": 727,
+    "doc": "",
+    "fields": [
+     {
+      "name": "content",
+      "type": "bytes",
+      "number": 1,
+      "line": 721,
+      "doc": ""
+     },
+     {
+      "name": "path",
+      "type": "string",
+      "number": 2,
+      "line": 723,
+      "doc": "Optional canonical repository-relative file path (advisory context)."
+     },
+     {
+      "name": "expected_file_id",
+      "type": "optional bytes",
+      "number": 3,
+      "line": 726,
+      "doc": "Optional caller-computed canonical `file_id` digest; verified server-side (`INVALID_ARGUMENT` on wrong byte length or digest mismatch)."
+     }
+    ]
+   },
+   {
+    "name": "WriteFilesRequest",
+    "line": 729,
+    "end": 732,
+    "doc": "",
+    "fields": [
+     {
+      "name": "project_id",
+      "type": "string",
+      "number": 1,
+      "line": 730,
+      "doc": ""
+     },
+     {
+      "name": "files",
+      "type": "repeated WriteFileItem",
+      "number": 2,
+      "line": 731,
+      "doc": ""
+     }
+    ]
+   },
+   {
+    "name": "WriteFilesResponse",
+    "line": 734,
+    "end": 737,
+    "doc": "",
+    "fields": [
+     {
+      "name": "file_ids",
+      "type": "repeated bytes",
+      "number": 1,
+      "line": 736,
+      "doc": "Canonical 20-byte `file_id` digests in 1:1 positional order with `files`."
+     }
+    ]
+   },
+   {
+    "name": "BatchSymlinkItem",
+    "line": 739,
+    "end": 746,
+    "doc": "",
+    "fields": [
+     {
+      "name": "target",
+      "type": "string",
+      "number": 1,
+      "line": 740,
+      "doc": ""
+     },
+     {
+      "name": "path",
+      "type": "string",
+      "number": 2,
+      "line": 742,
+      "doc": "Optional canonical repository-relative symlink path (advisory context)."
+     },
+     {
+      "name": "expected_symlink_id",
+      "type": "optional bytes",
+      "number": 3,
+      "line": 745,
+      "doc": "Optional caller-computed canonical `symlink_id` digest; verified server-side (`INVALID_ARGUMENT` on wrong byte length or digest mismatch)."
+     }
+    ]
+   },
+   {
+    "name": "BatchTreeItem",
+    "line": 748,
+    "end": 755,
+    "doc": "",
+    "fields": [
+     {
+      "name": "path",
+      "type": "string",
+      "number": 1,
+      "line": 750,
+      "doc": "Optional canonical repository-relative directory path (advisory context)."
+     },
+     {
+      "name": "entries",
+      "type": "repeated TreeEntry",
+      "number": 2,
+      "line": 751,
+      "doc": ""
+     },
+     {
+      "name": "expected_tree_id",
+      "type": "optional bytes",
+      "number": 3,
+      "line": 754,
+      "doc": "Optional caller-computed canonical `tree_id` digest; verified server-side (`INVALID_ARGUMENT` on wrong byte length or digest mismatch)."
+     }
+    ]
+   },
+   {
+    "name": "BatchCommitItem",
+    "line": 757,
+    "end": 759,
+    "doc": "",
+    "fields": [
+     {
+      "name": "commit",
+      "type": "Commit",
+      "number": 1,
+      "line": 758,
+      "doc": ""
+     }
+    ]
+   },
+   {
+    "name": "BatchPublishOperation",
+    "line": 761,
+    "end": 766,
+    "doc": "",
+    "fields": [
+     {
+      "name": "repo_id",
+      "type": "string",
+      "number": 1,
+      "line": 762,
+      "doc": ""
+     },
+     {
+      "name": "view",
+      "type": "jj_server.op_store.View",
+      "number": 2,
+      "line": 763,
+      "doc": ""
+     },
+     {
+      "name": "operation",
+      "type": "jj_server.op_store.Operation",
+      "number": 3,
+      "line": 764,
+      "doc": ""
+     },
+     {
+      "name": "old_op_head_ids",
+      "type": "repeated bytes",
+      "number": 4,
+      "line": 765,
+      "doc": ""
+     }
+    ]
+   },
+   {
+    "name": "BatchWriteRequest",
+    "line": 768,
+    "end": 778,
+    "doc": "",
+    "fields": [
+     {
+      "name": "project_id",
+      "type": "string",
+      "number": 1,
+      "line": 769,
+      "doc": ""
+     },
+     {
+      "name": "files",
+      "type": "repeated WriteFileItem",
+      "number": 2,
+      "line": 770,
+      "doc": ""
+     },
+     {
+      "name": "symlinks",
+      "type": "repeated BatchSymlinkItem",
+      "number": 3,
+      "line": 771,
+      "doc": ""
+     },
+     {
+      "name": "trees",
+      "type": "repeated BatchTreeItem",
+      "number": 4,
+      "line": 772,
+      "doc": ""
+     },
+     {
+      "name": "commits",
+      "type": "repeated BatchCommitItem",
+      "number": 5,
+      "line": 773,
+      "doc": ""
+     },
+     {
+      "name": "publish",
+      "type": "optional BatchPublishOperation",
+      "number": 6,
+      "line": 777,
+      "doc": "Optional atomic operation publish executed after every staged file, symlink, tree, and commit is durably persisted. `publish.repo_id` must belong to `project_id` (`FAILED_PRECONDITION` on mismatch)."
+     }
+    ]
+   },
+   {
+    "name": "BatchWriteResponse",
+    "line": 780,
+    "end": 789,
+    "doc": "",
+    "fields": [
+     {
+      "name": "file_ids",
+      "type": "repeated bytes",
+      "number": 1,
+      "line": 783,
+      "doc": "Canonical 20-byte digests matching `BatchWriteRequest.files`, `symlinks`, `trees`, and `commits` in 1:1 positional order."
+     },
+     {
+      "name": "symlink_ids",
+      "type": "repeated bytes",
+      "number": 2,
+      "line": 784,
+      "doc": ""
+     },
+     {
+      "name": "tree_ids",
+      "type": "repeated bytes",
+      "number": 3,
+      "line": 785,
+      "doc": ""
+     },
+     {
+      "name": "commit_ids",
+      "type": "repeated bytes",
+      "number": 4,
+      "line": 786,
+      "doc": ""
+     },
+     {
+      "name": "publish",
+      "type": "optional jj_server.op_store.PublishOperationResponse",
+      "number": 5,
+      "line": 788,
+      "doc": "Populated when `BatchWriteRequest.publish` was set."
+     }
+    ]
+   }
+  ],
+  "enums": [
+   {
+    "name": "HashAlgorithm",
+    "line": 299,
+    "end": 303,
+    "doc": "",
+    "values": [
+     {
+      "name": "HASH_ALGORITHM_UNSPECIFIED",
+      "number": 0,
+      "line": 300,
+      "doc": ""
+     },
+     {
+      "name": "HASH_ALGORITHM_SHA1",
+      "number": 1,
+      "line": 301,
+      "doc": ""
+     },
+     {
+      "name": "HASH_ALGORITHM_SHA256",
+      "number": 2,
+      "line": 302,
+      "doc": ""
+     }
+    ]
+   },
+   {
+    "name": "ObjectPrefixStatus",
+    "line": 305,
+    "end": 310,
+    "doc": "",
+    "values": [
+     {
+      "name": "OBJECT_PREFIX_STATUS_UNSPECIFIED",
+      "number": 0,
+      "line": 306,
+      "doc": ""
+     },
+     {
+      "name": "OBJECT_PREFIX_NO_MATCH",
+      "number": 1,
+      "line": 307,
+      "doc": ""
+     },
+     {
+      "name": "OBJECT_PREFIX_SINGLE_MATCH",
+      "number": 2,
+      "line": 308,
+      "doc": ""
+     },
+     {
+      "name": "OBJECT_PREFIX_AMBIGUOUS_MATCH",
+      "number": 3,
+      "line": 309,
+      "doc": ""
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "slug": "op-store",
+  "path": "common/proto/op_store.proto",
+  "package": "jj_server.op_store",
+  "services": [
+   {
+    "name": "OpStoreService",
+    "line": 85,
+    "end": 187,
+    "doc": "Operation log, repository view, and operation-head coordination service backing `jj_lib::op_store::OpStore` and `jj_lib::op_heads_store::OpHeadsStore`.\nOrdering & Isolation Contract:\n- Clients MUST persist `WriteView` before `WriteOperation`, and `WriteOperation` before publishing `new_op_head_id` via `UpdateOpHeads`.\n- `WriteView` and `WriteOperation` are deterministic, idempotent content-addressed writes.\n- `UpdateOpHeads` and `PublishOperation` execute under serializable isolation, removing `old_op_head_ids` and adding the new operation head while retaining concurrent sibling heads. Both are additive and lock-free: stale or `ROOT_OPERATION_ID` entries in `old_op_head_ids` do not fail with `ABORTED`, so newly initialized or concurrent workspaces converge via `ReconcileOpHeads`.\nStatus Codes:\n- `UNAUTHENTICATED`: Server requires authentication (static Bearer token, OIDC JWT, or Kubernetes `TokenReview`) and request metadata lacks a valid `authorization: Bearer <token>` credential.\n- `PERMISSION_DENIED`: Authenticated caller is not permitted to invoke the method (for example a `worker-for-actor` credential calling a mutating RPC, or an OIDC actor targeting a disallowed `repo_id` when actor suffix enforcement is enabled).\n- `NOT_FOUND`: `repo_id` is unregistered, or requested `view_id` / `operation_id` is absent.\n- `ALREADY_EXISTS`: a `PublishOperation` with `workspace` found the operation already published without a receipt for this call (by a publish without `workspace`, or with another workspace or record) and the record check failed: the call changed nothing, but the operation is in the log.\n- `FAILED_PRECONDITION`: `WriteView`, `WriteOperation`, or `PublishOperation` references an unpersisted non-root `commit_id`, `WriteOperation` or `PublishOperation` references an unpersisted `view_id` or parent `operation_id`, `UpdateOpHeads` references an unpersisted `new_op_head_id`, `repo_id` was concurrently deleted and re-bound to a different `project_id` during the write or reconciliation attempt, or `repo_id` is quarantined via the per-repository reconciliation kill switch (rejecting `ReconcileOpHeads`, `UpdateOpHeads`, and `PublishOperation`; overrides match by `repo_id`, so deleting and recreating a repository with the same `repo_id` inherits the override until the mode changes or the server restarts).\n- `INVALID_ARGUMENT`: Malformed identifier, digest length, or hex prefix; empty `view.head_ids`, absent `RefTarget` (except tracked remote bookmarks), or malformed bookmark key; parentless non-root `Operation`, duplicate/mixed root parents, or inconsistent/duplicate `commit_predecessors`; mismatched `operation.view_id`; `ROOT_OPERATION_ID` supplied as `UpdateOpHeads.new_op_head_id`; or missing message payload.\n- `ABORTED`: `ReconcileOpHeads` exhausted internal compare-and-swap retries against concurrent operation-head updates, or a `PublishOperation` with `workspace` found the workspace record not at `workspace.expected_operation_id` and the operation not yet published (nothing was persisted). Without `workspace`, `UpdateOpHeads` and `PublishOperation` are additive and lock-free and do not return `ABORTED`.\n- `DEADLINE_EXCEEDED`: Request exceeded the client's `grpc-timeout` or the server's default RPC deadline. On mutating or CAS RPCs (`WriteView`, `WriteOperation`, `UpdateOpHeads`, `PublishOperation`, `ReconcileOpHeads`), the outcome is unknown (a commit may still have completed); check state (for example via `GetOpHeads`) or safely retry idempotent RPCs.\n- `UNAVAILABLE`: Transient storage or authentication backend (OIDC discovery/JWKS or Kubernetes `TokenReview`) unavailability; callers may safely retry idempotent RPCs.",
+    "rpcs": [
+     {
+      "name": "ReadOperation",
+      "line": 88,
+      "end": 88,
+      "doc": "Reads an operation node by 16-byte `operation_id`. Synthesizes the all-zero root operation.",
+      "request": "ReadOperationRequest",
+      "request_stream": false,
+      "response": "ReadOperationResponse",
+      "response_stream": false,
+      "server": [
+       "server/src/op_store/mod.rs",
+       244,
+       295
+      ],
+      "daemon": [
+       "daemon/src/service/op_store.rs",
+       52,
+       170
+      ]
+     },
+     {
+      "name": "WriteOperation",
+      "line": 92,
+      "end": 92,
+      "doc": "Persists an operation node and returns its deterministic 16-byte `operation_id`. Idempotent.",
+      "request": "WriteOperationRequest",
+      "request_stream": false,
+      "response": "WriteOperationResponse",
+      "response_stream": false,
+      "server": [
+       "server/src/op_store/mod.rs",
+       297,
+       317
+      ],
+      "daemon": [
+       "daemon/src/service/op_store.rs",
+       172,
+       218
+      ]
+     },
+     {
+      "name": "ResolveOperationPrefix",
+      "line": 96,
+      "end": 97,
+      "doc": "Resolves a hexadecimal `OperationId` prefix to zero, one, or multiple (ambiguous) matches.",
+      "request": "ResolveOperationPrefixRequest",
+      "request_stream": false,
+      "response": "ResolveOperationPrefixResponse",
+      "response_stream": false,
+      "server": [
+       "server/src/op_store/mod.rs",
+       319,
+       347
+      ],
+      "daemon": [
+       "daemon/src/service/op_store.rs",
+       220,
+       238
+      ]
+     },
+     {
+      "name": "ReadView",
+      "line": 101,
+      "end": 101,
+      "doc": "Reads a repository `View` snapshot by 16-byte `view_id`. Synthesizes the all-zero root view.",
+      "request": "ReadViewRequest",
+      "request_stream": false,
+      "response": "ReadViewResponse",
+      "response_stream": false,
+      "server": [
+       "server/src/op_store/mod.rs",
+       349,
+       388
+      ],
+      "daemon": [
+       "daemon/src/service/op_store.rs",
+       240,
+       367
+      ]
+     },
+     {
+      "name": "WriteView",
+      "line": 105,
+      "end": 105,
+      "doc": "Persists a `View` snapshot using key-sorted canonical hashing and returns its 16-byte `view_id`.",
+      "request": "WriteViewRequest",
+      "request_stream": false,
+      "response": "WriteViewResponse",
+      "response_stream": false,
+      "server": [
+       "server/src/op_store/mod.rs",
+       390,
+       408
+      ],
+      "daemon": [
+       "daemon/src/service/op_store.rs",
+       369,
+       415
+      ]
+     },
+     {
+      "name": "GetOpHeads",
+      "line": 109,
+      "end": 109,
+      "doc": "Returns the active operation head IDs for `repo_id` (defaults to `[ROOT_OPERATION_ID]` on init).",
+      "request": "GetOpHeadsRequest",
+      "request_stream": false,
+      "response": "GetOpHeadsResponse",
+      "response_stream": false,
+      "server": [
+       "server/src/op_store/mod.rs",
+       410,
+       422
+      ],
+      "daemon": [
+       "daemon/src/service/op_store.rs",
+       417,
+       433
+      ]
+     },
+     {
+      "name": "UpdateOpHeads",
+      "line": 121,
+      "end": 121,
+      "doc": "Atomically advances operation heads from `old_op_head_ids` to `new_op_head_id`, preserving concurrent sibling heads for 3-way reconciliation. Rejects virtual `ROOT_OPERATION_ID` as `new_op_head_id` (`INVALID_ARGUMENT`). Additive and lock-free: stale or `ROOT_OPERATION_ID` entries in `old_op_head_ids` do not fail with `ABORTED`, so newly initialized or concurrent workspaces converge via `ReconcileOpHeads`. When the per-repository kill switch places `repo_id` in quarantine mode, fails closed with non-retryable `FAILED_PRECONDITION` before mutating storage (bypass mode continues to allow `UpdateOpHeads` so CLI reads and off-server recovery stay available).",
+      "request": "UpdateOpHeadsRequest",
+      "request_stream": false,
+      "response": "UpdateOpHeadsResponse",
+      "response_stream": false,
+      "server": [
+       "server/src/op_store/mod.rs",
+       424,
+       458
+      ],
+      "daemon": [
+       "daemon/src/service/op_store.rs",
+       435,
+       453
+      ]
+     },
+     {
+      "name": "ReconcileOpHeads",
+      "line": 143,
+      "end": 144,
+      "doc": "Reconciles divergent operation heads on the server using `jj_lib`'s 3-way view and tree merge algebra. When reconciliation succeeds (or `repo_id` already has a single head), returns `client_resolution_required = false`, `op_head` set to the 16-byte resolved `OperationId`, and `current_op_head_ids = [op_head]`. When cross-branch commit rewrites or abandonments require client-side `DefaultIndexStore` descendant rebasing, or when the per-repository kill switch places `repo_id` in bypass mode on divergent heads, returns `client_resolution_required = true`, an empty `op_head`, and the active unreconciled `current_op_head_ids` in a single round-trip without mutating repository state. When the per-repository kill switch places `repo_id` in quarantine mode, fails closed immediately with non-retryable `FAILED_PRECONDITION` before reading or mutating repository state; together with `UpdateOpHeads` and `PublishOperation` quarantine rejections, this intentionally causes a full `jj` client outage for that repository (including read commands such as `jj log` and `jj st`, while raw `GetOpHeads` remains unaffected for operator inspection). Operators should use bypass mode when CLI reads or recovery must stay available. Static kill-switch overrides match by `repo_id`, so a deleted and recreated repository with the same `repo_id` inherits the override until server restart.",
+      "request": "ReconcileOpHeadsRequest",
+      "request_stream": false,
+      "response": "ReconcileOpHeadsResponse",
+      "response_stream": false,
+      "server": [
+       "server/src/op_store/mod.rs",
+       460,
+       476
+      ],
+      "daemon": [
+       "daemon/src/service/op_store.rs",
+       455,
+       473
+      ]
+     },
+     {
+      "name": "PublishOperation",
+      "line": 185,
+      "end": 186,
+      "doc": "Persists a `View`, its referencing `Operation`, and an additive, lock-free `UpdateOpHeads` transition in a single roundtrip. `operation.view_id` may be left empty (the server fills it from `hash_view(view)`) or set to `hash_view(view)` (returning `INVALID_ARGUMENT` on mismatch). Like `UpdateOpHeads`, stale or `ROOT_OPERATION_ID` entries in `old_op_head_ids` do not fail with `ABORTED`; concurrent writers converge via `ReconcileOpHeads`. Idempotent on retry: if `operation_id` was already published (stored and transactionally published into the operation heads / reachable history, not merely persisted via `WriteOperation` before a crash), the server returns `current_op_head_ids` without re-adding `operation_id` as a divergent head. When the per-repository kill switch places `repo_id` in quarantine mode, fails closed with non-retryable `FAILED_PRECONDITION` before mutating storage (bypass mode continues to allow `PublishOperation` so CLI reads and off-server recovery stay available).\nWith `workspace` set, the same transaction also moves that workspace's record (`jj_server.workspace.WorkspaceService`): it checks the record against `workspace.expected_operation_id` with `UpdateWorkspace`'s compare-and-swap rules, then writes `workspace.workspace`, whose `operation_id` must be `operation`'s id. Either the operation is published and the record moved, or neither happens: a failed check returns `ABORTED` without publishing. The workspace is validated and normalized as by `UpdateWorkspace`; an empty `commit_id` is taken from `view.wc_commit_ids[workspace_name]`. A retry after an unknown outcome is safe and never publishes twice: an already published operation and a record already equal to the target return `OK`. A call that returns `OK` leaves a receipt in the same transaction, keyed by `workspace.request_id`, or else by the operation id and the record; a retry that finds it within 7 days is a replay: it returns `OK`, echoing its own normalized record, and changes nothing, whatever its `expected_operation_id` and wherever the record is now (moved, moved back, or deleted by another client since). When the operation is already published without a receipt for this call and the record check fails, the call returns `ALREADY_EXISTS` rather than `ABORTED`, as the operation is in the log. This closes the window between publishing an operation and recording it as a workspace's `@` (a crash there leaves the record pointing at an unpublished operation, or the operation published without its record).",
+      "request": "PublishOperationRequest",
+      "request_stream": false,
+      "response": "PublishOperationResponse",
+      "response_stream": false,
+      "server": [
+       "server/src/op_store/mod.rs",
+       478,
+       545
+      ],
+      "daemon": [
+       "daemon/src/service/op_store.rs",
+       475,
+       535
+      ]
+     }
+    ]
+   }
+  ],
+  "messages": [
+   {
+    "name": "ReadOperationRequest",
+    "line": 189,
+    "end": 192,
+    "doc": "",
+    "fields": [
+     {
+      "name": "repo_id",
+      "type": "string",
+      "number": 1,
+      "line": 190,
+      "doc": ""
+     },
+     {
+      "name": "operation_id",
+      "type": "bytes",
+      "number": 2,
+      "line": 191,
+      "doc": ""
+     }
+    ]
+   },
+   {
+    "name": "ReadOperationResponse",
+    "line": 194,
+    "end": 196,
+    "doc": "",
+    "fields": [
+     {
+      "name": "operation",
+      "type": "Operation",
+      "number": 1,
+      "line": 195,
+      "doc": ""
+     }
+    ]
+   },
+   {
+    "name": "WriteOperationRequest",
+    "line": 198,
+    "end": 201,
+    "doc": "",
+    "fields": [
+     {
+      "name": "repo_id",
+      "type": "string",
+      "number": 1,
+      "line": 199,
+      "doc": ""
+     },
+     {
+      "name": "operation",
+      "type": "Operation",
+      "number": 2,
+      "line": 200,
+      "doc": ""
+     }
+    ]
+   },
+   {
+    "name": "WriteOperationResponse",
+    "line": 203,
+    "end": 205,
+    "doc": "",
+    "fields": [
+     {
+      "name": "operation_id",
+      "type": "bytes",
+      "number": 1,
+      "line": 204,
+      "doc": ""
+     }
+    ]
+   },
+   {
+    "name": "ResolveOperationPrefixRequest",
+    "line": 214,
+    "end": 218,
+    "doc": "",
+    "fields": [
+     {
+      "name": "repo_id",
+      "type": "string",
+      "number": 1,
+      "line": 215,
+      "doc": ""
+     },
+     {
+      "name": "hex_prefix",
+      "type": "string",
+      "number": 2,
+      "line": 217,
+      "doc": "Lowercase hexadecimal prefix string (0 to 32 hex characters)."
+     }
+    ]
+   },
+   {
+    "name": "ResolveOperationPrefixResponse",
+    "line": 220,
+    "end": 224,
+    "doc": "",
+    "fields": [
+     {
+      "name": "status",
+      "type": "PrefixResolutionStatus",
+      "number": 1,
+      "line": 221,
+      "doc": ""
+     },
+     {
+      "name": "matched_operation_id",
+      "type": "bytes",
+      "number": 2,
+      "line": 223,
+      "doc": "Populated when `status == PREFIX_RESOLUTION_SINGLE_MATCH`."
+     }
+    ]
+   },
+   {
+    "name": "ReadViewRequest",
+    "line": 226,
+    "end": 229,
+    "doc": "",
+    "fields": [
+     {
+      "name": "repo_id",
+      "type": "string",
+      "number": 1,
+      "line": 227,
+      "doc": ""
+     },
+     {
+      "name": "view_id",
+      "type": "bytes",
+      "number": 2,
+      "line": 228,
+      "doc": ""
+     }
+    ]
+   },
+   {
+    "name": "ReadViewResponse",
+    "line": 231,
+    "end": 234,
+    "doc": "",
+    "fields": [
+     {
+      "name": "view_id",
+      "type": "bytes",
+      "number": 1,
+      "line": 232,
+      "doc": ""
+     },
+     {
+      "name": "view",
+      "type": "View",
+      "number": 2,
+      "line": 233,
+      "doc": ""
+     }
+    ]
+   },
+   {
+    "name": "WriteViewRequest",
+    "line": 236,
+    "end": 239,
+    "doc": "",
+    "fields": [
+     {
+      "name": "repo_id",
+      "type": "string",
+      "number": 1,
+      "line": 237,
+      "doc": ""
+     },
+     {
+      "name": "view",
+      "type": "View",
+      "number": 2,
+      "line": 238,
+      "doc": ""
+     }
+    ]
+   },
+   {
+    "name": "WriteViewResponse",
+    "line": 241,
+    "end": 243,
+    "doc": "",
+    "fields": [
+     {
+      "name": "view_id",
+      "type": "bytes",
+      "number": 1,
+      "line": 242,
+      "doc": ""
+     }
+    ]
+   },
+   {
+    "name": "GetOpHeadsRequest",
+    "line": 245,
+    "end": 247,
+    "doc": "",
+    "fields": [
+     {
+      "name": "repo_id",
+      "type": "string",
+      "number": 1,
+      "line": 246,
+      "doc": ""
+     }
+    ]
+   },
+   {
+    "name": "GetOpHeadsResponse",
+    "line": 249,
+    "end": 251,
+    "doc": "",
+    "fields": [
+     {
+      "name": "op_head_ids",
+      "type": "repeated bytes",
+      "number": 1,
+      "line": 250,
+      "doc": ""
+     }
+    ]
+   },
+   {
+    "name": "UpdateOpHeadsRequest",
+    "line": 253,
+    "end": 257,
+    "doc": "",
+    "fields": [
+     {
+      "name": "repo_id",
+      "type": "string",
+      "number": 1,
+      "line": 254,
+      "doc": ""
+     },
+     {
+      "name": "old_op_head_ids",
+      "type": "repeated bytes",
+      "number": 2,
+      "line": 255,
+      "doc": ""
+     },
+     {
+      "name": "new_op_head_id",
+      "type": "bytes",
+      "number": 3,
+      "line": 256,
+      "doc": ""
+     }
+    ]
+   },
+   {
+    "name": "UpdateOpHeadsResponse",
+    "line": 259,
+    "end": 261,
+    "doc": "",
+    "fields": [
+     {
+      "name": "current_op_head_ids",
+      "type": "repeated bytes",
+      "number": 1,
+      "line": 260,
+      "doc": ""
+     }
+    ]
+   },
+   {
+    "name": "ReconcileOpHeadsRequest",
+    "line": 263,
+    "end": 265,
+    "doc": "",
+    "fields": [
+     {
+      "name": "repo_id",
+      "type": "string",
+      "number": 1,
+      "line": 264,
+      "doc": ""
+     }
+    ]
+   },
+   {
+    "name": "ReconcileOpHeadsResponse",
+    "line": 267,
+    "end": 280,
+    "doc": "",
+    "fields": [
+     {
+      "name": "op_head",
+      "type": "bytes",
+      "number": 1,
+      "line": 270,
+      "doc": "Resolved 16-byte `OperationId` when `client_resolution_required == false` (empty when `client_resolution_required == true`)."
+     },
+     {
+      "name": "client_resolution_required",
+      "type": "bool",
+      "number": 2,
+      "line": 275,
+      "doc": "True when cross-branch commit rewrites or abandonments require client-side descendant rebasing against `current_op_head_ids`, or when the per-repository reconciliation kill switch is in bypass mode on divergent heads."
+     },
+     {
+      "name": "current_op_head_ids",
+      "type": "repeated bytes",
+      "number": 3,
+      "line": 279,
+      "doc": "Active 16-byte operation head IDs after the call (`[op_head]` when `client_resolution_required == false`, or the unreconciled heads when `client_resolution_required == true`)."
+     }
+    ]
+   },
+   {
+    "name": "PublishOperationRequest",
+    "line": 282,
+    "end": 289,
+    "doc": "",
+    "fields": [
+     {
+      "name": "repo_id",
+      "type": "string",
+      "number": 1,
+      "line": 283,
+      "doc": ""
+     },
+     {
+      "name": "view",
+      "type": "View",
+      "number": 2,
+      "line": 284,
+      "doc": ""
+     },
+     {
+      "name": "operation",
+      "type": "Operation",
+      "number": 3,
+      "line": 285,
+      "doc": ""
+     },
+     {
+      "name": "old_op_head_ids",
+      "type": "repeated bytes",
+      "number": 4,
+      "line": 286,
+      "doc": ""
+     },
+     {
+      "name": "workspace",
+      "type": "WorkspaceUpdate",
+      "number": 5,
+      "line": 288,
+      "doc": "Optional: the workspace record to move in the same transaction."
+     }
+    ]
+   },
+   {
+    "name": "WorkspaceUpdate",
+    "line": 292,
+    "end": 304,
+    "doc": "A workspace record to move together with a published operation.",
+    "fields": [
+     {
+      "name": "workspace",
+      "type": "jj_server.workspace.WorkspaceState",
+      "number": 1,
+      "line": 295,
+      "doc": "The record to write. `repo_id` must equal the request's, and `operation_id` the published operation's id."
+     },
+     {
+      "name": "expected_operation_id",
+      "type": "bytes",
+      "number": 2,
+      "line": 299,
+      "doc": "The operation the record must be at: `b\"\"` (0 bytes) if it must not exist yet, else a 16-byte `OperationId` (including `ROOT_OPERATION_ID`), as `UpdateWorkspaceRequest.expected_operation_id`."
+     },
+     {
+      "name": "request_id",
+      "type": "bytes",
+      "number": 3,
+      "line": 303,
+      "doc": "Optional idempotency key, as `UpdateWorkspaceRequest.request_id`. Empty: the server derives one from the operation id and `workspace`, which only the client that created the operation sends."
+     }
+    ]
+   },
+   {
+    "name": "PublishOperationResponse",
+    "line": 306,
+    "end": 320,
+    "doc": "",
+    "fields": [
+     {
+      "name": "view_id",
+      "type": "bytes",
+      "number": 1,
+      "line": 307,
+      "doc": ""
+     },
+     {
+      "name": "operation_id",
+      "type": "bytes",
+      "number": 2,
+      "line": 308,
+      "doc": ""
+     },
+     {
+      "name": "current_op_head_ids",
+      "type": "repeated bytes",
+      "number": 3,
+      "line": 309,
+      "doc": ""
+     },
+     {
+      "name": "workspace",
+      "type": "jj_server.workspace.WorkspaceState",
+      "number": 4,
+      "line": 315,
+      "doc": "With `PublishOperationRequest.workspace`: the normalized record now persisted. On a replay, this call's normalized record, as the earlier call persisted it; another client may have moved or deleted it since. A client that sent `workspace` and gets no `workspace` back is talking to a server that ignored it, and must treat the record as not moved."
+     },
+     {
+      "name": "replayed",
+      "type": "bool",
+      "number": 5,
+      "line": 319,
+      "doc": "With `PublishOperationRequest.workspace`: `true` when the call was a replay of an earlier call with the same request id (or, without one, of the same operation and record), so it changed nothing."
+     }
+    ]
+   },
+   {
+    "name": "OperationMetadata",
+    "line": 324,
+    "end": 333,
+    "doc": "Operation metadata. `attributes` map keys are sorted server-side before hashing.",
+    "fields": [
+     {
+      "name": "start_time_millis",
+      "type": "int64",
+      "number": 1,
+      "line": 325,
+      "doc": ""
+     },
+     {
+      "name": "end_time_millis",
+      "type": "int64",
+      "number": 2,
+      "line": 326,
+      "doc": ""
+     },
+     {
+      "name": "description",
+      "type": "string",
+      "number": 3,
+      "line": 327,
+      "doc": ""
+     },
+     {
+      "name": "is_snapshot",
+      "type": "bool",
+      "number": 4,
+      "line": 328,
+      "doc": ""
+     },
+     {
+      "name": "workspace_name",
+      "type": "optional string",
+      "number": 5,
+      "line": 329,
+      "doc": ""
+     },
+     {
+      "name": "hostname",
+      "type": "string",
+      "number": 6,
+      "line": 330,
+      "doc": ""
+     },
+     {
+      "name": "username",
+      "type": "string",
+      "number": 7,
+      "line": 331,
+      "doc": ""
+     },
+     {
+      "name": "attributes",
+      "type": "map<string, string>",
+      "number": 8,
+      "line": 332,
+      "doc": ""
+     }
+    ]
+   },
+   {
+    "name": "CommitPredecessors",
+    "line": 335,
+    "end": 338,
+    "doc": "",
+    "fields": [
+     {
+      "name": "commit_id",
+      "type": "bytes",
+      "number": 1,
+      "line": 336,
+      "doc": ""
+     },
+     {
+      "name": "predecessor_ids",
+      "type": "repeated bytes",
+      "number": 2,
+      "line": 337,
+      "doc": ""
+     }
+    ]
+   },
+   {
+    "name": "Operation",
+    "line": 340,
+    "end": 346,
+    "doc": "",
+    "fields": [
+     {
+      "name": "view_id",
+      "type": "bytes",
+      "number": 1,
+      "line": 341,
+      "doc": ""
+     },
+     {
+      "name": "parents",
+      "type": "repeated bytes",
+      "number": 2,
+      "line": 342,
+      "doc": ""
+     },
+     {
+      "name": "metadata",
+      "type": "OperationMetadata",
+      "number": 3,
+      "line": 343,
+      "doc": ""
+     },
+     {
+      "name": "commit_predecessors",
+      "type": "repeated CommitPredecessors",
+      "number": 4,
+      "line": 344,
+      "doc": ""
+     },
+     {
+      "name": "commit_predecessors_set",
+      "type": "bool",
+      "number": 5,
+      "line": 345,
+      "doc": ""
+     }
+    ]
+   },
+   {
+    "name": "RefTargetTerm",
+    "line": 348,
+    "end": 350,
+    "doc": "",
+    "fields": [
+     {
+      "name": "commit_id",
+      "type": "bytes",
+      "number": 1,
+      "line": 349,
+      "doc": ""
+     }
+    ]
+   },
+   {
+    "name": "RefTarget",
+    "line": 352,
+    "end": 355,
+    "doc": "",
+    "fields": [
+     {
+      "name": "removes",
+      "type": "repeated RefTargetTerm",
+      "number": 1,
+      "line": 353,
+      "doc": ""
+     },
+     {
+      "name": "adds",
+      "type": "repeated RefTargetTerm",
+      "number": 2,
+      "line": 354,
+      "doc": ""
+     }
+    ]
+   },
+   {
+    "name": "RemoteRef",
+    "line": 357,
+    "end": 360,
+    "doc": "",
+    "fields": [
+     {
+      "name": "target",
+      "type": "RefTarget",
+      "number": 1,
+      "line": 358,
+      "doc": ""
+     },
+     {
+      "name": "is_tracked",
+      "type": "bool",
+      "number": 2,
+      "line": 359,
+      "doc": ""
+     }
+    ]
+   },
+   {
+    "name": "View",
+    "line": 374,
+    "end": 384,
+    "doc": "Repository state snapshot. Map fields are hashed in deterministic key-sorted order by the server.\nMilestone 1 scope: local/remote tags (`local_tags`, `remote_views[*].tags`) and Git refs/HEADs (`git_refs`, `git_heads`) are deferred post-M1 and have no wire fields here. `view_to_proto` fails closed with an explicit error on non-empty tags or Git refs rather than silently dropping them (and `view_from_proto` decodes absent wire fields as empty while failing closed on malformed keys or targets). This guard only covers paths going through `jj_lib::op_store::View` conversions; callers that construct `View` protos directly (such as `git_bridge`) bypass it and must handle unsupported refs explicitly.",
+    "fields": [
+     {
+      "name": "head_ids",
+      "type": "repeated bytes",
+      "number": 1,
+      "line": 375,
+      "doc": ""
+     },
+     {
+      "name": "wc_commit_ids",
+      "type": "map<string, bytes>",
+      "number": 2,
+      "line": 376,
+      "doc": ""
+     },
+     {
+      "name": "local_bookmarks",
+      "type": "map<string, RefTarget>",
+      "number": 3,
+      "line": 377,
+      "doc": ""
+     },
+     {
+      "name": "remote_bookmarks",
+      "type": "map<string, RemoteRef>",
+      "number": 4,
+      "line": 383,
+      "doc": "Keyed as `\"<bookmark>@<remote>\"` with non-empty bookmark and remote names. Decoders split on the last `'@'` (`rsplit_once('@')`) and reject malformed keys lacking `'@'` or with empty bookmark/remote halves, so bookmark names may contain `'@'` while empty or `'@'`-containing remote names are rejected on encode (`view_to_proto`) to prevent misparsing."
+     }
+    ]
+   }
+  ],
+  "enums": [
+   {
+    "name": "PrefixResolutionStatus",
+    "line": 207,
+    "end": 212,
+    "doc": "",
+    "values": [
+     {
+      "name": "PREFIX_RESOLUTION_STATUS_UNSPECIFIED",
+      "number": 0,
+      "line": 208,
+      "doc": ""
+     },
+     {
+      "name": "PREFIX_RESOLUTION_NO_MATCH",
+      "number": 1,
+      "line": 209,
+      "doc": ""
+     },
+     {
+      "name": "PREFIX_RESOLUTION_SINGLE_MATCH",
+      "number": 2,
+      "line": 210,
+      "doc": ""
+     },
+     {
+      "name": "PREFIX_RESOLUTION_AMBIGUOUS_MATCH",
+      "number": 3,
+      "line": 211,
+      "doc": ""
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "slug": "workspace",
+  "path": "common/proto/workspace.proto",
+  "package": "jj_server.workspace",
+  "services": [
+   {
+    "name": "WorkspaceService",
+    "line": 112,
+    "end": 140,
+    "doc": "Server-tracked workspace and working-copy state service backing `JjServerWorkingCopy` and virtual filesystem workspace mounts.\nPrimary Key & Identity Model:\n- Workspace records are keyed solely by `(repo_id, workspace_name)`, matching `jj_lib`'s `View.wc_commit_ids` map so each workspace name has a single record per repository. Unconditional `UpdateWorkspace` calls (omitting `expected_operation_id`) are last-writer-wins; callers that want to detect collisions when creating a workspace can pass `expected_operation_id = \"\"` for create-only CAS.\n- `WorkspaceState.user` is a mutable non-key attribute accepting arbitrary non-prescriptive human, agent, service-account, or empty identifiers (do not require email format).\nOrdering, Idempotency & Isolation Contract:\n- Clients MUST persist any non-root `Operation` (and its `View`), non-root `Commit`, and non-empty `Tree` records before calling `UpdateWorkspace`.\n- When `UpdateWorkspaceRequest.expected_operation_id` is omitted, `UpdateWorkspace` executes as an idempotent last-writer-wins upsert keyed by `(repo_id, workspace_name)` (suitable when writers serialize locally via `.jj/working_copy/working_copy.lock`), updating `user` along with checkout fields. When `expected_operation_id` is set, `UpdateWorkspace` executes an atomic compare-and-swap under serializable isolation (`b\"\"` requires the record to be absent; a 16-byte `OperationId` requires an existing record with that normalized `operation_id`), succeeding idempotently when the persisted record already equals the full normalized target `WorkspaceState` (including `user`), updating `user` and checkout fields on a valid CAS, and returning `ABORTED` on concurrent conflict. Because the precondition compares `operation_id`, it guards transitions that advance `operation_id`; concurrent updates that retain the same `operation_id` (such as same-operation sparse-pattern or `user` updates) both satisfy the precondition and follow last-writer-wins.\n- `CheckWorkingCopyChanges` reads committed workspace and commit records for `(repo_id, workspace_name)`, and `ListWorkspaces` uses keyset cursor resumption strictly after `workspace_name` in UTF-8 / `COLLATE \"C\"` byte order.\n- `DeleteWorkspace` is advisory and idempotent, returning `OK` with `existed = false` when `(repo_id, workspace_name)` or `repo_id` is absent.\n- A retry after an unknown outcome can undo another client's change made in between (recreate a workspace deleted since, move back a record moved since, delete a workspace recreated since), as the server can't tell it from a new call. `UpdateWorkspace` and `DeleteWorkspace` take an optional `request_id`: with it, a retry of a call that succeeded replays its answer and changes nothing.\nStatus Codes:\n- `UNAUTHENTICATED`: Server requires authentication (static Bearer token, OIDC JWT, or Kubernetes `TokenReview`) and request metadata lacks a valid `authorization: Bearer <token>` credential.\n- `PERMISSION_DENIED`: Authenticated caller is not permitted to invoke the method (for example a `worker-for-actor` credential calling a mutating RPC, or an OIDC actor targeting a disallowed `repo_id` when actor suffix enforcement is enabled).\n- `NOT_FOUND`: `repo_id` is unregistered on `GetWorkspace`, `UpdateWorkspace`, `ListWorkspaces`, or `CheckWorkingCopyChanges`, or `CheckWorkingCopyChanges` targets an unknown workspace or commit. `GetWorkspace` returns `OK` with `workspace = None` when `repo_id` is registered but `workspace_name` does not exist.\n- `INVALID_ARGUMENT`: Missing `workspace` payload; empty or invalid `repo_id` (`1..=128` ASCII `[A-Za-z0-9._-]`, excluding `\".\"` and `\"..\"`); empty `workspace_name`, or a non-empty `user` or `workspace_name` that is whitespace-only, exceeds 256 bytes, or contains control characters (including `'\\0'`; `'/'` is permitted in `workspace_name` to match upstream `jj` workspace names such as `feature/foo`, and `user` is non-prescriptive and accepts arbitrary human, agent, service-account, or empty `\"\"` identifiers); invalid digest byte lengths on `commit_id`, `operation_id`, `expected_operation_id`, `tree_id`, or `tree_ids`; empty resolved `commit_id`; requests where both `tree_id` and `tree_ids` are empty, where both are non-empty and `tree_id != tree_ids[0]`, or where `tree_ids` has an even length or exceeds 1,025 terms; `conflict_labels` containing `'\\n'`, having a mismatched count, or exceeding 64 KiB of combined UTF-8 bytes; malformed `RepoPath` internal strings in `sparse_patterns` (leading or trailing `'/'`, `\"//\"`, `'\\0'`, any `'/'`-delimited component equal to `\".\"` or `\"..\"`, more than 4,096 entries, or more than 256 KiB of combined UTF-8 bytes); or malformed `ListWorkspacesRequest.page_token`.\n- `FAILED_PRECONDITION`: `UpdateWorkspace` specifies a non-empty, non-root `operation_id` whose `Operation` or non-root `View` has not been persisted yet, a non-`ROOT_COMMIT_ID` resolved `commit_id` absent from the repository's project store, any non-`EMPTY_TREE_ID` entry in `tree_ids` absent from the repository's project store, or `repo_id` was concurrently deleted and re-bound to a different `project_id` during `UpdateWorkspace` or `CheckWorkingCopyChanges`.\n- `ABORTED`: `UpdateWorkspace` specified `expected_operation_id`, and the persisted workspace record neither matched `expected_operation_id` nor equaled the normalized target `WorkspaceState` (including `user`).\n- `DEADLINE_EXCEEDED`: Request exceeded the client's `grpc-timeout` or the server's default RPC deadline. On mutating or CAS RPCs (`UpdateWorkspace`, `DeleteWorkspace`), the outcome is unknown (a commit may still have completed); check state (for example via `GetWorkspace`) or safely retry idempotent RPCs.\n- `UNAVAILABLE`: Transient storage or authentication backend (OIDC discovery/JWKS or Kubernetes `TokenReview`) unavailability; callers may safely retry idempotent RPCs.",
+    "rpcs": [
+     {
+      "name": "GetWorkspace",
+      "line": 115,
+      "end": 115,
+      "doc": "Reads persisted workspace checkout metadata for `(repo_id, workspace_name)`. Returns `OK` with `workspace = None` when absent.",
+      "request": "GetWorkspaceRequest",
+      "request_stream": false,
+      "response": "GetWorkspaceResponse",
+      "response_stream": false,
+      "server": [
+       "server/src/workspace/mod.rs",
+       373,
+       385
+      ],
+      "daemon": [
+       "daemon/src/service/workspace.rs",
+       39,
+       55
+      ]
+     },
+     {
+      "name": "UpdateWorkspace",
+      "line": 121,
+      "end": 121,
+      "doc": "Upserts workspace checkout metadata (`user`, `commit_id`, `operation_id`, `tree_id` / `tree_ids`, `conflict_labels`, and `sparse_patterns`) keyed by `(repo_id, workspace_name)` after a local or VFS working-copy transaction finishes.",
+      "request": "UpdateWorkspaceRequest",
+      "request_stream": false,
+      "response": "UpdateWorkspaceResponse",
+      "response_stream": false,
+      "server": [
+       "server/src/workspace/mod.rs",
+       387,
+       519
+      ],
+      "daemon": [
+       "daemon/src/service/workspace.rs",
+       57,
+       75
+      ]
+     },
+     {
+      "name": "ListWorkspaces",
+      "line": 128,
+      "end": 128,
+      "doc": "Lists registered workspaces in `repo_id` ordered lexicographically by `workspace_name` (UTF-8 / `COLLATE \"C\"` byte order), with cursor pagination via `page_size` (`0` uses the server default, clamped to a server-configured ceiling and a 2 MiB serialized page byte budget, always returning at least one record) and `page_token`.",
+      "request": "ListWorkspacesRequest",
+      "request_stream": false,
+      "response": "ListWorkspacesResponse",
+      "response_stream": false,
+      "server": [
+       "server/src/workspace/mod.rs",
+       521,
+       558
+      ],
+      "daemon": [
+       "daemon/src/service/workspace.rs",
+       77,
+       95
+      ]
+     },
+     {
+      "name": "CheckWorkingCopyChanges",
+      "line": 135,
+      "end": 136,
+      "doc": "Compares the workspace's recorded `Merge<TreeId>` terms against `WorkspaceState.commit_id`'s root tree (synthesizing `[EMPTY_TREE_ID]` when `commit_id == ROOT_COMMIT_ID`, and preserving conflicted checkout sides) for `(repo_id, workspace_name)`. The server only sees recorded snapshots, so edits that no jj command has snapshotted yet are not detected.",
+      "request": "CheckWorkingCopyChangesRequest",
+      "request_stream": false,
+      "response": "CheckWorkingCopyChangesResponse",
+      "response_stream": false,
+      "server": [
+       "server/src/workspace/mod.rs",
+       560,
+       616
+      ],
+      "daemon": [
+       "daemon/src/service/workspace.rs",
+       97,
+       115
+      ]
+     },
+     {
+      "name": "DeleteWorkspace",
+      "line": 139,
+      "end": 139,
+      "doc": "Removes a workspace record keyed by `(repo_id, workspace_name)`.",
+      "request": "DeleteWorkspaceRequest",
+      "request_stream": false,
+      "response": "DeleteWorkspaceResponse",
+      "response_stream": false,
+      "server": [
+       "server/src/workspace/mod.rs",
+       618,
+       648
+      ],
+      "daemon": [
+       "daemon/src/service/workspace.rs",
+       117,
+       135
+      ]
+     }
+    ]
+   }
+  ],
+  "messages": [
+   {
+    "name": "WorkspaceState",
+    "line": 142,
+    "end": 193,
+    "doc": "",
+    "fields": [
+     {
+      "name": "repo_id",
+      "type": "string",
+      "number": 1,
+      "line": 143,
+      "doc": ""
+     },
+     {
+      "name": "user",
+      "type": "string",
+      "number": 2,
+      "line": 146,
+      "doc": "Mutable non-key user identifier (optional, non-prescriptive UTF-8 string up to 256 bytes accepting human, agent, service-account, or empty identifiers)."
+     },
+     {
+      "name": "workspace_name",
+      "type": "string",
+      "number": 3,
+      "line": 148,
+      "doc": "Repository-scoped workspace name (matches `View.wc_commit_ids` keys)."
+     },
+     {
+      "name": "commit_id",
+      "type": "bytes",
+      "number": 4,
+      "line": 158,
+      "doc": "The workspace's `@` commit. Missing non-root `Operation` or non-root `View` dependencies always fail first with `FAILED_PRECONDITION`. When `commit_id` is non-empty, that explicit client value is authoritative (preserving two-phase VFS snapshots and explicit overrides). When `commit_id` is empty: if `operation_id` is empty or `ROOT_OPERATION_ID`, `UpdateWorkspace` defaults `commit_id` to `ROOT_COMMIT_ID`; otherwise `UpdateWorkspace` derives `commit_id` from the persisted operation's `View.wc_commit_ids[workspace_name]` (returning `INVALID_ARGUMENT` if that `View` has no entry for `workspace_name`)."
+     },
+     {
+      "name": "operation_id",
+      "type": "bytes",
+      "number": 5,
+      "line": 161,
+      "doc": "Last reconciled 16-byte `OperationId` (`b\"\"` normalizes to `ROOT_OPERATION_ID` in persisted and returned records)."
+     },
+     {
+      "name": "tree_id",
+      "type": "bytes",
+      "number": 6,
+      "line": 168,
+      "doc": "Legacy single-tree form retained for backwards compatibility with initial PoC clients and schemas. New clients should use `tree_ids`; at least one of `tree_id` or `tree_ids` MUST be populated, and if both are non-empty `tree_id` MUST equal `tree_ids[0]` (`INVALID_ARGUMENT` otherwise). Servers normalize `tree_id = tree_ids[0]` when `tree_id` is empty and `tree_ids = [tree_id]` when `tree_ids` is empty."
+     },
+     {
+      "name": "sparse_patterns",
+      "type": "repeated string",
+      "number": 7,
+      "line": 173,
+      "doc": "Checked-out `RepoPath` internal strings (`\"\"` denotes the repository root checking out all files; `[]` with `sparse_patterns_set = true` denotes an empty `jj sparse set --clear` checkout, while `[]` with `sparse_patterns_set = false` defaults to `[\"\"]`)."
+     },
+     {
+      "name": "tree_ids",
+      "type": "repeated bytes",
+      "number": 8,
+      "line": 177,
+      "doc": "Full `Merge<TreeId>` term list (1 element when resolved, odd >= 3 when conflicted). Normalized symmetrically with `tree_id` so persisted and returned records always carry an odd-length list (`>= 1`)."
+     },
+     {
+      "name": "conflict_labels",
+      "type": "repeated string",
+      "number": 9,
+      "line": 185,
+      "doc": "Optional conflict marker labels corresponding to `tree_ids`. Must be empty or have length equal to `tree_ids.len()` (`INVALID_ARGUMENT` otherwise, preventing client-side panics in `jj_lib`'s `Merge::from_vec` / `MergedTree::new`). Labels must not contain `'\\n'`. All-empty lists are canonicalized and stored as `[]`; partially empty lists on conflicted trees are preserved as-is, and non-empty labels on a resolved 1-tree workspace return `INVALID_ARGUMENT`."
+     },
+     {
+      "name": "sparse_patterns_set",
+      "type": "bool",
+      "number": 10,
+      "line": 192,
+      "doc": "Distinguishes an explicit empty `sparse_patterns` checkout (`jj sparse set --clear`, `sparse_patterns = []` with `sparse_patterns_set = true`) from an omitted proto3 field (`sparse_patterns = []` with `sparse_patterns_set = false`, normalized to `[\"\"]`). Non-empty `sparse_patterns` lists are always preserved, and persisted/returned records always set `sparse_patterns_set = true`."
+     }
+    ]
+   },
+   {
+    "name": "GetWorkspaceRequest",
+    "line": 195,
+    "end": 200,
+    "doc": "",
+    "fields": [
+     {
+      "name": "repo_id",
+      "type": "string",
+      "number": 1,
+      "line": 198,
+      "doc": ""
+     },
+     {
+      "name": "workspace_name",
+      "type": "string",
+      "number": 3,
+      "line": 199,
+      "doc": ""
+     }
+    ],
+    "reserved": [
+     "2",
+     "user"
+    ]
+   },
+   {
+    "name": "GetWorkspaceResponse",
+    "line": 202,
+    "end": 204,
+    "doc": "",
+    "fields": [
+     {
+      "name": "workspace",
+      "type": "WorkspaceState",
+      "number": 1,
+      "line": 203,
+      "doc": ""
+     }
+    ]
+   },
+   {
+    "name": "UpdateWorkspaceRequest",
+    "line": 206,
+    "end": 229,
+    "doc": "",
+    "fields": [
+     {
+      "name": "workspace",
+      "type": "WorkspaceState",
+      "number": 1,
+      "line": 207,
+      "doc": ""
+     },
+     {
+      "name": "expected_operation_id",
+      "type": "optional bytes",
+      "number": 2,
+      "line": 218,
+      "doc": "Optional optimistic concurrency precondition for lockless VFS or remote sandbox writers. Omit (`None`) for unconditional last-writer-wins upsert; set to `b\"\"` (0 bytes) for create-only (must not exist yet); or set to a 16-byte `OperationId` (including `ROOT_OPERATION_ID`) to require that the existing record's normalized `operation_id` matches (`ABORTED` on mismatch, idempotent `OK` if the persisted record already equals the normalized `workspace` including `user`). Guards transitions that advance `operation_id`; concurrent updates that keep the same `operation_id` both satisfy the precondition and follow last-writer-wins (updating `user` and checkout fields)."
+     },
+     {
+      "name": "request_id",
+      "type": "bytes",
+      "number": 3,
+      "line": 228,
+      "doc": "Optional idempotency key, up to 64 bytes (a random 16-byte UUID is typical). Send the same `request_id` on every retry of one call, and a new one for every new call. A call that succeeds stores a receipt for it in the same transaction, for 7 days; a retry that finds the receipt is a replay: it returns `OK` with its normalized `workspace` and changes nothing, without checking `expected_operation_id`, so a record that another client moved or deleted since is not moved again or recreated. The same `request_id` with a different `workspace` is `INVALID_ARGUMENT`. Empty: no receipt, as before."
+     }
+    ]
+   },
+   {
+    "name": "UpdateWorkspaceResponse",
+    "line": 231,
+    "end": 244,
+    "doc": "",
+    "fields": [
+     {
+      "name": "success",
+      "type": "bool",
+      "number": 1,
+      "line": 234,
+      "doc": "Always `true` when the RPC succeeds (`OK`); failures return gRPC status codes. Retained for backwards compatibility with initial PoC clients."
+     },
+     {
+      "name": "workspace",
+      "type": "WorkspaceState",
+      "number": 2,
+      "line": 239,
+      "doc": "The normalized `WorkspaceState` persisted by the server (including any server-derived `commit_id`, normalized `operation_id`, `tree_ids`, canonicalized `conflict_labels`, and `sparse_patterns`), avoiding a follow-up `GetWorkspace` round-trip."
+     },
+     {
+      "name": "replayed",
+      "type": "bool",
+      "number": 3,
+      "line": 243,
+      "doc": "`true` when the call was a replay of an earlier call with the same `request_id`: it changed nothing, and `workspace` is the record as that call wrote it, which another client may have moved or deleted since."
+     }
+    ]
+   },
+   {
+    "name": "ListWorkspacesRequest",
+    "line": 246,
+    "end": 255,
+    "doc": "",
+    "fields": [
+     {
+      "name": "repo_id",
+      "type": "string",
+      "number": 1,
+      "line": 247,
+      "doc": ""
+     },
+     {
+      "name": "page_size",
+      "type": "uint32",
+      "number": 2,
+      "line": 250,
+      "doc": "Maximum number of workspace records to return (`0` uses the server default, clamped to a server-configured maximum)."
+     },
+     {
+      "name": "page_token",
+      "type": "string",
+      "number": 3,
+      "line": 254,
+      "doc": "Opaque cursor from a prior `ListWorkspacesResponse.next_page_token` resuming strictly after the last `workspace_name` entry in UTF-8 / `COLLATE \"C\"` byte order."
+     }
+    ]
+   },
+   {
+    "name": "ListWorkspacesResponse",
+    "line": 257,
+    "end": 261,
+    "doc": "",
+    "fields": [
+     {
+      "name": "workspaces",
+      "type": "repeated WorkspaceState",
+      "number": 1,
+      "line": 258,
+      "doc": ""
+     },
+     {
+      "name": "next_page_token",
+      "type": "string",
+      "number": 2,
+      "line": 260,
+      "doc": "Non-empty when additional workspaces remain in `repo_id` after this page."
+     }
+    ]
+   },
+   {
+    "name": "CheckWorkingCopyChangesRequest",
+    "line": 263,
+    "end": 268,
+    "doc": "",
+    "fields": [
+     {
+      "name": "repo_id",
+      "type": "string",
+      "number": 1,
+      "line": 266,
+      "doc": ""
+     },
+     {
+      "name": "workspace_name",
+      "type": "string",
+      "number": 3,
+      "line": 267,
+      "doc": ""
+     }
+    ],
+    "reserved": [
+     "2",
+     "user"
+    ]
+   },
+   {
+    "name": "CheckWorkingCopyChangesResponse",
+    "line": 270,
+    "end": 283,
+    "doc": "",
+    "fields": [
+     {
+      "name": "has_changes",
+      "type": "bool",
+      "number": 1,
+      "line": 273,
+      "doc": "True when `current_tree_ids != commit_tree_ids` across all `Merge<TreeId>` terms."
+     },
+     {
+      "name": "current_tree_id",
+      "type": "bytes",
+      "number": 2,
+      "line": 275,
+      "doc": "Legacy single-tree mirror of `current_tree_ids[0]` for initial PoC readers."
+     },
+     {
+      "name": "commit_tree_id",
+      "type": "bytes",
+      "number": 3,
+      "line": 277,
+      "doc": "Legacy single-tree mirror of `commit_tree_ids[0]` for initial PoC readers."
+     },
+     {
+      "name": "current_tree_ids",
+      "type": "repeated bytes",
+      "number": 4,
+      "line": 279,
+      "doc": "Full `Merge<TreeId>` term list recorded on the workspace."
+     },
+     {
+      "name": "commit_tree_ids",
+      "type": "repeated bytes",
+      "number": 5,
+      "line": 282,
+      "doc": "Full `Merge<TreeId>` term list on `WorkspaceState.commit_id` (`[EMPTY_TREE_ID]` when `commit_id == ROOT_COMMIT_ID`)."
+     }
+    ]
+   },
+   {
+    "name": "DeleteWorkspaceRequest",
+    "line": 285,
+    "end": 295,
+    "doc": "",
+    "fields": [
+     {
+      "name": "repo_id",
+      "type": "string",
+      "number": 1,
+      "line": 288,
+      "doc": ""
+     },
+     {
+      "name": "workspace_name",
+      "type": "string",
+      "number": 3,
+      "line": 289,
+      "doc": ""
+     },
+     {
+      "name": "request_id",
+      "type": "bytes",
+      "number": 4,
+      "line": 294,
+      "doc": "Optional idempotency key, as `UpdateWorkspaceRequest.request_id`. A retry that finds the receipt returns the first call's `existed` and deletes nothing, so a workspace that another client recreated since survives. The same `request_id` with another `workspace_name` is `INVALID_ARGUMENT`."
+     }
+    ],
+    "reserved": [
+     "2",
+     "user"
+    ]
+   },
+   {
+    "name": "DeleteWorkspaceResponse",
+    "line": 297,
+    "end": 304,
+    "doc": "",
+    "fields": [
+     {
+      "name": "existed",
+      "type": "bool",
+      "number": 1,
+      "line": 300,
+      "doc": "`true` when an existing workspace record was deleted; `false` when the workspace or repository did not exist."
+     },
+     {
+      "name": "replayed",
+      "type": "bool",
+      "number": 2,
+      "line": 303,
+      "doc": "`true` when the call was a replay of an earlier call with the same `request_id`: it deleted nothing, and `existed` is that call's answer."
+     }
+    ]
+   }
+  ],
+  "enums": []
+ },
+ {
+  "slug": "workspaces",
+  "path": "common/proto/jj_server/v1/workspaces.proto",
+  "package": "jj_server.v1",
+  "services": [
+   {
+    "name": "Workspaces",
+    "line": 57,
+    "end": 123,
+    "doc": "Server-held working copies for thin `jj` clients. jj-server runs `jj_lib` in-process against its own storage, so a thin client streams file changes and asks the server to snapshot, mutate, and query the repository.\nDurability and Replica Model:\n- The working-copy commit (`@`) of workspace `<repo_id>/<name>` is the repository View's `wc_commit_ids[name]` entry, kept in sync with the `Workspaces` metadata table so any stateless replica can serve requests.\n- Every mutation (OpenWorkspace, RunActions, snapshotting Query, and CloseWorkspace) publishes one operation by compare-and-swap on the repository's operation heads. A losing writer reloads the new head and retries, so concurrent callers on different replicas converge to a single operation head. Divergent heads are merged with `jj_lib` before mutations run (honoring ReconcileKillSwitch).\n- Stateless one-round-trip updates pass `inline_changes` directly on `RunActions` and `Query` (small files <= 1 MiB inline, up to 100 MiB and 10,000 entries per request; larger files pre-uploaded via `jj_server.backend.BackendService.WriteFile`/`WriteFileStream` and referenced by `file_id`). No cross-RPC server buffer or replica affinity is needed.\n- `WriteChanges` and `min_seq` exist only for wire compatibility with the demo thin client; we intend to remove the sequence-number mechanism once callers move to the stateless inline path. Both currently return `UNIMPLEMENTED` on stateless replicas.\nStatus Codes:\n- INVALID_ARGUMENT: malformed identifiers, paths, revsets, action fields, duplicate `inline_changes` paths, empty or >4,096-byte `symlink_target`, invalid `file_id` length, or malformed `expected_wc_commit_id`.\n- NOT_FOUND: unknown repository, commit, or tree.\n- FAILED_PRECONDITION: quarantined/bypassed repository, divergent heads on read-only Query/Checkout, missing pre-uploaded `file_id`, stale working copy (`expected_wc_commit_id` mismatch), or a refused bookmark move.\n- RESOURCE_EXHAUSTED: `inline_changes` exceeds per-file (1 MiB), per-request (100 MiB), or entry count (10,000) limits.\n- UNIMPLEMENTED: `WriteChanges` or `min_seq > 0`.\n- ABORTED: the operation-head compare-and-swap kept losing; safe to retry.\n- PERMISSION_DENIED: the verified caller may not access this repository.",
+    "rpcs": [
+     {
+      "name": "OpenWorkspace",
+      "line": 64,
+      "end": 64,
+      "doc": "OpenWorkspace registers the project and repository when missing, then reopens workspace `<repo_id>/<name>` or creates it with `@` as a new empty commit on `base_commit_id`. Idempotent: reopening without a base returns the existing `@` and publishes no operation; reopening with `base_commit_id` reuses `@` only when `@` already sits on that base, has an empty diff, and has no description (otherwise it creates a new empty `@` on `base_commit_id`).",
+      "request": "OpenWorkspaceRequest",
+      "request_stream": false,
+      "response": "OpenWorkspaceResponse",
+      "response_stream": false,
+      "server": [
+       "server/src/workspace_actions/mod.rs",
+       2117,
+       2209
+      ],
+      "daemon": null
+     },
+     {
+      "name": "WriteChanges",
+      "line": 70,
+      "end": 70,
+      "doc": "WriteChanges exists only for wire compatibility with the demo thin client and returns `UNIMPLEMENTED` on stateless replicas. Use `inline_changes` on `RunActions` and `Query` instead; we plan to remove this RPC and `min_seq` once callers migrate.",
+      "request": "WriteChangesRequest",
+      "request_stream": false,
+      "response": "WriteChangesResponse",
+      "response_stream": false,
+      "server": [
+       "server/src/workspace_actions/mod.rs",
+       2211,
+       2219
+      ],
+      "daemon": null
+     },
+     {
+      "name": "RunActions",
+      "line": 81,
+      "end": 81,
+      "doc": "RunActions applies optional `inline_changes` onto `@`, executes `actions` in one transaction, and publishes one operation. Actions are applied in order and either all land or none do. When `expected_wc_commit_id` is set, it must match `@` before snapshotting and before any actions run (checked on every CAS retry attempt; returns `FAILED_PRECONDITION` on mismatch and `INVALID_ARGUMENT` if malformed). Requires repository write permission (rejects read-only, worker-for-actor, and commit-scoped callers with `PERMISSION_DENIED`) and rejects quarantined repositories with `FAILED_PRECONDITION`. Passing `min_seq > 0` returns `UNIMPLEMENTED`.",
+      "request": "RunActionsRequest",
+      "request_stream": false,
+      "response": "RunActionsResponse",
+      "response_stream": false,
+      "server": [
+       "server/src/workspace_actions/mod.rs",
+       2221,
+       2301
+      ],
+      "daemon": null
+     },
+     {
+      "name": "Query",
+      "line": 97,
+      "end": 97,
+      "doc": "Query applies optional `inline_changes` onto `@` (publishing a snapshot operation only when `@`'s tree changes) and runs a bounded read command (`status`, `diff`, `log`, `show`, `op log`, `evolog`, `resolve`, or `revset`). When `expected_wc_commit_id` is set, it must match `@` before snapshotting or running the query (re-checked on every CAS retry attempt when `inline_changes` is non-empty; returns `FAILED_PRECONDITION` on mismatch and `INVALID_ARGUMENT` if malformed). Always rejects commit-scoped tokens (`PERMISSION_DENIED`). When `inline_changes` is empty, Query runs read-only and is allowed on quarantined repositories; when `inline_changes` is non-empty, Query requires repository write permission (rejecting read-only and worker-for-actor callers with `PERMISSION_DENIED`) and rejects quarantined repositories (`FAILED_PRECONDITION`). Passing `min_seq > 0` returns `UNIMPLEMENTED`.",
+      "request": "QueryRequest",
+      "request_stream": false,
+      "response": "QueryResponse",
+      "response_stream": false,
+      "server": [
+       "server/src/workspace_actions/mod.rs",
+       2303,
+       2419
+      ],
+      "daemon": null
+     },
+     {
+      "name": "Checkout",
+      "line": 102,
+      "end": 102,
+      "doc": "Checkout computes the file changes that transform `from_tree_id` (or the empty tree when unset) into `to_commit_id`'s tree. Read-only and idempotent.",
+      "request": "CheckoutRequest",
+      "request_stream": false,
+      "response": "CheckoutResponse",
+      "response_stream": false,
+      "server": [
+       "server/src/workspace_actions/mod.rs",
+       2421,
+       2614
+      ],
+      "daemon": null
+     },
+     {
+      "name": "CloseWorkspace",
+      "line": 107,
+      "end": 107,
+      "doc": "CloseWorkspace removes the workspace from the repository View and `Workspaces` table while retaining commits and the operation log. Idempotent: closing an unknown workspace returns `closed = false`.",
+      "request": "CloseWorkspaceRequest",
+      "request_stream": false,
+      "response": "CloseWorkspaceResponse",
+      "response_stream": false,
+      "server": [
+       "server/src/workspace_actions/mod.rs",
+       2616,
+       2677
+      ],
+      "daemon": null
+     },
+     {
+      "name": "ReadTree",
+      "line": 114,
+      "end": 114,
+      "doc": "ReadTree lists immediate entries of a Git tree object within `project_id` along with object-metadata sizes without fetching blob bytes. Read-only and idempotent. Returns INVALID_ARGUMENT on malformed IDs or paths, NOT_FOUND on missing projects/trees, PERMISSION_DENIED on scope mismatch, and FAILED_PRECONDITION on raw conflict entries.",
+      "request": "ReadTreeRequest",
+      "request_stream": false,
+      "response": "ReadTreeResponse",
+      "response_stream": false,
+      "server": [
+       "server/src/workspace_actions/mod.rs",
+       2679,
+       2973
+      ],
+      "daemon": null
+     },
+     {
+      "name": "ReadBlob",
+      "line": 122,
+      "end": 122,
+      "doc": "ReadBlob streams raw file bytes for a blob object within `project_id`, supporting optional byte-range reads via `offset` and `length`. Read-only and idempotent. When `offset >= total_size` (or the blob is empty), emits a single empty chunk with `total_size` and `eof = true`. Returns INVALID_ARGUMENT on malformed IDs or paths, NOT_FOUND on missing projects/blobs, and PERMISSION_DENIED on scope mismatch.",
+      "request": "ReadBlobRequest",
+      "request_stream": false,
+      "response": "ReadBlobResponse",
+      "response_stream": true,
+      "server": [
+       "server/src/workspace_actions/mod.rs",
+       2978,
+       3147
+      ],
+      "daemon": null
+     }
+    ]
+   }
+  ],
+  "messages": [
+   {
+    "name": "ChangeEntry",
+    "line": 136,
+    "end": 163,
+    "doc": "ChangeEntry describes a single path-level mutation in a workspace or tree diff.",
+    "fields": [
+     {
+      "name": "path",
+      "type": "string",
+      "number": 1,
+      "line": 138,
+      "doc": "Slash-separated repository-relative path (never `.jj/...`, no leading `/`)."
+     },
+     {
+      "name": "kind",
+      "type": "ChangeKind",
+      "number": 2,
+      "line": 140,
+      "doc": "Kind of entry or deletion."
+     },
+     {
+      "name": "content",
+      "type": "bytes",
+      "number": 3,
+      "line": 145,
+      "doc": "Raw file bytes for CHANGE_KIND_FILE and CHANGE_KIND_EXECUTABLE (<= 1 MiB when sent in `inline_changes`; larger files must be pre-uploaded via `jj_server.backend.BackendService.WriteFile` or `WriteFileStream` and referenced by `file_id`). Mutually exclusive with `file_id`."
+     },
+     {
+      "name": "symlink_target",
+      "type": "string",
+      "number": 4,
+      "line": 148,
+      "doc": "UTF-8 target path for CHANGE_KIND_SYMLINK (non-empty, <= 4,096 bytes, no NUL bytes)."
+     },
+     {
+      "name": "executable",
+      "type": "bool",
+      "number": 5,
+      "line": 154,
+      "doc": "Executable bit for file entries. In `inline_changes` for file entries (`CHANGE_KIND_FILE` or `CHANGE_KIND_EXECUTABLE`), executable status uses logical OR: a file is stored as executable when either `kind == CHANGE_KIND_EXECUTABLE` or `executable == true`. In server diffs, `executable` is always true iff `kind == CHANGE_KIND_EXECUTABLE`."
+     },
+     {
+      "name": "seq",
+      "type": "int64",
+      "number": 6,
+      "line": 157,
+      "doc": "Monotonic per-workspace sequence number (0 in server-computed diffs and stateless `inline_changes`)."
+     },
+     {
+      "name": "file_id",
+      "type": "bytes",
+      "number": 7,
+      "line": 162,
+      "doc": "Optional pre-uploaded 20-byte Git blob ID for CHANGE_KIND_FILE and CHANGE_KIND_EXECUTABLE in `inline_changes`. Must already exist in the project's content-addressed store (fails with FAILED_PRECONDITION otherwise). Mutually exclusive with `content`."
+     }
+    ]
+   },
+   {
+    "name": "OpenWorkspaceRequest",
+    "line": 165,
+    "end": 176,
+    "doc": "",
+    "fields": [
+     {
+      "name": "project_id",
+      "type": "string",
+      "number": 1,
+      "line": 167,
+      "doc": "Project identifier (e.g. \"demo-workload\"); registered when missing."
+     },
+     {
+      "name": "repo_id",
+      "type": "string",
+      "number": 2,
+      "line": 169,
+      "doc": "Repository identifier within the project; registered when missing."
+     },
+     {
+      "name": "name",
+      "type": "string",
+      "number": 3,
+      "line": 172,
+      "doc": "Workspace name within the repository (empty means \"default\"); must not contain '/'."
+     },
+     {
+      "name": "base_commit_id",
+      "type": "string",
+      "number": 4,
+      "line": 175,
+      "doc": "Base commit hex digest or revset on which to create `@` (empty uses the root commit for a new workspace and keeps `@` for an existing one)."
+     }
+    ]
+   },
+   {
+    "name": "OpenWorkspaceResponse",
+    "line": 178,
+    "end": 190,
+    "doc": "",
+    "fields": [
+     {
+      "name": "workspace_id",
+      "type": "string",
+      "number": 1,
+      "line": 180,
+      "doc": "Canonical workspace identifier (`<repo_id>/<name>`)."
+     },
+     {
+      "name": "wc_commit_id",
+      "type": "string",
+      "number": 2,
+      "line": 182,
+      "doc": "Hex commit ID of the working-copy commit (`@`)."
+     },
+     {
+      "name": "wc_change_id",
+      "type": "string",
+      "number": 3,
+      "line": 184,
+      "doc": "Reverse-hex change ID of `@`."
+     },
+     {
+      "name": "operation_id",
+      "type": "string",
+      "number": 4,
+      "line": 186,
+      "doc": "Operation head hex ID after opening the workspace."
+     },
+     {
+      "name": "tree_id",
+      "type": "string",
+      "number": 5,
+      "line": 189,
+      "doc": "Resolved root tree hex ID of `@`, or empty when `@` has a conflicted/unresolved root tree unsuitable for incremental `Checkout`."
+     }
+    ]
+   },
+   {
+    "name": "WriteChangesRequest",
+    "line": 192,
+    "end": 199,
+    "doc": "",
+    "fields": [
+     {
+      "name": "workspace_id",
+      "type": "string",
+      "number": 1,
+      "line": 194,
+      "doc": "Target workspace identifier (`<repo_id>/<name>`)."
+     },
+     {
+      "name": "first_seq",
+      "type": "int64",
+      "number": 2,
+      "line": 196,
+      "doc": "Sequence number of `changes[0]`; must equal `applied_seq + 1`."
+     },
+     {
+      "name": "changes",
+      "type": "repeated ChangeEntry",
+      "number": 3,
+      "line": 198,
+      "doc": "Consecutive path changes; `changes[i].seq` must equal `first_seq + i`."
+     }
+    ]
+   },
+   {
+    "name": "WriteChangesResponse",
+    "line": 201,
+    "end": 206,
+    "doc": "",
+    "fields": [
+     {
+      "name": "applied_seq",
+      "type": "int64",
+      "number": 1,
+      "line": 203,
+      "doc": "Highest sequence number staged for this workspace."
+     },
+     {
+      "name": "pending_bytes",
+      "type": "int64",
+      "number": 2,
+      "line": 205,
+      "doc": "Total un-snapshotted content bytes staged in the workspace change list."
+     }
+    ]
+   },
+   {
+    "name": "NewAction",
+    "line": 209,
+    "end": 213,
+    "doc": "NewAction creates a new empty commit on `parent_revisions` (`jj new`).",
+    "fields": [
+     {
+      "name": "parent_revisions",
+      "type": "repeated string",
+      "number": 1,
+      "line": 210,
+      "doc": ""
+     },
+     {
+      "name": "message",
+      "type": "string",
+      "number": 2,
+      "line": 211,
+      "doc": ""
+     },
+     {
+      "name": "no_edit",
+      "type": "bool",
+      "number": 3,
+      "line": 212,
+      "doc": ""
+     }
+    ]
+   },
+   {
+    "name": "CommitAction",
+    "line": 217,
+    "end": 220,
+    "doc": "CommitAction finalizes `@` (or selected `paths`) with `message` and advances `@` to a fresh child commit (`jj commit`).",
+    "fields": [
+     {
+      "name": "message",
+      "type": "string",
+      "number": 1,
+      "line": 218,
+      "doc": ""
+     },
+     {
+      "name": "paths",
+      "type": "repeated string",
+      "number": 2,
+      "line": 219,
+      "doc": ""
+     }
+    ]
+   },
+   {
+    "name": "DescribeAction",
+    "line": 223,
+    "end": 226,
+    "doc": "DescribeAction updates the commit description of `revision` (defaults to `@`).",
+    "fields": [
+     {
+      "name": "revision",
+      "type": "string",
+      "number": 1,
+      "line": 224,
+      "doc": ""
+     },
+     {
+      "name": "message",
+      "type": "string",
+      "number": 2,
+      "line": 225,
+      "doc": ""
+     }
+    ]
+   },
+   {
+    "name": "EditAction",
+    "line": 229,
+    "end": 231,
+    "doc": "EditAction checks out `revision` as the working-copy commit `@` (`jj edit`).",
+    "fields": [
+     {
+      "name": "revision",
+      "type": "string",
+      "number": 1,
+      "line": 230,
+      "doc": ""
+     }
+    ]
+   },
+   {
+    "name": "RebaseAction",
+    "line": 235,
+    "end": 242,
+    "doc": "RebaseAction rebases commits (and optionally descendants) onto new parents or inserts them before/after target revisions (`jj rebase`).",
+    "fields": [
+     {
+      "name": "sources",
+      "type": "repeated string",
+      "number": 1,
+      "line": 236,
+      "doc": ""
+     },
+     {
+      "name": "revisions",
+      "type": "repeated string",
+      "number": 2,
+      "line": 237,
+      "doc": ""
+     },
+     {
+      "name": "destinations",
+      "type": "repeated string",
+      "number": 3,
+      "line": 238,
+      "doc": ""
+     },
+     {
+      "name": "insert_after",
+      "type": "repeated string",
+      "number": 4,
+      "line": 239,
+      "doc": ""
+     },
+     {
+      "name": "insert_before",
+      "type": "repeated string",
+      "number": 5,
+      "line": 240,
+      "doc": ""
+     },
+     {
+      "name": "skip_emptied",
+      "type": "bool",
+      "number": 6,
+      "line": 241,
+      "doc": ""
+     }
+    ]
+   },
+   {
+    "name": "SquashAction",
+    "line": 246,
+    "end": 252,
+    "doc": "SquashAction moves changes from `sources` (defaults to `@`) into `destination` (defaults to `@-`) (`jj squash`).",
+    "fields": [
+     {
+      "name": "sources",
+      "type": "repeated string",
+      "number": 1,
+      "line": 247,
+      "doc": ""
+     },
+     {
+      "name": "destination",
+      "type": "string",
+      "number": 2,
+      "line": 248,
+      "doc": ""
+     },
+     {
+      "name": "message",
+      "type": "string",
+      "number": 3,
+      "line": 249,
+      "doc": ""
+     },
+     {
+      "name": "keep_emptied",
+      "type": "bool",
+      "number": 4,
+      "line": 250,
+      "doc": ""
+     },
+     {
+      "name": "paths",
+      "type": "repeated string",
+      "number": 5,
+      "line": 251,
+      "doc": ""
+     }
+    ]
+   },
+   {
+    "name": "AbandonAction",
+    "line": 256,
+    "end": 258,
+    "doc": "AbandonAction abandons `revisions` and rebases descendants onto their parents (`jj abandon`).",
+    "fields": [
+     {
+      "name": "revisions",
+      "type": "repeated string",
+      "number": 1,
+      "line": 257,
+      "doc": ""
+     }
+    ]
+   },
+   {
+    "name": "RestoreAction",
+    "line": 262,
+    "end": 266,
+    "doc": "RestoreAction restores `paths` in `into_revision` (defaults to `@`) from `from_revision` (defaults to `@-`) (`jj restore`).",
+    "fields": [
+     {
+      "name": "from_revision",
+      "type": "string",
+      "number": 1,
+      "line": 263,
+      "doc": ""
+     },
+     {
+      "name": "into_revision",
+      "type": "string",
+      "number": 2,
+      "line": 264,
+      "doc": ""
+     },
+     {
+      "name": "paths",
+      "type": "repeated string",
+      "number": 3,
+      "line": 265,
+      "doc": ""
+     }
+    ]
+   },
+   {
+    "name": "BookmarkSetAction",
+    "line": 271,
+    "end": 275,
+    "doc": "BookmarkSetAction creates or moves local bookmark `name` to `revision` (`jj bookmark set`). Moving backwards or sideways fails with FAILED_PRECONDITION unless `allow_backwards` is set.",
+    "fields": [
+     {
+      "name": "name",
+      "type": "string",
+      "number": 1,
+      "line": 272,
+      "doc": ""
+     },
+     {
+      "name": "revision",
+      "type": "string",
+      "number": 2,
+      "line": 273,
+      "doc": ""
+     },
+     {
+      "name": "allow_backwards",
+      "type": "bool",
+      "number": 3,
+      "line": 274,
+      "doc": ""
+     }
+    ]
+   },
+   {
+    "name": "MergeAction",
+    "line": 280,
+    "end": 284,
+    "doc": "MergeAction creates a multi-parent merge commit across `parent_revisions` with `message`, optionally points `bookmark_name` at it, and moves `@` to a new empty child of the merge.",
+    "fields": [
+     {
+      "name": "parent_revisions",
+      "type": "repeated string",
+      "number": 1,
+      "line": 281,
+      "doc": ""
+     },
+     {
+      "name": "message",
+      "type": "string",
+      "number": 2,
+      "line": 282,
+      "doc": ""
+     },
+     {
+      "name": "bookmark_name",
+      "type": "string",
+      "number": 3,
+      "line": 283,
+      "doc": ""
+     }
+    ]
+   },
+   {
+    "name": "Action",
+    "line": 287,
+    "end": 300,
+    "doc": "Action wraps one typed server-side version control mutation.",
+    "fields": [
+     {
+      "name": "new",
+      "type": "NewAction",
+      "number": 1,
+      "line": 289,
+      "doc": "",
+      "oneof": "action"
+     },
+     {
+      "name": "commit",
+      "type": "CommitAction",
+      "number": 2,
+      "line": 290,
+      "doc": "",
+      "oneof": "action"
+     },
+     {
+      "name": "describe",
+      "type": "DescribeAction",
+      "number": 3,
+      "line": 291,
+      "doc": "",
+      "oneof": "action"
+     },
+     {
+      "name": "edit",
+      "type": "EditAction",
+      "number": 4,
+      "line": 292,
+      "doc": "",
+      "oneof": "action"
+     },
+     {
+      "name": "rebase",
+      "type": "RebaseAction",
+      "number": 5,
+      "line": 293,
+      "doc": "",
+      "oneof": "action"
+     },
+     {
+      "name": "squash",
+      "type": "SquashAction",
+      "number": 6,
+      "line": 294,
+      "doc": "",
+      "oneof": "action"
+     },
+     {
+      "name": "abandon",
+      "type": "AbandonAction",
+      "number": 7,
+      "line": 295,
+      "doc": "",
+      "oneof": "action"
+     },
+     {
+      "name": "restore",
+      "type": "RestoreAction",
+      "number": 8,
+      "line": 296,
+      "doc": "",
+      "oneof": "action"
+     },
+     {
+      "name": "bookmark_set",
+      "type": "BookmarkSetAction",
+      "number": 9,
+      "line": 297,
+      "doc": "",
+      "oneof": "action"
+     },
+     {
+      "name": "merge",
+      "type": "MergeAction",
+      "number": 10,
+      "line": 298,
+      "doc": "",
+      "oneof": "action"
+     }
+    ]
+   },
+   {
+    "name": "RunActionsRequest",
+    "line": 302,
+    "end": 324,
+    "doc": "",
+    "fields": [
+     {
+      "name": "workspace_id",
+      "type": "string",
+      "number": 1,
+      "line": 304,
+      "doc": "Workspace identifier (`<repo_id>/<name>`)."
+     },
+     {
+      "name": "min_seq",
+      "type": "int64",
+      "number": 2,
+      "line": 307,
+      "doc": "Minimum WriteChanges sequence number that must be stored before snapshotting (0 skips the wait). Mutually exclusive with `inline_changes`."
+     },
+     {
+      "name": "actions",
+      "type": "repeated Action",
+      "number": 3,
+      "line": 310,
+      "doc": "Ordered actions executed atomically after snapshotting `@`. An empty list only snapshots."
+     },
+     {
+      "name": "inline_changes",
+      "type": "repeated ChangeEntry",
+      "number": 4,
+      "line": 318,
+      "doc": "Stateless working-copy mutations applied in request order and snapshotted into `@` within this RPC (no cross-RPC server buffer or replica affinity). Capped at 10,000 entries, 1 MiB per inline file, 4,096 bytes per non-empty symlink target, and 100 MiB total inline bytes (also bounded by the server's gRPC max message size, 64 MiB default); larger files must be pre-uploaded via BackendService and referenced by `ChangeEntry.file_id`. Paths must be unique."
+     },
+     {
+      "name": "expected_wc_commit_id",
+      "type": "string",
+      "number": 5,
+      "line": 323,
+      "doc": "Optional hex commit ID that the caller expects `@` to point to before applying `inline_changes` and `actions` (empty skips the check). When set, must be a valid 40-char hex commit digest (`INVALID_ARGUMENT` otherwise), and mismatches fail with `FAILED_PRECONDITION` without mutating `@`."
+     }
+    ]
+   },
+   {
+    "name": "RunActionsResponse",
+    "line": 328,
+    "end": 348,
+    "doc": "The response also carries `x-wc-tree-id` metadata with `@`'s resolved root tree ID when `@` is not conflicted.",
+    "fields": [
+     {
+      "name": "wc_commit_id",
+      "type": "string",
+      "number": 1,
+      "line": 330,
+      "doc": "Working-copy commit hex ID (`@`) after all actions complete."
+     },
+     {
+      "name": "wc_change_id",
+      "type": "string",
+      "number": 2,
+      "line": 332,
+      "doc": "Reverse-hex change ID of the new `@`."
+     },
+     {
+      "name": "operation_id",
+      "type": "string",
+      "number": 3,
+      "line": 334,
+      "doc": "Operation head hex ID after the transaction."
+     },
+     {
+      "name": "output",
+      "type": "string",
+      "number": 4,
+      "line": 336,
+      "doc": "Human-readable summary emitted by the actions."
+     },
+     {
+      "name": "conflicted_paths",
+      "type": "repeated string",
+      "number": 5,
+      "line": 339,
+      "doc": "Paths with unresolved conflicts in `@`, the created commit, or any touched commit that remains visible."
+     },
+     {
+      "name": "working_copy_changes",
+      "type": "repeated ChangeEntry",
+      "number": 6,
+      "line": 342,
+      "doc": "File mutations that transform the caller's pre-action tree into `@`'s new tree; empty when `@`'s content did not change."
+     },
+     {
+      "name": "created_commit_id",
+      "type": "string",
+      "number": 7,
+      "line": 345,
+      "doc": "Primary newly finalized or merged commit hex ID (from `commit`, `merge`, or `new` with `no_edit`)."
+     },
+     {
+      "name": "touched_commit_ids",
+      "type": "repeated string",
+      "number": 8,
+      "line": 347,
+      "doc": "All commit hex IDs created or rewritten during this transaction."
+     }
+    ]
+   },
+   {
+    "name": "QueryRequest",
+    "line": 350,
+    "end": 377,
+    "doc": "",
+    "fields": [
+     {
+      "name": "workspace_id",
+      "type": "string",
+      "number": 1,
+      "line": 352,
+      "doc": "Workspace identifier (`<repo_id>/<name>`)."
+     },
+     {
+      "name": "min_seq",
+      "type": "int64",
+      "number": 2,
+      "line": 356,
+      "doc": "Minimum WriteChanges sequence number that must be visible before running the query (0 skips the wait; non-zero currently returns `UNIMPLEMENTED`). Mutually exclusive with `inline_changes`."
+     },
+     {
+      "name": "command",
+      "type": "string",
+      "number": 3,
+      "line": 359,
+      "doc": "Read command (`status`, `diff`, `log`, `show`, `op log`, `evolog`, `resolve`, or `revset`)."
+     },
+     {
+      "name": "args",
+      "type": "repeated string",
+      "number": 4,
+      "line": 361,
+      "doc": "Command arguments/flags (e.g. `[\"--name-only\"]` or revision expressions)."
+     },
+     {
+      "name": "max_bytes",
+      "type": "int64",
+      "number": 5,
+      "line": 363,
+      "doc": "Maximum UTF-8 byte length of `output` (0 uses the 64 KiB server default)."
+     },
+     {
+      "name": "inline_changes",
+      "type": "repeated ChangeEntry",
+      "number": 6,
+      "line": 370,
+      "doc": "Stateless working-copy mutations applied and snapshotted into `@` within this RPC before running the query (same caps and validation as `RunActionsRequest.inline_changes`). Non-empty `inline_changes` requires repository write permission (rejected for read-only, worker-for-actor, and commit-scoped callers with `PERMISSION_DENIED`) and is rejected on quarantined repositories (`FAILED_PRECONDITION`)."
+     },
+     {
+      "name": "expected_wc_commit_id",
+      "type": "string",
+      "number": 7,
+      "line": 376,
+      "doc": "Optional hex commit ID that the caller expects `@` to point to before applying `inline_changes` or running the query (empty skips the check). When set, must be a valid 40-char hex commit digest (`INVALID_ARGUMENT` otherwise), and mismatches fail with `FAILED_PRECONDITION` without mutating `@`."
+     }
+    ]
+   },
+   {
+    "name": "QueryResponse",
+    "line": 379,
+    "end": 392,
+    "doc": "",
+    "fields": [
+     {
+      "name": "output",
+      "type": "string",
+      "number": 1,
+      "line": 381,
+      "doc": "Bounded CLI text output."
+     },
+     {
+      "name": "exit_code",
+      "type": "int32",
+      "number": 2,
+      "line": 383,
+      "doc": "jj CLI exit code (0 on success)."
+     },
+     {
+      "name": "wc_commit_id",
+      "type": "string",
+      "number": 3,
+      "line": 385,
+      "doc": "Working-copy commit hex ID (`@`) observed by the query."
+     },
+     {
+      "name": "operation_id",
+      "type": "string",
+      "number": 4,
+      "line": 387,
+      "doc": "Operation head hex ID the query ran against."
+     },
+     {
+      "name": "resolved_commit_ids",
+      "type": "repeated string",
+      "number": 5,
+      "line": 389,
+      "doc": "Commit hex IDs the command resolved, in output order."
+     },
+     {
+      "name": "truncated",
+      "type": "bool",
+      "number": 6,
+      "line": 391,
+      "doc": "True when `output` exceeded `max_bytes` and was truncated."
+     }
+    ]
+   },
+   {
+    "name": "CheckoutRequest",
+    "line": 394,
+    "end": 404,
+    "doc": "",
+    "fields": [
+     {
+      "name": "project_id",
+      "type": "string",
+      "number": 1,
+      "line": 396,
+      "doc": "Project identifier owning the commit and tree."
+     },
+     {
+      "name": "repo_id",
+      "type": "string",
+      "number": 2,
+      "line": 399,
+      "doc": "Optional repository identifier, required only when `to_commit_id` is a revset rather than a full hex digest."
+     },
+     {
+      "name": "from_tree_id",
+      "type": "string",
+      "number": 3,
+      "line": 401,
+      "doc": "Root tree hex ID currently materialized on disk (empty means empty tree)."
+     },
+     {
+      "name": "to_commit_id",
+      "type": "string",
+      "number": 4,
+      "line": 403,
+      "doc": "Destination commit hex ID (or revset when `repo_id` is set)."
+     }
+    ]
+   },
+   {
+    "name": "CheckoutResponse",
+    "line": 406,
+    "end": 415,
+    "doc": "",
+    "fields": [
+     {
+      "name": "commit_id",
+      "type": "string",
+      "number": 1,
+      "line": 408,
+      "doc": "Resolved destination commit hex ID."
+     },
+     {
+      "name": "tree_id",
+      "type": "string",
+      "number": 2,
+      "line": 411,
+      "doc": "Resolved destination root tree hex ID, or empty when the destination commit has a conflicted/unresolved root tree unsuitable for incremental `Checkout`."
+     },
+     {
+      "name": "changes",
+      "type": "repeated ChangeEntry",
+      "number": 3,
+      "line": 414,
+      "doc": "Path-level entries transforming `from_tree_id` into `tree_id`: deletes first (deepest paths first), then writes sorted by path."
+     }
+    ]
+   },
+   {
+    "name": "CloseWorkspaceRequest",
+    "line": 417,
+    "end": 420,
+    "doc": "",
+    "fields": [
+     {
+      "name": "workspace_id",
+      "type": "string",
+      "number": 1,
+      "line": 419,
+      "doc": "Workspace identifier (`<repo_id>/<name>`) to close."
+     }
+    ]
+   },
+   {
+    "name": "CloseWorkspaceResponse",
+    "line": 422,
+    "end": 425,
+    "doc": "",
+    "fields": [
+     {
+      "name": "closed",
+      "type": "bool",
+      "number": 1,
+      "line": 424,
+      "doc": "True when the workspace existed in the repository View and was removed."
+     }
+    ]
+   },
+   {
+    "name": "TreeEntry",
+    "line": 438,
+    "end": 454,
+    "doc": "TreeEntry describes one immediate child entry returned by ReadTree.",
+    "fields": [
+     {
+      "name": "name",
+      "type": "string",
+      "number": 1,
+      "line": 440,
+      "doc": "Single path component name (no `/`)."
+     },
+     {
+      "name": "kind",
+      "type": "TreeEntryKind",
+      "number": 2,
+      "line": 442,
+      "doc": "Kind of entry (file, executable, symlink, subtree, or git submodule)."
+     },
+     {
+      "name": "object_id",
+      "type": "string",
+      "number": 3,
+      "line": 446,
+      "doc": "Canonical lowercase hex-encoded Git object ID (40 chars for SHA-1, 64 for SHA-256). For `TREE_ENTRY_KIND_GIT_SUBMODULE`, this is the 40-char lowercase hex gitlink commit ID."
+     },
+     {
+      "name": "size_bytes",
+      "type": "uint64",
+      "number": 4,
+      "line": 449,
+      "doc": "Uncompressed byte length from object metadata (0 for subtrees and git submodules)."
+     },
+     {
+      "name": "executable",
+      "type": "bool",
+      "number": 5,
+      "line": 451,
+      "doc": "True when `kind == TREE_ENTRY_KIND_EXECUTABLE`."
+     },
+     {
+      "name": "symlink_target",
+      "type": "string",
+      "number": 6,
+      "line": 453,
+      "doc": "UTF-8 target path for `TREE_ENTRY_KIND_SYMLINK`; empty for other kinds."
+     }
+    ]
+   },
+   {
+    "name": "ReadTreeRequest",
+    "line": 456,
+    "end": 463,
+    "doc": "",
+    "fields": [
+     {
+      "name": "project_id",
+      "type": "string",
+      "number": 1,
+      "line": 458,
+      "doc": "JJ Server project identifier."
+     },
+     {
+      "name": "tree_id",
+      "type": "string",
+      "number": 2,
+      "line": 460,
+      "doc": "Hex-encoded Git tree object ID (40 chars for SHA-1, 64 for SHA-256)."
+     },
+     {
+      "name": "path",
+      "type": "optional string",
+      "number": 3,
+      "line": 462,
+      "doc": "Optional canonical repository-relative directory path for path-scoped access control."
+     }
+    ]
+   },
+   {
+    "name": "ReadTreeResponse",
+    "line": 465,
+    "end": 470,
+    "doc": "",
+    "fields": [
+     {
+      "name": "tree_id",
+      "type": "string",
+      "number": 1,
+      "line": 467,
+      "doc": "Canonical lowercase hex-encoded tree ID."
+     },
+     {
+      "name": "entries",
+      "type": "repeated TreeEntry",
+      "number": 2,
+      "line": 469,
+      "doc": "Immediate child entries sorted by UTF-8 name."
+     }
+    ]
+   },
+   {
+    "name": "ReadBlobRequest",
+    "line": 472,
+    "end": 483,
+    "doc": "",
+    "fields": [
+     {
+      "name": "project_id",
+      "type": "string",
+      "number": 1,
+      "line": 474,
+      "doc": "JJ Server project identifier."
+     },
+     {
+      "name": "object_id",
+      "type": "string",
+      "number": 2,
+      "line": 476,
+      "doc": "Hex-encoded Git blob object ID (40 chars for SHA-1, 64 for SHA-256)."
+     },
+     {
+      "name": "offset",
+      "type": "uint64",
+      "number": 3,
+      "line": 478,
+      "doc": "Zero-based byte offset to start streaming from."
+     },
+     {
+      "name": "length",
+      "type": "uint64",
+      "number": 4,
+      "line": 480,
+      "doc": "Maximum number of bytes to stream; 0 reads from `offset` through EOF."
+     },
+     {
+      "name": "path",
+      "type": "optional string",
+      "number": 5,
+      "line": 482,
+      "doc": "Optional canonical repository-relative file path for path-scoped access control."
+     }
+    ]
+   },
+   {
+    "name": "ReadBlobResponse",
+    "line": 485,
+    "end": 492,
+    "doc": "",
+    "fields": [
+     {
+      "name": "chunk",
+      "type": "bytes",
+      "number": 1,
+      "line": 487,
+      "doc": "Raw file bytes for this chunk."
+     },
+     {
+      "name": "total_size",
+      "type": "uint64",
+      "number": 2,
+      "line": 489,
+      "doc": "Total uncompressed byte size of the full blob object."
+     },
+     {
+      "name": "eof",
+      "type": "bool",
+      "number": 3,
+      "line": 491,
+      "doc": "True on the final message of the stream."
+     }
+    ]
+   }
+  ],
+  "enums": [
+   {
+    "name": "ChangeKind",
+    "line": 127,
+    "end": 133,
+    "doc": "ChangeKind classifies a workspace path mutation streamed by jj-server-sync or returned to materialize a tree transition.",
+    "values": [
+     {
+      "name": "CHANGE_KIND_UNSPECIFIED",
+      "number": 0,
+      "line": 128,
+      "doc": ""
+     },
+     {
+      "name": "CHANGE_KIND_FILE",
+      "number": 1,
+      "line": 129,
+      "doc": ""
+     },
+     {
+      "name": "CHANGE_KIND_EXECUTABLE",
+      "number": 2,
+      "line": 130,
+      "doc": ""
+     },
+     {
+      "name": "CHANGE_KIND_SYMLINK",
+      "number": 3,
+      "line": 131,
+      "doc": ""
+     },
+     {
+      "name": "CHANGE_KIND_DELETE",
+      "number": 4,
+      "line": 132,
+      "doc": ""
+     }
+    ]
+   },
+   {
+    "name": "TreeEntryKind",
+    "line": 428,
+    "end": 435,
+    "doc": "TreeEntryKind classifies an immediate child entry inside a Git tree object.",
+    "values": [
+     {
+      "name": "TREE_ENTRY_KIND_UNSPECIFIED",
+      "number": 0,
+      "line": 429,
+      "doc": ""
+     },
+     {
+      "name": "TREE_ENTRY_KIND_FILE",
+      "number": 1,
+      "line": 430,
+      "doc": ""
+     },
+     {
+      "name": "TREE_ENTRY_KIND_EXECUTABLE",
+      "number": 2,
+      "line": 431,
+      "doc": ""
+     },
+     {
+      "name": "TREE_ENTRY_KIND_SYMLINK",
+      "number": 3,
+      "line": 432,
+      "doc": ""
+     },
+     {
+      "name": "TREE_ENTRY_KIND_TREE",
+      "number": 4,
+      "line": 433,
+      "doc": ""
+     },
+     {
+      "name": "TREE_ENTRY_KIND_GIT_SUBMODULE",
+      "number": 5,
+      "line": 434,
+      "doc": ""
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "slug": "admin",
+  "path": "common/proto/jj_server/v1/admin.proto",
+  "package": "jj_server.v1",
+  "services": [
+   {
+    "name": "Admin",
+    "line": 29,
+    "end": 60,
+    "doc": "Control-plane RPCs for operators, consoles, and deployment checks, served on jj-server's main gRPC port and (when configured) the `--metrics-listen` HTTP/h2c admin port behind the same authentication as the data plane.",
+    "rpcs": [
+     {
+      "name": "RegisterProject",
+      "line": 33,
+      "end": 33,
+      "doc": "RegisterProject registers a project. Idempotent: registering an existing project succeeds with `created = false`. Only SHA-1 is supported; OBJECT_FORMAT_SHA256 fails with UNIMPLEMENTED.",
+      "request": "RegisterProjectRequest",
+      "request_stream": false,
+      "response": "RegisterProjectResponse",
+      "response_stream": false,
+      "server": [
+       "server/src/workspace_actions/admin.rs",
+       109,
+       141
+      ],
+      "daemon": null
+     },
+     {
+      "name": "DeleteRepository",
+      "line": 40,
+      "end": 40,
+      "doc": "DeleteRepository deletes a repository's mutable state (operation heads, operations, views, and workspaces) while preserving shared project objects. Idempotent: deleting an unknown repository returns `deleted = false`. Fails with FAILED_PRECONDITION when `project_id` is set and the repository belongs to another project.",
+      "request": "DeleteRepositoryRequest",
+      "request_stream": false,
+      "response": "DeleteRepositoryResponse",
+      "response_stream": false,
+      "server": [
+       "server/src/workspace_actions/admin.rs",
+       143,
+       260
+      ],
+      "daemon": null
+     },
+     {
+      "name": "MirrorTree",
+      "line": 45,
+      "end": 45,
+      "doc": "MirrorTree is reserved for mirroring a commit's file blobs into a remote execution CAS. jj-server has no CAS mirror and always returns UNIMPLEMENTED.",
+      "request": "MirrorTreeRequest",
+      "request_stream": false,
+      "response": "MirrorTreeResponse",
+      "response_stream": false,
+      "server": [
+       "server/src/workspace_actions/admin.rs",
+       262,
+       269
+      ],
+      "daemon": null
+     },
+     {
+      "name": "GetStats",
+      "line": 50,
+      "end": 50,
+      "doc": "GetStats returns this replica's commit throughput, active workspace count, and RPC latency percentiles (the same values as `GET /statz`). Counters are per process, not aggregated across replicas.",
+      "request": "GetStatsRequest",
+      "request_stream": false,
+      "response": "GetStatsResponse",
+      "response_stream": false,
+      "server": [
+       "server/src/workspace_actions/admin.rs",
+       271,
+       285
+      ],
+      "daemon": null
+     },
+     {
+      "name": "GetServerInfo",
+      "line": 59,
+      "end": 59,
+      "doc": "GetServerInfo describes the binary serving the call, so a deployment check can confirm which build a replica runs, and a client can learn the protocol version, object formats and limits before it sends anything that would exceed them. Authenticated like every Admin RPC; commit-scoped tokens get PERMISSION_DENIED. Read-only and idempotent: every call to the same process returns the same reply. Servers built before this RPC existed return UNIMPLEMENTED.",
+      "request": "GetServerInfoRequest",
+      "request_stream": false,
+      "response": "GetServerInfoResponse",
+      "response_stream": false,
+      "server": [
+       "server/src/workspace_actions/admin.rs",
+       287,
+       293
+      ],
+      "daemon": null
+     }
+    ]
+   }
+  ],
+  "messages": [
+   {
+    "name": "RegisterProjectRequest",
+    "line": 62,
+    "end": 67,
+    "doc": "",
+    "fields": [
+     {
+      "name": "project_id",
+      "type": "string",
+      "number": 1,
+      "line": 64,
+      "doc": "Unique project identifier (e.g. \"demo-workload\")."
+     },
+     {
+      "name": "object_format",
+      "type": "ObjectFormat",
+      "number": 2,
+      "line": 66,
+      "doc": "Git object hash format (defaults to OBJECT_FORMAT_SHA1 when unspecified)."
+     }
+    ]
+   },
+   {
+    "name": "RegisterProjectResponse",
+    "line": 69,
+    "end": 76,
+    "doc": "",
+    "fields": [
+     {
+      "name": "project_id",
+      "type": "string",
+      "number": 1,
+      "line": 70,
+      "doc": ""
+     },
+     {
+      "name": "object_format",
+      "type": "ObjectFormat",
+      "number": 2,
+      "line": 71,
+      "doc": ""
+     },
+     {
+      "name": "created",
+      "type": "bool",
+      "number": 3,
+      "line": 73,
+      "doc": "True if newly registered; false if the project already existed."
+     },
+     {
+      "name": "created_at_unix_ms",
+      "type": "int64",
+      "number": 4,
+      "line": 75,
+      "doc": "Reserved; jj-server does not track project creation time and returns 0."
+     }
+    ]
+   },
+   {
+    "name": "DeleteRepositoryRequest",
+    "line": 78,
+    "end": 82,
+    "doc": "",
+    "fields": [
+     {
+      "name": "project_id",
+      "type": "string",
+      "number": 1,
+      "line": 80,
+      "doc": "Optional project the repository must belong to."
+     },
+     {
+      "name": "repo_id",
+      "type": "string",
+      "number": 2,
+      "line": 81,
+      "doc": ""
+     }
+    ]
+   },
+   {
+    "name": "DeleteRepositoryResponse",
+    "line": 84,
+    "end": 86,
+    "doc": "",
+    "fields": [
+     {
+      "name": "deleted",
+      "type": "bool",
+      "number": 1,
+      "line": 85,
+      "doc": ""
+     }
+    ]
+   },
+   {
+    "name": "MirrorTreeRequest",
+    "line": 88,
+    "end": 93,
+    "doc": "",
+    "fields": [
+     {
+      "name": "project_id",
+      "type": "string",
+      "number": 1,
+      "line": 90,
+      "doc": "Project owning `commit_id`."
+     },
+     {
+      "name": "commit_id",
+      "type": "string",
+      "number": 2,
+      "line": 92,
+      "doc": "Commit hex ID whose root tree blobs should be mirrored."
+     }
+    ]
+   },
+   {
+    "name": "MirrorTreeResponse",
+    "line": 95,
+    "end": 104,
+    "doc": "",
+    "fields": [
+     {
+      "name": "tree_id",
+      "type": "string",
+      "number": 1,
+      "line": 97,
+      "doc": "Root tree hex ID of `commit_id`."
+     },
+     {
+      "name": "total_blobs",
+      "type": "int64",
+      "number": 2,
+      "line": 99,
+      "doc": "Total distinct file blobs referenced by `tree_id`."
+     },
+     {
+      "name": "uploaded_blobs",
+      "type": "int64",
+      "number": 3,
+      "line": 101,
+      "doc": "Number of missing blobs uploaded during this call."
+     },
+     {
+      "name": "uploaded_bytes",
+      "type": "int64",
+      "number": 4,
+      "line": 103,
+      "doc": "Total raw content bytes uploaded during this call."
+     }
+    ]
+   },
+   {
+    "name": "GetStatsRequest",
+    "line": 106,
+    "end": 109,
+    "doc": "",
+    "fields": [
+     {
+      "name": "project_id",
+      "type": "string",
+      "number": 1,
+      "line": 108,
+      "doc": "Ignored; stats always aggregate across all projects served by this replica."
+     }
+    ]
+   },
+   {
+    "name": "GetStatsResponse",
+    "line": 111,
+    "end": 124,
+    "doc": "",
+    "fields": [
+     {
+      "name": "total_commits",
+      "type": "int64",
+      "number": 1,
+      "line": 113,
+      "doc": "Commits written since this replica started."
+     },
+     {
+      "name": "commits_per_second",
+      "type": "double",
+      "number": 2,
+      "line": 115,
+      "doc": "Commit rate over the trailing 10-second sliding window."
+     },
+     {
+      "name": "active_workspaces",
+      "type": "int64",
+      "number": 3,
+      "line": 117,
+      "doc": "Distinct workspaces this replica has observed since startup."
+     },
+     {
+      "name": "rpc_p50_ms",
+      "type": "double",
+      "number": 4,
+      "line": 119,
+      "doc": "Median RPC latency in milliseconds."
+     },
+     {
+      "name": "rpc_p95_ms",
+      "type": "double",
+      "number": 5,
+      "line": 121,
+      "doc": "95th-percentile RPC latency in milliseconds."
+     },
+     {
+      "name": "cas_mirror_dropped_total",
+      "type": "int64",
+      "number": 6,
+      "line": 123,
+      "doc": "Reserved compatibility counter; always 0."
+     }
+    ]
+   },
+   {
+    "name": "GetServerInfoRequest",
+    "line": 126,
+    "end": 126,
+    "doc": "",
+    "fields": []
+   },
+   {
+    "name": "GetServerInfoResponse",
+    "line": 128,
+    "end": 165,
+    "doc": "",
+    "fields": [
+     {
+      "name": "build_commit",
+      "type": "string",
+      "number": 1,
+      "line": 133,
+      "doc": "Source commit id the binary was built from, taken from the JJ_SERVER_BUILD_COMMIT environment variable at compile time (the container image sets it from its BUILD_COMMIT build argument). \"unknown\" for builds that did not set it, such as a local `cargo build`."
+     },
+     {
+      "name": "server_name",
+      "type": "string",
+      "number": 2,
+      "line": 135,
+      "doc": "Always \"jj-server\"."
+     },
+     {
+      "name": "server_version",
+      "type": "string",
+      "number": 3,
+      "line": 137,
+      "doc": "The jj-server crate version the binary was built from."
+     },
+     {
+      "name": "protocol_version",
+      "type": "uint32",
+      "number": 4,
+      "line": 145,
+      "doc": "jj_server_common::PROTOCOL_VERSION: raised when a change to the jj-server protos or to an RPC's behaviour breaks clients written for the previous version. Additive changes (a new RPC, field or enum value that older clients may ignore) keep it. 0 means a server older than this field. It covers every jj-server gRPC package, so it is not the \"v1\" of this one, and it is separate from jj_server_common::DAEMON_WIRE_VERSION, which the CLI and the local daemon compare with each other."
+     },
+     {
+      "name": "object_formats",
+      "type": "repeated ObjectFormat",
+      "number": 5,
+      "line": 149,
+      "doc": "The object formats Admin.RegisterProject accepts, in no particular order; BackendService.RegisterRepository accepts the same ones as HashAlgorithm. Only OBJECT_FORMAT_SHA1 for now."
+     },
+     {
+      "name": "limits",
+      "type": "ServerLimits",
+      "number": 6,
+      "line": 152,
+      "doc": "The limits this process enforces, from its flags and built-in constants. Absent from a server older than this field."
+     },
+     {
+      "name": "metadata_store",
+      "type": "string",
+      "number": 7,
+      "line": 155,
+      "doc": "The metadata store this process uses: \"memory\", \"sqlite\", \"postgres\" or \"spanner\"."
+     },
+     {
+      "name": "expected_schema_digest",
+      "type": "string",
+      "number": 8,
+      "line": 164,
+      "doc": "Lowercase hex SHA-256 of the schema DDL file this binary was built with for its metadata store, so a deployment check can tell whether two builds expect the same schema; jj-server has no numbered migrations. It covers the file byte for byte, comments included, so any edit to the file changes it. It does not cover schema steps that the server runs from code, such as the index that SQLite drops at startup. It does not describe the live database, which may still have an older schema. Empty for the memory store, which has no DDL."
+     }
+    ]
+   },
+   {
+    "name": "ServerLimits",
+    "line": 169,
+    "end": 206,
+    "doc": "Limits a jj-server process enforces: a request beyond one fails. 0 means the server does not report that limit, not that there is none.",
+    "fields": [
+     {
+      "name": "max_message_bytes",
+      "type": "uint64",
+      "number": 1,
+      "line": 172,
+      "doc": "Largest gRPC message, in bytes, that BackendService, OpStoreService, WorkspaceService and Workspaces send or accept (--grpc-max-message-bytes)."
+     },
+     {
+      "name": "admin_max_message_bytes",
+      "type": "uint64",
+      "number": 2,
+      "line": 175,
+      "doc": "Largest gRPC message, in bytes, that Admin sends or accepts: the smaller of max_message_bytes and 4 MiB."
+     },
+     {
+      "name": "max_file_bytes",
+      "type": "uint64",
+      "number": 3,
+      "line": 181,
+      "doc": "Largest file, in bytes, a BackendService write accepts: --max-file-mb, lowered to what the blob store can hold. WriteFileStream also refuses a file that it must buffer on disk and that is larger than the server's --stream-spill-budget-mb, which is not reported here. A file sent inline to Workspaces has the lower max_inline_file_bytes."
+     },
+     {
+      "name": "max_write_files_count",
+      "type": "uint64",
+      "number": 4,
+      "line": 183,
+      "doc": "Most files in one BackendService.WriteFiles request."
+     },
+     {
+      "name": "max_batch_file_bytes",
+      "type": "uint64",
+      "number": 5,
+      "line": 186,
+      "doc": "Most inline file and symlink bytes in one BackendService.WriteFiles or BatchWrite request; larger files stream through WriteFileStream."
+     },
+     {
+      "name": "max_batch_objects",
+      "type": "uint64",
+      "number": 6,
+      "line": 189,
+      "doc": "Most objects (files, symlinks, trees and commits) in one BackendService.BatchWrite request."
+     },
+     {
+      "name": "max_repo_path_bytes",
+      "type": "uint64",
+      "number": 7,
+      "line": 191,
+      "doc": "Longest repository path, in bytes."
+     },
+     {
+      "name": "max_inline_file_bytes",
+      "type": "uint64",
+      "number": 8,
+      "line": 195,
+      "doc": "Largest content, in bytes, of one file in a Workspaces request's inline_changes; upload a larger file through BackendService and name it by file_id."
+     },
+     {
+      "name": "max_inline_total_bytes",
+      "type": "uint64",
+      "number": 9,
+      "line": 199,
+      "doc": "Most file content and symlink target bytes in one Workspaces request's inline_changes. The whole request must also fit max_message_bytes, which is the lower of the two by default."
+     },
+     {
+      "name": "max_inline_changes_count",
+      "type": "uint64",
+      "number": 10,
+      "line": 201,
+      "doc": "Most entries in one Workspaces request's inline_changes."
+     },
+     {
+      "name": "max_repo_path_component_bytes",
+      "type": "uint64",
+      "number": 11,
+      "line": 205,
+      "doc": "Longest component (the part between slashes), in bytes, of a path in a Workspaces request's inline_changes or path filters. ReadTree and ReadBlob check only max_repo_path_bytes."
+     }
+    ]
+   }
+  ],
+  "enums": [
+   {
+    "name": "ObjectFormat",
+    "line": 20,
+    "end": 24,
+    "doc": "ObjectFormat selects the Git-compatible content hash algorithm for a project.",
+    "values": [
+     {
+      "name": "OBJECT_FORMAT_UNSPECIFIED",
+      "number": 0,
+      "line": 21,
+      "doc": ""
+     },
+     {
+      "name": "OBJECT_FORMAT_SHA1",
+      "number": 1,
+      "line": 22,
+      "doc": ""
+     },
+     {
+      "name": "OBJECT_FORMAT_SHA256",
+      "number": 2,
+      "line": 23,
+      "doc": ""
+     }
+    ]
+   }
+  ]
+ }
+]

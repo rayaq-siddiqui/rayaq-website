@@ -1,193 +1,145 @@
-{% set main = "cli/src/main.rs" %}
-{% set init = "cli/src/commands/init.rs" %}
-{% set repo = "lib/src/repo.rs" %}
-{% set be = "lib/src/cc_backend.rs" %}
-{% set util = "lib/src/util.rs" %}
-{% set heads = "lib/src/cc_op_heads_store.rs" %}
 {% macro jj_link(slug, label) %}<a href="{% if slug in jj_ready_slugs %}{{ url_for('jj', slug=slug) }}{% else %}{{ url_for('jj') }}{% endif %}">{{ label }}</a>{% endmacro %}
 <header class="jj-header">
   <h1>The custom jj binary</h1>
-  <p class="tagline">
-    The <code>cli</code> crate builds a binary named <code>jj</code>. It is stock jj-cli 0.43.0 with two
-    additions: the commit-cloud store factories, and one subcommand, <code>jj cc init</code>, which
-    registers a repository on a server and creates a local workspace that points at it.
-  </p>
+  <p class="tagline">Ordinary jj, with its storage swapped and six commands added</p>
 </header>
 
 <p class="jj-note">
-  In short: <code>main.rs</code> is 47 lines. It hands <code>CliRunner</code> a set of store factories named
-  <code>commit_cloud</code> and a <code>cc</code> subcommand. <code>jj cc init</code> runs jj-lib's ordinary
-  workspace initialisation with the commit-cloud stores swapped in. After that, every other command is
-  jj-cli's own: it finds <code>commit_cloud</code> in the repo's <code>type</code> files and reads and writes
-  through gRPC without knowing it.
+  In short: jj-server ships its own <code>jj</code>. Everyday commands are unchanged, but repositories, history and the working copy’s record all live on a server. A small local daemon keeps the round trips short.
 </p>
 
-<h2 id="main"><code>main.rs</code></h2>
+<h2 id="startup">What the binary adds</h2>
 <p>
-  <a href="{{ src(main, 41, 47) }}"><code>main</code></a> builds the runner in three calls:
+  The whole executable is <a href="{{ src('cli/src/main.rs', 102, 120) }}"><code>main()</code></a> plus a handful of helpers. It uses jj’s own <code>CliRunner</code>, so <code>jj log</code>, <code>jj rebase</code> and the rest are jj’s code, not copies.
 </p>
 <div class="jj-table-wrap">
-  <table>
-    <thead><tr><th>Call</th><th>What it adds</th><th>Source</th></tr></thead>
-    <tbody>
-      <tr><td><code>CliRunner::init()</code></td><td>Stock jj-cli, including its default store factories (local, Git, simple).</td><td><a href="{{ jj_lib('cli/src/cli_util.rs', 4184, 4184) }}">cli_util.rs</a></td></tr>
-      <tr><td><code>.add_store_factories(create_store_factories())</code></td><td>A <code>StoreFactories::empty()</code> with only the commit-cloud backend, op store and op heads store, all named <code>commit_cloud</code>. jj-cli <em>merges</em> these into its defaults, so this binary still opens ordinary jj repositories.</td><td><a href="{{ src(main, 23, 27) }}">L23–27</a>, <a href="{{ src(repo, 9, 41) }}">repo.rs</a>, <a href="{{ jj_lib('cli/src/cli_util.rs', 4230, 4234) }}">merge</a></td></tr>
-      <tr><td><code>.add_subcommand(run_custom_command)</code></td><td>The <code>cc</code> command group, whose only member is <code>init</code>. The handler ignores the <code>Ui</code> and <code>CommandHelper</code> jj-cli passes it.</td><td><a href="{{ src(main, 9, 21) }}">L9–21</a>, <a href="{{ src(main, 29, 39) }}">L29–39</a></td></tr>
-    </tbody>
-  </table>
-</div>
-<p>
-  The index store, submodule store and working copy are jj-lib's defaults. Only commits, trees, files,
-  operations, views and op heads live on the server.
+<table>
+<thead><tr><th>Added</th><th>What it does</th></tr></thead>
+<tbody>
+<tr><td><a href="{{ src('cli/src/main.rs', 53, 57) }}"><code>create_store_factories()</code></a></td><td>Starts from an <strong>empty</strong> set and adds only the jj-server stores. This binary can’t open a normal Git-backed jj repository.</td></tr>
+<tr><td><a href="{{ src('cli/src/main.rs', 59, 67) }}"><code>create_working_copy_factories()</code></a></td><td>Registers <code>JjServerWorkingCopy</code>, described <a href="#working-copy">below</a>.</td></tr>
+<tr><td><a href="{{ src('cli/src/main.rs', 69, 75) }}"><code>default_jj_server_config()</code></a></td><td>Raises jj’s limit for new files in a snapshot to 64&nbsp;MiB.</td></tr>
+<tr><td><a href="{{ src('cli/src/main.rs', 77, 100) }}"><code>run_custom_command()</code></a></td><td>Runs the <code>jj server …</code> commands.</td></tr>
+</tbody>
+</table>
+</div><p>
+  A repository says which stores it needs through small type files in <code>.jj/repo/</code> and <code>.jj/working_copy/</code>, all containing <code>jj_server</code>. <code>.jj/repo/store/config.toml</code> holds the server’s address, the repository ID and, if there is one, the project ID.
 </p>
 
-<h2 id="cc-init"><code>jj cc init</code></h2>
-<p>Arguments (<a href="{{ src(init, 16, 31) }}"><code>CcInitArgs</code></a>):</p>
+<h2 id="commands">The commands</h2>
+<p>
+  All six sit under <code>jj server</code>, in <a href="{{ src('cli/src/main.rs', 38, 51) }}"><code>ServerCommands</code></a>.
+</p>
 <div class="jj-table-wrap">
-  <table>
-    <thead><tr><th>Argument</th><th>Default</th><th>Effect</th></tr></thead>
-    <tbody>
-      <tr><td><code>--server &lt;URL&gt;</code></td><td>required</td><td>The gRPC endpoint, for example <code>http://localhost:8080</code>. Stored in <code>config.toml</code>.</td></tr>
-      <tr><td><code>--create</code></td><td>off</td><td>Ignored: <code>let _ = args.create;</code> (<a href="{{ src(init, 34, 34) }}">L34</a>). A TODO asks for a server-side guard (<a href="{{ src(init, 22, 22) }}">L22</a>). Every init registers a new repository, flag or not.</td></tr>
-      <tr><td><code>[DESTINATION]</code></td><td><code>.</code></td><td>The workspace root. It must exist and must not already contain <code>.jj</code>.</td></tr>
-    </tbody>
-  </table>
-</div>
+<table>
+<thead><tr><th>Command</th><th>What it does</th></tr></thead>
+<tbody>
+<tr><td><a href="{{ src('cli/src/commands/init.rs') }}"><code>jj server init</code></a></td><td>Connects a new directory to a repository on the server. <code>--create</code> registers the repository first.</td></tr>
+<tr><td><a href="{{ src('cli/src/commands/clone.rs') }}"><code>jj server clone</code></a></td><td>Makes a local workspace from a repository that already exists on the server.</td></tr>
+<tr><td><a href="{{ src('cli/src/commands/workspace.rs') }}"><code>jj server workspace</code></a></td><td><code>list</code>, <code>status</code> and <code>delete</code> for the server’s workspace records.</td></tr>
+<tr><td><a href="{{ src('cli/src/commands/import_git.rs') }}"><code>jj server import-git</code></a></td><td>Copies a local Git repository’s history to the server. See <a href="#git">Git</a>.</td></tr>
+<tr><td><a href="{{ src('cli/src/commands/export_git.rs') }}"><code>jj server export-git</code></a></td><td>Writes a server repository out as a Git repository.</td></tr>
+<tr><td><a href="{{ src('cli/src/commands/daemon.rs') }}"><code>jj server daemon</code></a></td><td><code>start</code>, <code>stop</code>, <code>status</code>, <code>enable</code>, <code>disable</code> and <code>clear-cache</code> for the <a href="#daemon">local daemon</a>.</td></tr>
+</tbody>
+</table>
+</div><p>
+  <code>init</code> and <code>clone</code> also take <code>--working-copy local</code>, which keeps jj’s normal working copy and tells the server nothing about the checkout.
+</p>
 
-<h3 id="init-steps">Step by step</h3>
+<h2 id="life-of-a-command">One command, start to finish</h2>
+<p>
+  Take <code>jj describe</code> after editing a file. jj snapshots the directory first, then does what you asked.
+</p>
+<div class="jj-diagram">
+<svg viewBox="0 0 680 440" role="img" aria-labelledby="cli-seq-title cli-seq-desc">
+<title id="cli-seq-title">What one jj command sends to the server</title>
+<desc id="cli-seq-desc">jj on the left, the server on the right, time running down. jj reads the operation head, catches its index up, writes changed objects, publishes the operation, and finally records the working copy.</desc>
+<defs><marker id="cli-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" class="d-accent-fill" fill="currentColor"/></marker></defs>
+<rect class="d-box" x="20" y="12" width="150" height="36" rx="8"/><text x="95" y="35" text-anchor="middle">jj</text>
+<rect class="d-box" x="510" y="12" width="150" height="36" rx="8"/><text x="585" y="35" text-anchor="middle">jj-server</text>
+<line class="d-line" x1="95" y1="48" x2="95" y2="428"/><line class="d-line" x1="585" y1="48" x2="585" y2="428"/>
+<text class="d-muted" x="340" y="74" text-anchor="middle">OpHeadsStore: read the current operation</text><line class="d-line" x1="95" y1="80" x2="582" y2="80" marker-end="url(#cli-arrow)"/>
+<text class="d-muted" x="340" y="114" text-anchor="middle">one head (siblings merged by the server)</text><line class="d-line" x1="585" y1="120" x2="98" y2="120" stroke-dasharray="5 4" marker-end="url(#cli-arrow)"/>
+<text class="d-muted" x="340" y="154" text-anchor="middle">IndexStore: fetch commits added since last time</text><line class="d-line" x1="95" y1="160" x2="582" y2="160" marker-end="url(#cli-arrow)"/>
+<text class="d-muted" x="340" y="206" text-anchor="middle">Backend: write changed files, then trees, then @</text><line class="d-line" x1="95" y1="212" x2="582" y2="212" marker-end="url(#cli-arrow)"/>
+<text class="d-muted" x="340" y="246" text-anchor="middle">object IDs, checked by the client</text><line class="d-line" x1="585" y1="252" x2="98" y2="252" stroke-dasharray="5 4" marker-end="url(#cli-arrow)"/>
+<text class="d-muted" x="340" y="298" text-anchor="middle">publish the view, the operation and the new head</text><line class="d-line" x1="95" y1="304" x2="582" y2="304" marker-end="url(#cli-arrow)"/>
+<text class="d-muted" x="340" y="338" text-anchor="middle">published</text><line class="d-line" x1="585" y1="344" x2="98" y2="344" stroke-dasharray="5 4" marker-end="url(#cli-arrow)"/>
+<text class="d-muted" x="340" y="390" text-anchor="middle">WorkspaceService: record this checkout</text><line class="d-line" x1="95" y1="396" x2="582" y2="396" marker-end="url(#cli-arrow)"/>
+</svg>
+</div>
+<p>
+  With the daemon on, every arrow passes through it, and reads of objects it already holds stop there. <a href="{{ url_for('jj_server', slug='client-op-store') }}">The client OpStore, OpHeadsStore and IndexStore</a> covers the operation steps, and <a href="{{ url_for('jj_server', slug='client-backend') }}">The client Backend</a> the object ones.
+</p>
+<p>
+  If the command fails before the publish step, uploaded objects may stay on the server, but nothing refers to them and no one sees a half-finished change.
+</p>
+
+<h2 id="working-copy">The working copy</h2>
+<p>
+  The files themselves stay on your disk. <a href="{{ src('lib/src/working_copy/mod.rs', 73, 80) }}"><code>JjServerWorkingCopy</code></a> wraps jj’s ordinary {{ jj_link('working-copy', 'LocalWorkingCopy') }} and, after each change, tells the server which commit, trees, operation and sparse patterns this workspace has.
+</p>
+<p>
+  The order in <a href="{{ src('lib/src/working_copy/mod.rs', 255, 365) }}"><code>finish()</code></a> is deliberate:
+</p>
 <ol>
-  <li>
-    Build <code>UserSettings</code> from <code>StackedConfig::with_defaults()</code> and a <code>Signer</code> from
-    them (<a href="{{ src(init, 37, 42) }}">L37–42</a>). This is jj's built-in default config only. The user's
-    config files aren't read by this command, so the first operation and working-copy commit don't carry
-    the user's name or settings.
-  </li>
-  <li>
-    Define three initialiser closures (<a href="{{ src(init, 44, 67) }}">L44–67</a>). The backend one calls
-    <a href="{{ src(be, 34, 66) }}"><code>CommitCloudBackend::init</code></a>. The op store and op heads store ones
-    call their <code>load</code>, because they have nothing to create.
-  </li>
-  <li>
-    Call jj-lib's <a href="{{ jj_lib('lib/src/workspace.rs', 291, 342) }}"><code>Workspace::init_with_factories</code></a>
-    with those closures and the default index, submodule and working-copy factories
-    (<a href="{{ src(init, 69, 83) }}">L69–83</a>). From here jj-lib drives:
-    <ol>
-      <li>Create <code>.jj/</code> (<a href="{{ jj_lib('lib/src/workspace.rs', 122, 131) }}">create_jj_dir</a>). If it already exists, init fails with <code>DestinationExists</code>.</li>
-      <li><a href="{{ jj_lib('lib/src/repo.rs', 208, 296) }}"><code>ReadonlyRepo::init</code></a> creates <code>.jj/repo/store/</code> and runs the backend closure. It calls <code>RegisterRepository</code>, receives a new UUID, and writes <code>store/config.toml</code> with <code>server_url</code> and <code>repo_id</code>. jj-lib then writes <code>store/type</code> = <code>commit_cloud</code>.</li>
-      <li>It creates <code>op_store/</code> and <code>op_heads/</code>, runs their closures and writes their <code>type</code> files. Both find the config through the <code>../store/config.toml</code> fallback (<a href="{{ src(util, 14, 31) }}">util.rs</a>), which works only because the backend closure has already run. The op heads store ignores the root operation ID it is given, and nothing is written for it on the server. An empty repository already reports the root as its head.</li>
-      <li>It creates the local <code>index/</code> and <code>submodule_store/</code>, then loads the root operation and its view from the server.</li>
-      <li><a href="{{ jj_lib('lib/src/workspace.rs', 133, 162) }}"><code>init_working_copy</code></a> starts a transaction and checks out a new empty commit on top of the root. Committing the transaction writes the commit, the view and the operation "add workspace 'default'", then publishes it.</li>
-      <li>The local working-copy state is written under <code>.jj/working_copy/</code>, and the workspace is recorded.</li>
-    </ol>
-  </li>
-  <li>Print "Initialized remote Commit Cloud repository" (<a href="{{ src(init, 85, 85) }}">L85</a>).</li>
+  <li>Save the local state and release jj’s <code>working_copy.lock</code>.</li>
+  <li>Take a separate <code>jj_server_sync.lock</code> and read the state back from disk, in case another command moved it on.</li>
+  <li>Send the record to the server, with a <a href="{{ src('lib/src/working_copy/mod.rs', 64) }}">30-second limit</a>.</li>
+  <li>After a rename, delete the record under the old name.</li>
 </ol>
 <p>
-  Any error is turned into a <code>user_error</code>. If anything inside
-  <code>init_with_factories</code> fails, jj-lib deletes the new <code>.jj/</code>
-  (<a href="{{ jj_lib('lib/src/workspace.rs', 338, 341) }}">L338–341</a>). The repository it may already have
-  registered on the server stays registered, and nothing ever unregisters it.
+  The local disk is the authority. If the server can’t be reached at step 3, jj prints <a href="{{ src('lib/src/working_copy/mod.rs', 428, 443) }}">a warning</a> and the command still succeeds; the next one, such as <code>jj status</code>, tries again. Only the server’s record is behind until then.
 </p>
 
-<h3 id="init-wire">What crosses the wire</h3>
+<h2 id="daemon">The local daemon</h2>
 <p>
-  The sequence below shows what <code>jj cc init</code> sends, in order. Every RPC opens its own connection
-  (see <a href="{{ url_for('jj_server', slug='client-backend') }}#run-async">client-backend</a>). It leaves
-  out the backend's commit reads.
+  <code>jj-server-daemon</code> sits between jj and the server on your own machine. It keeps one warm connection and a cache of objects, which is safe because an object’s ID is the hash of its content and never changes meaning. It is <a href="{{ src('lib/src/daemon_client/mod.rs', 343, 347) }}">on by default</a>: the first command that needs it starts it.
+</p>
+<div class="jj-table-wrap">
+<table>
+<thead><tr><th>Part</th><th>How it works</th></tr></thead>
+<tbody>
+<tr><td>Finding it</td><td>Looks <a href="{{ src('lib/src/daemon_client/lifecycle.rs', 44, 54) }}">for the program</a> beside <code>jj</code>, or at <code>JJ_SERVER_DAEMON_BIN</code>. <a href="{{ src('lib/src/daemon_client/lifecycle.rs', 571, 608) }}">A lock</a> stops two commands starting two daemons.</td></tr>
+<tr><td>Talking to it</td><td>A Unix socket that only you can open, in a directory only you can read. On Windows, loopback TCP with <a href="{{ src('daemon/src/lib.rs', 615, 619) }}">a random secret</a>.</td></tr>
+<tr><td>Version</td><td>jj <a href="{{ src('lib/src/daemon_client/mod.rs', 91, 99) }}">checks a protocol version</a> before using a daemon it finds running.</td></tr>
+<tr><td>Memory cache</td><td>256&nbsp;MiB by default, for objects up to <a href="{{ src('daemon/src/cache/mod.rs', 77) }}">4&nbsp;MiB</a>.</td></tr>
+<tr><td>Disk cache</td><td><a href="{{ src('daemon/src/lib.rs', 76) }}">10&nbsp;GiB</a> by default, for objects up to <a href="{{ src('daemon/src/cache/mod.rs', 81) }}">512&nbsp;MiB</a>. The least recently used go first.</td></tr>
+<tr><td>Same object twice</td><td>Simultaneous misses for one tree, commit or symlink share a single request. File reads don’t.</td></tr>
+<tr><td>Never cached</td><td>Anything that can change, such as operation heads and workspace records, always goes to the server.</td></tr>
+</tbody>
+</table>
+</div><p>
+  Entries are kept apart by server, by project or repository, and by caller, so one identity can’t read another’s cached objects. If the daemon dies midway, reads fall back to a direct connection.
 </p>
 
-<div class="jj-diagram">
-  <svg viewBox="0 0 760 500" role="img" aria-labelledby="cli-title cli-desc">
-    <title id="cli-title">The writes jj cc init makes, locally and over gRPC</title>
-    <desc id="cli-desc">
-      Three lifelines: the local .jj directory, the jj process, and jj-cc-server. jj creates .jj/repo/store,
-      calls RegisterRepository and gets a repo ID back, then writes store/config.toml and store/type. It
-      creates op_store, op_heads, index and submodule_store with their type files. It reads the root
-      operation and root view from the server, then writes the working-copy commit with WriteCommit, the
-      view with WriteView and the operation with WriteOperation. Finally it calls UpdateOpHeads with old
-      heads [root] and the new operation, and writes the local working-copy state.
-    </desc>
-    <defs>
-      <marker id="cli-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-        <path d="M0,0 L10,5 L0,10 z" class="d-muted"></path>
-      </marker>
-    </defs>
-    <g font-size="12">
-      <a href="{{ jj_lib('lib/src/repo.rs', 208, 296) }}"><rect class="d-box" x="20" y="10" width="180" height="36" rx="6"></rect>
-      <text x="110" y="33" text-anchor="middle">local .jj/</text></a>
-      <a href="{{ src(init, 33, 87) }}"><rect class="d-box" x="290" y="10" width="180" height="36" rx="6"></rect>
-      <text x="380" y="33" text-anchor="middle">jj cc init</text></a>
-      <a href="{{ url_for('jj_server', slug='server') }}"><rect class="d-box" x="560" y="10" width="180" height="36" rx="6"></rect>
-      <text x="650" y="33" text-anchor="middle">jj-cc-server</text></a>
-    </g>
-    <g class="d-line" stroke-width="1" stroke-dasharray="4 4">
-      <line x1="110" y1="46" x2="110" y2="490"></line>
-      <line x1="380" y1="46" x2="380" y2="490"></line>
-      <line x1="650" y1="46" x2="650" y2="490"></line>
-    </g>
-    <g class="d-line" stroke-width="1.5" marker-end="url(#cli-arrow)">
-      <line x1="380" y1="75" x2="114" y2="75"></line>
-      <line x1="380" y1="115" x2="646" y2="115"></line>
-      <line x1="650" y1="140" x2="384" y2="140" stroke-dasharray="5 4"></line>
-      <line x1="380" y1="180" x2="114" y2="180"></line>
-      <line x1="380" y1="225" x2="114" y2="225"></line>
-      <line x1="380" y1="270" x2="646" y2="270"></line>
-      <line x1="380" y1="310" x2="646" y2="310"></line>
-      <line x1="380" y1="345" x2="646" y2="345"></line>
-      <line x1="380" y1="380" x2="646" y2="380"></line>
-      <line x1="380" y1="420" x2="646" y2="420"></line>
-      <line x1="380" y1="465" x2="114" y2="465"></line>
-    </g>
-    <g font-size="11">
-      <a href="{{ jj_lib('lib/src/repo.rs', 220, 221) }}"><text x="245" y="69" text-anchor="middle">mkdir .jj/repo/store</text></a>
-      <a href="{{ src(be, 43, 49) }}"><text x="515" y="109" text-anchor="middle">RegisterRepository</text></a>
-      <a href="{{ url_for('jj_server', slug='server') }}#registration"><text x="515" y="134" text-anchor="middle" class="d-muted">repo_id (UUID v4)</text></a>
-      <a href="{{ src(be, 51, 57) }}"><text x="245" y="174" text-anchor="middle">store/config.toml, store/type</text></a>
-      <a href="{{ jj_lib('lib/src/repo.rs', 229, 260) }}"><text x="245" y="203" text-anchor="middle">op_store/, op_heads/, index/,</text>
-      <text x="245" y="218" text-anchor="middle">submodule_store/ + type files</text></a>
-      <a href="{{ url_for('jj_server', slug='client-op-store') }}#root"><text x="515" y="264" text-anchor="middle">ReadOperation, ReadView (root)</text></a>
-      <a href="{{ jj_lib('lib/src/repo.rs', 1560, 1571) }}"><text x="515" y="304" text-anchor="middle">WriteCommit (working copy)</text></a>
-      <a href="{{ jj_lib('lib/src/transaction.rs', 144, 144) }}"><text x="515" y="339" text-anchor="middle">WriteView</text></a>
-      <a href="{{ jj_lib('lib/src/transaction.rs', 154, 157) }}"><text x="515" y="374" text-anchor="middle">WriteOperation</text></a>
-      <a href="{{ src(heads, 43, 69) }}"><text x="515" y="414" text-anchor="middle">UpdateOpHeads([root] → new op)</text></a>
-      <a href="{{ jj_lib('lib/src/workspace.rs', 150, 160) }}"><text x="245" y="459" text-anchor="middle">working_copy/ state</text></a>
-    </g>
-  </svg>
-</div>
-
+<h2 id="git">Moving to and from Git</h2>
 <p>
-  Commit, view and operation IDs are computed or accepted as described in
-  <a href="{{ url_for('jj_server', slug='object-ids') }}">object-ids</a>. The op-heads lock taken before
-  <code>UpdateOpHeads</code> is a no-op (<a href="{{ src(heads, 89, 91) }}">L89–91</a>).
+  There is no live Git remote. Two commands copy history instead, and both keep Git’s object IDs, for the reason <a href="{{ url_for('jj_server', slug='object-ids') }}">Object IDs and hashing</a> explains.
 </p>
-
-<h2 id="stock-commands">Stock commands on commit-cloud stores</h2>
-<p>
-  Once the workspace exists, <code>jj describe</code>, <code>jj log</code>, <code>jj op log</code> and the rest
-  are jj-cli's code, unchanged (see {{ jj_link('cli', '/jj/cli') }}). Loading the workspace reads each
-  <code>type</code> file under <code>.jj/repo/</code> and looks the name up in the merged factories. For
-  <code>commit_cloud</code>, each factory's <code>load</code> reads <code>config.toml</code> and makes no
-  network call (<a href="{{ src(repo, 9, 41) }}">repo.rs</a>). From then on, every
-  <code>Backend</code>, <code>OpStore</code> and <code>OpHeadsStore</code> call jj-lib makes becomes an
-  RPC. The working copy and index stay local.
-</p>
-<p>
-  A command that changes the repository ends the same way init does: a transaction writes its new
-  objects, then the view (<a href="{{ jj_lib('lib/src/transaction.rs', 144, 144) }}"><code>write_view</code></a>),
-  then the operation (<a href="{{ jj_lib('lib/src/transaction.rs', 154, 157) }}"><code>write_operation</code></a>),
-  then publishes with <a href="{{ jj_lib('lib/src/transaction.rs', 221, 227) }}"><code>update_op_heads</code></a>.
-  So <code>WriteView</code>, <code>WriteOperation</code> and <code>UpdateOpHeads</code> close every write, in that
-  order. A snapshot of a changed file adds <code>WriteFile</code> and <code>WriteTree</code> before the
-  commit. The upstream tests exercise this with <code>describe</code>, <code>log</code> and <code>op log</code>
-  (see <a href="{{ url_for('jj_server', slug='testing') if 'testing' in ready_slugs else url_for('jj_server') }}">testing</a>).
-  Commands that need Git or other backends' features aren't covered by anything upstream.
-</p>
-
-<h2 id="limitations">What the binary doesn't do</h2>
 <ul>
-  <li><code>--create</code> does nothing, and there is no way to attach a second workspace to an existing remote repository: <code>cc init</code> always registers a new one.</li>
-  <li><code>cc init</code> uses jj's default config, not the user's.</li>
-  <li>A failed init can leave an orphan registration on the server.</li>
-  <li>Concurrent writers from two workspaces lose operations silently (<a href="{{ url_for('jj_server', slug='client-op-store') }}#concurrency">client-op-store</a>).</li>
-  <li>The binary is named <code>jj</code>, so installing it shadows a stock jj on the <code>PATH</code>.</li>
+  <li><a href="{{ src('cli/src/commands/import_git.rs', 47, 99) }}"><code>import-git</code></a> uploads files, then trees, then commits with parents first, and publishes every bookmark in one operation at the end.</li>
+  <li><a href="{{ src('cli/src/commands/export_git.rs', 57, 154) }}"><code>export-git</code></a> only reads from the server. It recomputes every object’s hash as it writes, and skips bookmarks whose names Git wouldn’t accept. It refuses to move an existing branch backwards or sideways without <code>--force</code>.</li>
+</ul>
+
+<h2 id="environment">Environment variables</h2>
+<div class="jj-table-wrap">
+<table>
+<thead><tr><th>Variable</th><th>Effect</th></tr></thead>
+<tbody>
+<tr><td><code>JJ_SERVER_CLIENT_AUTH_TOKEN</code>, <code>…_TOKEN_FILE</code></td><td>The bearer token to send, or a file holding it. See <a href="{{ url_for('jj_server', slug='server') }}#auth">signing in</a>.</td></tr>
+<tr><td><code>JJ_SERVER_USE_DAEMON</code></td><td><code>0</code> connects directly; <code>1</code> uses the daemon. Beats the saved <code>enable</code>/<code>disable</code> choice.</td></tr>
+<tr><td><code>JJ_SERVER_DAEMON_BIN</code>, <code>…_DIR</code>, <code>…_SOCKET</code>, <code>…_CONFIG</code></td><td>Where the daemon’s program, state directory, socket and saved preference are.</td></tr>
+<tr><td><code>JJ_SERVER_CACHE_DIR</code>, <code>JJ_SERVER_DISABLE_DISK_CACHE</code></td><td>Where the disk cache goes, and whether there is one.</td></tr>
+<tr><td><code>JJ_SERVER_BATCH_WRITES</code></td><td>Whether small writes are gathered into batches.</td></tr>
+<tr><td><code>JJ_SERVER_SYNC_PROJECT_COMMITS</code></td><td>Whether the index follows commits from the whole project.</td></tr>
+</tbody>
+</table>
+</div>
+<h2 id="limits">Limits</h2>
+<ul>
+  <li>Every command needs the server. Cached objects make reads faster, but the operation head is always read live, so there is no offline mode.</li>
+  <li>This <code>jj</code> can’t open Git-backed repositories, so you need the ordinary one beside it.</li>
+  <li>Git import and export are one-off copies. A continuous bridge is <em>planned</em>.</li>
+  <li>Pushing changes out to daemons and writing in the background are <em>planned</em> too.</li>
 </ul>

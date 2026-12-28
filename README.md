@@ -17,7 +17,7 @@ GitHub Actions tests and deploys every push to `main`.
 | `/ml-models` | Machine learning from the math to the systems that train and serve models |
 | `/leetcode` | Every algorithmic pattern behind coding interviews, one page each |
 | `/jj` | How [Jujutsu](https://github.com/jj-vcs/jj) works inside, with a page for each command |
-| `/jj-dojo`, `/jj-vfs-poc`, `/jj-server` | The same for its [VS Code extension](https://github.com/jj-vcs/jj-dojo), [file system](https://github.com/jj-vcs/jj-vfs-poc) and [commit cloud](https://github.com/jj-vcs/jj-server) |
+| `/jj-dojo`, `/jj-vfs-poc`, `/jj-server` | The same for its [VS Code extension](https://github.com/jj-vcs/jj-dojo), [file system](https://github.com/jj-vcs/jj-vfs-poc) and [server](https://github.com/jj-vcs/jj-server) |
 
 ## Layout
 

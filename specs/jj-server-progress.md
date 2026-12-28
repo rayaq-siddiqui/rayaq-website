@@ -1,171 +1,64 @@
 # rayaq.ca/jj-server — build progress
 
-Running log for the daily jj-server architecture Routine. Read this first, update it last.
-The contract is `specs/jj-server.md` (spec v1); this file records where the build actually stands.
+Running log for the weekly jj-server architecture Routine. Read this first, update it last.
+The contract is `specs/jj-server.md` (spec v2); this file records where the section stands.
 
-**Last updated:** 2026-12-23 (sixteenth run). Upstream moved 32 more commits to `4e20ca1`
-(jj-lib 0.48.0). The pin is still **held** at `0428ba5` while the owner question below is open.
-The pages stay correct for that commit.
+**Last updated:** 2026-12-28. The owner asked for the rename and the rebuild. All nine pages were
+rewritten against `20dcc70` and the pin moved with them, so nothing is held back any more.
 
 ## Upstream pin
 
-`jj-vcs/jj-server@0428ba53c97d3f5de9ecb9e16a6df941d298ffa1` (committed 2026-11-25,
-`jj-lib`/`jj-cli` 0.43.0), analyzed 2026-11-25. Held in `jj_server_docs.UPSTREAM`. jj links point
-at the `v0.43.0` tag of `jj-vcs/jj`.
+`jj-vcs/jj-server@20dcc70a25171fa1de0e9bbd436ea66da82358d4` (jj-lib 0.48.0), analyzed 2026-12-28.
+Held in `jj_server_docs.UPSTREAM`. jj links point at the `v0.48.0` tag of `jj-vcs/jj`.
 
 ## §10 acceptance criteria
 
 - [x] `/jj-server` renders the §6 diagram and links to every page in §5.
-- [x] Every §5 page exists, meets its "Must cover" column, and is registered: all eight are
-      `ready: True`.
-- [x] `object-ids` meets all seven §8 items with at least two SVG diagrams (three); `cli` has its
-      sequence diagram of `jj cc init`'s local and gRPC writes.
-- [x] `protobufs` covers both `.proto` files, every RPC and every field.
-- [x] Every source link is pinned (`UPSTREAM.commit` or `v<jj_lib_version>`; tested).
-- [x] §7.5 tests exist and pass (144 tests in the suite, all sections).
-- [x] Homepage card links to `/jj-server`.
-- [x] Mobile at 390px: no horizontal page scroll on the index and every ready page (headless
-      Chromium, fourth run; no page changed since).
-- [x] The daily Routine has run in maintenance mode (runs two to eleven: no upstream
-      change; run twelve followed upstream to `0428ba5`).
-
-## Sixteenth run (2026-12-23): upstream kept moving, pin held
-
-Upstream `HEAD` is `4e20ca19349dceb53c0846064112f2de1082c81b` (2026-12-23). That is 32 commits past
-`268eae0` and 232 past the pin: 139 files, +29,052/−2,114 since `268eae0`. `jj-lib`/`jj-cli` are
-still 0.48.0. Highlights, taken from commit subjects and the proto diff (not read in depth):
-
-- Protos: `backend.proto`, `op_store.proto` and `workspace.proto` gain `request_id` on write
-  requests and `replayed` on their responses (request receipts for `PublishOperation`,
-  `UpdateWorkspace` and `DeleteWorkspace`). Expired receipts are pruned on PostgreSQL and SQLite.
-- `jj-server-daemon` is now on by default (`3306c76`), with direct-retry fallbacks for reads and
-  ranged file reads that resume mid-stream when the daemon dies.
-- Server: an LRU `BoundedCache` and an opt-in shared commit-graph cache, revset ceilings and an
-  opt-in guard against unbounded user scans, and a unified change-prefix walker.
-- Storage: CRC32C sent with Cloud Storage uploads; staged-file hashing checks length and retries.
-- Deploy: a Helm chart and Kubernetes quick start; a Nix flake dev shell; two new design decisions.
-
-No page changed and `UPSTREAM` stays put. Suite green (1099 tests). Only this file changed.
-
-## Fourteenth and fifteenth runs (2026-12-09, 2026-12-16): pin held
-
-Run fourteen saw `389e1b7`: `49bca4b` renamed the project to **jj-server** (crates `jj-server`,
-`-lib`, `-common`, `-daemon`); new `jj_server.v1` protos `workspaces.proto` (8 RPCs) and
-`admin.proto`; `backend.proto` gained `WriteFiles`/`BatchWrite`; a new `thin` client crate; a
-`ServerIndex` revset engine, `RepoCache`, `/readyz`, `/perfz`; per-project service-account
-allowlists and commit-scoped read tokens. Run fifteen saw `268eae0` (jj-lib 0.48.0):
-`GetServerInfo` in `admin.proto`, `WorkspaceUpdate` in `op_store.proto`, ranged file reads,
-upload memory budgets, metrics by service/method/status, OpenTelemetry over gRPC, GKE tracing.
-Neither run changed a page or `UPSTREAM`.
-
-## Thirteenth run (2026-12-02): upstream outgrew the pages, pin held
-
-`HEAD` was `f8a96f9` (70 commits, about 215k lines, jj-lib 0.43.0 → 0.47.1): new `daemon` and
-`xtask` crates, `workspace.proto`, `Store` split into metadata engines (memory, SQLite,
-PostgreSQL, Spanner) and blob engines (local, GCS, S3, replicated), `auth/`, client stores became
-directories, new CLI commands, and `hash_utils/` follows `GitBackend`. Every §5 source set
-changed. §9.3 forbids moving the pin while pages are half-built, so no page changed.
-
-## Older runs
-
-Keep only the latest run here; the history is in `jj log -p specs/jj-server-progress.md`.
-
-How the checked values were made: the `protobufs` field tables come from a scratch parser; the
-`object-ids` IDs from a scratch crate making `hash_utils.rs`'s `gix` calls, checked with
-`git hash-object`; the collisions from a Python copy of `hash_operation` and `hash_view`. The upstream
-suite ran with `cargo test --workspace` and `protoc`.
+- [x] Every §5 page exists, meets its "Must cover" column, and is registered.
+- [x] `object-ids` meets all seven §8 items with at least two SVG diagrams; `cli` has its
+      sequence diagram.
+- [x] `protobufs` covers every `.proto` file, every RPC and every field (generated).
+- [x] Every source link is pinned (tested).
+- [x] §7.5 tests exist and pass.
+- [x] Homepage tile links to `/jj-server`.
+- [x] No horizontal page scroll from 320px to 1920px (`tools/check_mobile.js`, also run in CI).
+- [x] The Routine has run in maintenance mode (before the rebuild; not yet at this pin).
 
 ## Queue
 
-**Rebuild against a fixed target** (now proposed `4e20ca1`; pick a newer one if upstream keeps
-moving). Rewrite the eight pages in scratch against the target, then switch the pin to it and
-publish them together in one run's commits, so no page is ever live against the wrong commit.
-Order: `protobufs`, index (diagram and crate map with `daemon`, `xtask`), `object-ids`,
-`client-backend`, `client-op-store`, `server`, `storage`, `cli`, `testing`.
-
-**Proposed additions** (§5 "New code upstream"; deliberate until the owner folds them into §5):
+The rebuild is done. Next is maintenance, then the additions below, which stay deliberate until the
+owner folds them into §5. The current pages cover each topic only as far as they need it.
 
 | Slug | Title | Source set |
 |---|---|---|
 | `daemon` | The caching daemon | `daemon/*`, `lib/src/daemon_client/*`, `cli/src/commands/daemon.rs` |
-| `workspaces` | Workspaces and the cloud working copy | `common/proto/workspace.proto`, `server/src/workspace/*`, `lib/src/cc_working_copy/*`, `cli/src/commands/{workspace,clone}.rs` |
+| `workspaces` | Workspaces and the cloud working copy | `common/proto/workspace.proto`, `server/src/workspace/*`, `lib/src/working_copy/*`, `cli/src/commands/{workspace,clone}.rs` |
 | `op-head-reconciliation` | Reconciling op heads | `server/src/reconcile_op_heads/*`, `server/src/jj_lib_adapters/*` |
-| `index-store` | The client index store | `lib/src/cc_index_store/*`, `server/src/jj_lib_adapters/index.rs` |
+| `index-store` | The client index store | `lib/src/index_store/*`, `server/src/jj_lib_adapters/index.rs` |
 | `git-bridge` | Importing and exporting Git | `lib/src/git_bridge/*`, `cli/src/commands/{import,export}_git.rs` |
 | `auth` | Authentication and authorization | `server/src/auth/*` |
 | `operations` | Resilience, metrics and deployment | `server/src/{resilience,metrics}*`, `xtask/*`, `deploy/*`, `Dockerfile`, `compose.yaml` |
 
-`storage` may need to split into metadata stores and blob stores once read in depth.
-
 Maintenance per §9: each run, compare upstream `HEAD` with the pin. If it moved, diff the
-`sources` of each registry entry, update the affected pages, then bump `UPSTREAM`. If
-`hash_utils.rs` or `testutils` changed, redo the object-ids checks or the cargo run above.
+`sources` of each registry entry, update the affected pages, then bump `UPSTREAM`. If anything in
+`common/proto/` changed, rerun `python3 specs/jj-server-tools/gen_schemas.py <jj-server clone>`. If
+`server/src/hash_utils/` or `common/src/` hashing changed, recompute the worked example's IDs with
+`git hash-object`.
+
+Keep only the latest run in this file; the history is in `jj log -p specs/jj-server-progress.md`.
 
 ## Deliberate deviations
 
 - **Diagram colours.** As on `/jj`, diagrams use the `--jj-*` variables from `jj.css` (site
   tokens, so both themes work).
-- **Table column for services.** The two service tables use RPC · Request · Response · Client
-  caller · Server handler instead of §7.2's field columns.
-- **"Why that encoding avoids ambiguity" (§8 item 3).** It only partly does. The page explains
-  what the length prefixes prevent, then shows verified collisions they don't prevent.
-- **`/jj` links.** `/jj` pages that aren't built yet (`backends`, `cli`, …) fall back to `/jj`
-  through `jj_ready_slugs` until they are marked ready.
+- **Service tables** use RPC · Request → response · Served by · Description instead of §7.2's
+  field columns.
+- **Long upstream comments** show their first line and open in place, so the tables stay readable.
+- **`/jj` links.** `/jj` pages that aren't ready fall back to `/jj` through `jj_ready_slugs`.
 
-## Open gaps / questions for the owner
+## Open gaps
 
-- **Rebuild scope and cadence.** The project grew from a small PoC into a multi-backend system
-  in a week. At one weekly run this rebuild would take months, during which the live pages
-  describe `0428ba5` (they say so, and every link is pinned). Options: run this Routine daily
-  until the rebuild lands; approve, trim or reject the additions above; or revise the spec
-  (v1 lists eight pages). Nothing is rebuilt until the owner decides; until then each weekly
-  run re-checks upstream and refreshes this section.
-- **The gaps below describe the pin.** Many look addressed upstream (authentication, SQLite,
-  `DeleteWorkspace`, shared repositories via projects), but that is unverified until the
-  rebuild re-reads the code.
-
-Each is stated on the relevant page from the code.
-
-- **Concurrent operations are lost silently.** If a head was already replaced, the server neither
-  removes nor adds; the client ignores the returned heads, and the command succeeds
-  (`client-op-store`). Reasoned from the code and a reimplementation of the rule; not reproduced
-  live, since it needs two commands to interleave.
-- **Views drop data.** Tags, Git refs and Git HEAD aren't on the wire; remote names containing `@`
-  don't round-trip.
-- **Operation metadata loses the timezone.** Timestamps come back with offset 0.
-- **Operation ID prefix resolution** works only for the root operation.
-- **`NotFound` isn't mapped to `ObjectNotFound`** in the clients, so jj sees a generic error.
-- **Health service.** Only `""` and `OpStoreService` are registered as serving; `BackendService`
-  isn't.
-- **`--sqlite-path` is unused**, and `--store-type=sqlite` exits at startup.
-- **Client-supplied commit IDs are trusted.** `WriteCommit` stores under the request's ID when one
-  is present. There's no authentication.
-- **Registrations are lost on restart** (memory store only), and a failed `cc init` can leave an
-  orphan registration.
-- **`jj cc init --create` is unused**; every init registers a new repository, so two workspaces
-  can't share one remote repository.
-- **`jj cc init` ignores the user's config** (`StackedConfig::with_defaults()`).
-- **`test_cc_init_fails_on_invalid_server_addr` passes regardless of the server**: its destination's
-  parent doesn't exist. Confirmed by hand.
-- **`test_sqlite_store_init_and_snapshot_succeeds` is `should_panic`**: it passes because the server
-  exits; its body never runs.
-- **A new connection per object.** Every client call spawns a thread, builds a runtime and opens a
-  connection, with no timeouts. Cost not measured.
-- **Signatures and `write_commit`'s return value.** Signatures are sent but read back as `None`;
-  `write_commit` returns the commit as passed, not as stored.
-- **Commit IDs ignore jj-only fields** (later tree terms, predecessors, conflict labels,
-  signatures, sub-second time). Two jj commits can share an ID, and the memory store's insert
-  silently replaces the first. `GitBackend` detects this; the cloud doesn't.
-- **`change-id` header differs from `GitBackend`** (reversed plain hex vs jj's `z`–`k` alphabet).
-  Possibly unintended.
-- **Operation and view encodings aren't injective.** Two verified collisions, both with unusual
-  inputs.
-- **Worked-example IDs not recomputed under `gix` 0.85.0.** They are plain Git object hashes, so
-  they shouldn't change, but upstream's `cargo test` wasn't run this run to re-confirm.
-- **`docs/design.md`, `data-model.md`, `spanner-and-gcs-design.md`** (added at `0428ba5`) describe
-  a proposed Spanner/GCS design, not code. No page covers them; add one only if the owner wants
-  proposals shown, marked *planned*.
-- **`JJ_CC_SERVER_BIN` is exported but unused**: `testutils` still finds the server next to the
-  test executable, which relies on the best-effort copy.
-- Resolved earlier: the note that the binary can't open ordinary repositories was wrong.
-  jj-cli merges the added factories into its defaults.
+- **Upstream's own test suite was not run at this pin.** The `testing` page describes the tests from
+  their source, not from a run.
+- **Operation metadata loses the time zone**, and **commit IDs ignore some jj-only fields**
+  (predecessors and milliseconds among them). Both are upstream behaviour, stated on the pages.

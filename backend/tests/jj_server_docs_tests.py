@@ -4,10 +4,12 @@ import app as app_module
 import jj_server_docs
 
 
-def test_proto_items_are_unique_identifiers():
+def test_proto_items_are_unique():
     assert len(jj_server_docs.PROTO_ITEMS) == len(set(jj_server_docs.PROTO_ITEMS))
-    for name in jj_server_docs.PROTO_ITEMS:
-        assert re.fullmatch(r"[A-Z]\w*", name)
+
+
+def test_comments_are_escaped_and_backticks_become_code():
+    assert jj_server_docs.comment("`a<b>` & c") == "<code>a&lt;b&gt;</code> &amp; c"
 
 
 def test_jj_lib_url_is_pinned_to_the_crate_version():
@@ -37,8 +39,10 @@ def test_protobufs_page_names_every_proto_item():
 
     body = client.get("/jj-server/protobufs").get_data(as_text=True)
 
-    for name in jj_server_docs.PROTO_ITEMS:
-        assert re.search(rf"\b{name}\b", body), name
+    anchors = re.findall(r'\bid="([^"]+)"', body)
+    assert len(anchors) == len(set(anchors))
+    assert set(jj_server_docs.PROTO_ITEMS) <= set(anchors)
+    assert {link for link in re.findall(r'href="#([^"]+)"', body)} <= set(anchors)
 
 
 def test_object_ids_page_covers_the_spec_sections():
@@ -51,7 +55,7 @@ def test_object_ids_page_covers_the_spec_sections():
     for anchor in ["ids", "git-hashing", "op-view-hashing", "agreement", "worked-example", "vs-git-backend", "edge-cases"]:
         assert f'id="{anchor}"' in body, anchor
     assert body.count('<svg viewBox') >= 2
-    assert "2b6bbf38192d5e2fc7271fe272935a3b6a0283f0" in body
+    assert "061e91a7ce0ddba6b6fc7d285b8dd9519662248c" in body
 
 
 def test_old_section_urls_redirect_permanently():
