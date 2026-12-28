@@ -118,6 +118,8 @@ deploy/
                                (push to main only, after tests pass)
 .github/CODEOWNERS            Makes the owner the required reviewer for every path
 
+tools/install_jj.sh  Installs jj and sets up the clone (see "Commit and push preferences")
+
 vmrun.sh            Convenience wrapper: `./vmrun.sh '<command>'` runs a single command
                     on the production VM over SSH. Use this instead of writing raw
                     `gcloud compute ssh` invocations — keeps commands short and auditable.
@@ -179,7 +181,7 @@ Single workflow: `.github/workflows/ci-cd.yml`.
 - **`test` job** — runs on every push and PR to `main`. Installs `requirements-dev.txt`, runs `pytest -v` from `backend/`.
 - **`deploy` job** — runs only on `push` to `main`, and only `needs: test` (won't run if tests fail). SSHs into the VM using the `VM_HOST`/`VM_USER`/`VM_SSH_KEY` repo secrets, then: `git pull`, reinstall `backend/requirements.txt`, `sudo systemctl restart rayaq-website`, then poll `/health` and fail the job if the site doesn't answer, then publish any new bundled post.
 
-**In practice: `git push` to `main` *is* the release process.** No manual deploy steps needed for a normal change.
+**In practice: pushing to `main` *is* the release process.** No manual deploy steps needed for a normal change.
 
 ### Branch protection
 
@@ -366,22 +368,31 @@ Each call is one command over SSH — deliberately kept to single, auditable com
   for the owner's workflow. Successful pushes deploy through the existing CI/CD
   pipeline.
 
-- Cloud sessions often start from a shallow clone. Several Routines push to `main`
-  all day, so `origin/main` can move past the clone's history. When that happens,
-  `main` looks diverged ("ahead N, behind M", "no merge base", or a stop hook
-  reporting N unpushed commits) even though nothing local is unpushed. Before you
-  treat `main` as diverged, check `git rev-parse --is-shallow-repository`. If it
-  prints `true`, run `git fetch --unshallow origin main` and check
-  `git status -sb` again. Usually that shows `main` is only behind, and
-  `git pull --ff-only origin main` fixes it. Never force-push, reset, or merge
-  unrelated histories to "fix" a divergence you haven't confirmed on full history.
+- **Use jj, not git.** GitHub, CI and the VM still speak Git, so the clone holds both. Start every
+  session with `tools/install_jj.sh`: it installs jj if it's missing, sets this clone up, fetches
+  the full history and sets the owner's identity. Use plain `git` only if jj can't be installed.
 
-- The owner is the author of every commit, and agents are only co-authors. Author
-  and commit as `Rayaq Siddiqui <rayaq05@hotmail.com>`, never as the agent's own
-  identity. Cloud containers default `user.name`/`user.email` to the agent, so run
-  `git config user.name "Rayaq Siddiqui"` and
-  `git config user.email rayaq05@hotmail.com` at the start of a session, and check
-  `git log -1 --format='%an <%ae>'` before pushing.
+  ```bash
+  jj git fetch && jj new main@origin          # start from the latest main, before any change
+  jj st; jj diff                              # new files are tracked automatically, no staging
+  jj commit -m "docs: short desc ..."         # add paths to commit only those files
+  jj git fetch && jj rebase -o main@origin    # other agents push all day, so catch up
+  jj log -r 'main@origin..@-'                 # check exactly what will be published
+  jj bookmark set main -r @-                  # publish: your work is the parent of @
+  jj git push --bookmark main
+  ```
+
+  - Fold a fix into the last unpushed commit with `jj squash`. Undo any mistake with `jj undo`.
+  - If a push is rejected, fetch, rebase and push again. Never rewrite pushed commits or
+    pass `--ignore-immutable`. A rebase can leave conflicts: look for them in `jj st` and
+    resolve them before pushing.
+  - jj leaves Git on a detached `HEAD`. That is normal; don't check out a branch to "fix" it.
+  - If `main` looks diverged, the clone is probably shallow. Run `tools/install_jj.sh` again
+    and look once more before changing anything.
+
+- The owner is the author of every commit, and agents are only co-authors. Author and commit as
+  `Rayaq Siddiqui <rayaq05@hotmail.com>`, never as the agent's own identity. Before pushing, check
+  `jj log -r @- -T 'author ++ "\n" ++ description'`.
 
 - Every commit you create and push must include a `Co-Authored-By` trailer naming
   the model that contributed to it, not just the tool name (Claude Code or Codex).
