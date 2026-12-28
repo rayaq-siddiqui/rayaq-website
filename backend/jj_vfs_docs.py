@@ -3,11 +3,11 @@ from html import unescape
 
 UPSTREAM = {
     "repo": "https://github.com/jj-vcs/jj-vfs-poc",
-    "commit": "6559d102c6bf9097c04de5f163699e78ef235941",
-    "commit_date": "2026-12-18",
+    "commit": "d5dfe24935af9a879ff35de2ec76052bdb7d43b4",
+    "commit_date": "2026-12-23",
     "version": "0.1.0",
     "jj_lib_version": "0.48.0",
-    "analyzed_on": "2026-12-21",
+    "analyzed_on": "2026-12-28",
 }
 
 JJ_REPO = "https://github.com/jj-vcs/jj"
