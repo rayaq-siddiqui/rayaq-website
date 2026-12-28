@@ -6,6 +6,7 @@ import pytest
 
 import app as app_module
 import compression
+import jj_docs
 import reference_docs
 import rml_docs
 import site_index
@@ -64,6 +65,19 @@ def test_weather_title_names_the_page(client):
     html = client.get("/weather").get_data(as_text=True)
     assert "<title>Weather — Rayaq Siddiqui</title>" in html
     assert "<h1>Weather</h1>" in html
+
+
+def test_titles_say_what_a_page_is_about_out_of_context(client):
+    assert "<title>Rayaq Siddiqui — Software Engineer</title>" in client.get("/").get_data(as_text=True)
+    overview = client.get("/jj").get_data(as_text=True)
+    assert "Jujutsu" in re.search(r"<title>(.*?)</title>", overview)[1]
+
+
+def test_jj_command_pages_describe_more_than_the_upstream_one_liner(client):
+    description = re.compile(r'<meta name="description" content="([^"]*)"')
+    assert "inside Jujutsu" in description.search(client.get("/jj/workspace-list").get_data(as_text=True))[1]
+    storage = next(page for page in jj_docs.PAGES if page["slug"] == "storage")
+    assert description.search(client.get("/jj/storage").get_data(as_text=True))[1] == storage["summary"]
 
 
 @pytest.mark.parametrize("name", ["chalk-icon.svg", "chalk-icon.png", "chalk-touch-icon.png", "og.png"])

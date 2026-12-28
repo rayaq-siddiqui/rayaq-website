@@ -127,6 +127,8 @@ keyword lists, hidden text or `llms.txt`, which
 
 - Every page has its own title and description, set before `_meta.html` is included. That file adds the
   canonical link, the preview tags and the feed link.
+- A title must make sense in a list of results from other sites. When a section's heading is too short for that,
+  its `base.html` sets `section_search_title`, which changes only the title. Don't pad it with keywords.
 - Structured data comes from `backend/structured_data.py`: the site and its owner on `/`, the authors and dates
   on a post, and the place in the site on reference and weather city pages. It only repeats what the page shows.
   An AI author is `SoftwareApplication`, never `Person`. Reference pages don't name an author.
