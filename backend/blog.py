@@ -1,3 +1,4 @@
+import json
 import logging
 import os
 import re
@@ -11,11 +12,15 @@ import blog_markdown
 
 MAX_TITLE = 200
 MAX_SUMMARY = 400
+MAX_AUTHORS = 200
 MAX_BODY = 200_000
+DEFAULT_AUTHORS = "Rayaq Siddiqui"
+BUNDLED_POSTS = Path(__file__).parent / "bundled_posts"
 WORDS_PER_MINUTE = 220
 RESERVED_SLUGS = {"admin"}
 _SLUG = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
-_SCHEMA = """
+_AUTHORS_COLUMN = f"authors TEXT NOT NULL DEFAULT '{DEFAULT_AUTHORS}'"
+_SCHEMA = f"""
 CREATE TABLE IF NOT EXISTS posts (
   id INTEGER PRIMARY KEY,
   slug TEXT NOT NULL UNIQUE,
@@ -24,7 +29,8 @@ CREATE TABLE IF NOT EXISTS posts (
   body TEXT NOT NULL,
   published INTEGER NOT NULL DEFAULT 0,
   published_at TEXT,
-  updated_at TEXT NOT NULL
+  updated_at TEXT NOT NULL,
+  {_AUTHORS_COLUMN}
 );
 CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS sessions (
@@ -67,9 +73,25 @@ def connect(create=False):
     try:
         with connection:
             connection.executescript(_SCHEMA)
+            _add_missing_columns(connection)
             yield connection
     finally:
         connection.close()
+
+
+def _has_authors(connection):
+    return any(column["name"] == "authors" for column in connection.execute("PRAGMA table_info(posts)"))
+
+
+def _add_missing_columns(connection):
+    if _has_authors(connection):
+        return
+    try:
+        connection.execute(f"ALTER TABLE posts ADD COLUMN {_AUTHORS_COLUMN}")
+    except sqlite3.OperationalError:
+        # Another worker may have added it first.
+        if not _has_authors(connection):
+            raise
 
 
 def _now():
@@ -83,6 +105,7 @@ def _post(row):
         "slug": row["slug"],
         "title": row["title"],
         "summary": row["summary"],
+        "authors": row["authors"].split(", "),
         "body": row["body"],
         "published": bool(row["published"]),
         "published_at": _local(row["published_at"]),
@@ -135,6 +158,11 @@ def get_published(slug):
     return None
 
 
+def _clean_authors(value):
+    names = (" ".join(name.split()) for name in value.split(","))
+    return list(dict.fromkeys(name for name in names if name)) or [DEFAULT_AUTHORS]
+
+
 def clean(form):
     title = " ".join(form.get("title", "").split())
     slug = blog_markdown.slugify(form.get("slug", "")) or blog_markdown.slugify(title)[:80].strip("-")
@@ -142,6 +170,7 @@ def clean(form):
         "title": title,
         "slug": slug,
         "summary": " ".join(form.get("summary", "").split()),
+        "authors": _clean_authors(form.get("authors", "")),
         "body": form.get("body", "").replace("\r\n", "\n").strip("\n"),
     }
 
@@ -162,6 +191,8 @@ def _validate(connection, fields, post_id, publish):
         errors.append("Another post already uses that address.")
     if len(fields["summary"]) > MAX_SUMMARY:
         errors.append(f"Keep the summary under {MAX_SUMMARY} characters.")
+    if len(", ".join(fields["authors"])) > MAX_AUTHORS:
+        errors.append(f"Keep the authors under {MAX_AUTHORS} characters.")
     if len(fields["body"]) > MAX_BODY:
         errors.append("The post is too long to save.")
     if publish and not fields["body"].strip():
@@ -180,17 +211,20 @@ def save_post(post_id, fields, published=None):
         now = _now().isoformat()
         # Unpublishing and publishing again keeps the original date.
         published_at = (current["published_at"] if current else None) or (now if live else None)
-        values = (fields["slug"], fields["title"], fields["summary"], fields["body"], live, published_at, now)
+        values = (
+            fields["slug"], fields["title"], fields["summary"], ", ".join(fields["authors"]), fields["body"],
+            live, published_at, now,
+        )
         if current:
             connection.execute(
-                "UPDATE posts SET slug = ?, title = ?, summary = ?, body = ?, published = ?, published_at = ?,"
-                " updated_at = ? WHERE id = ?",
+                "UPDATE posts SET slug = ?, title = ?, summary = ?, authors = ?, body = ?, published = ?,"
+                " published_at = ?, updated_at = ? WHERE id = ?",
                 (*values, post_id),
             )
             return post_id
         return connection.execute(
-            "INSERT INTO posts (slug, title, summary, body, published, published_at, updated_at)"
-            " VALUES (?, ?, ?, ?, ?, ?, ?)",
+            "INSERT INTO posts (slug, title, summary, authors, body, published, published_at, updated_at)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
             values,
         ).lastrowid
 
@@ -200,6 +234,51 @@ def delete_post(post_id):
         if connection is None:
             return False
         return connection.execute("DELETE FROM posts WHERE id = ?", (post_id,)).rowcount > 0
+
+
+def export_text(post):
+    details = {
+        "title": post["title"],
+        "summary": post["summary"],
+        "authors": ", ".join(post["authors"]),
+        "published": post["published"],
+        "published_at": post["published_at"].isoformat() if post["published_at"] else None,
+    }
+    front_matter = "\n".join(f"{key}: {json.dumps(value)}" for key, value in details.items())
+    return f"---\n{front_matter}\n---\n\n{post['body']}\n"
+
+
+def parse_export(text):
+    """Read export_text's format back into (form, published_at)."""
+    _, front_matter, body = text.split("---\n", 2)
+    details = {key: json.loads(value) for key, value in (line.split(": ", 1) for line in front_matter.splitlines())}
+    form = {key: details[key] for key in ("title", "summary", "authors")}
+    return {**form, "body": body}, details["published_at"]
+
+
+def add_bundled_posts():
+    """Publish each post shipped in the repo once, so later edits and deletes in the admin stick."""
+    added = []
+    for path in sorted(BUNDLED_POSTS.glob("*.md")):
+        form, published_at = parse_export(path.read_text(encoding="utf-8"))
+        fields = clean({**form, "slug": path.stem})
+        moment = datetime.fromisoformat(published_at).astimezone(timezone.utc).isoformat()
+        with connect(create=True) as connection:
+            marker = connection.execute(
+                "INSERT OR IGNORE INTO settings (key, value) VALUES (?, ?)", (f"bundled:{fields['slug']}", moment)
+            )
+            if not marker.rowcount:
+                continue
+            errors = _validate(connection, fields, None, True)
+            if errors:
+                raise InvalidPost(errors)
+            connection.execute(
+                "INSERT INTO posts (slug, title, summary, authors, body, published, published_at, updated_at)"
+                " VALUES (:slug, :title, :summary, :authors, :body, 1, :moment, :moment)",
+                {**fields, "authors": ", ".join(fields["authors"]), "moment": moment},
+            )
+        added.append(fields["slug"])
+    return added
 
 
 def page_entries():

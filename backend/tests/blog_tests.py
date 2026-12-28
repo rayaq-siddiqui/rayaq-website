@@ -227,12 +227,70 @@ def test_published_posts_appear_across_the_site(client):
     assert "/blog/older" in client.get("/blog/newer-better").get_data(as_text=True)
 
 
-def test_homepage_shows_three_latest_posts(client):
-    for number in range(4):
-        publish(f"Entry {number}")
+@pytest.mark.parametrize("count", [1, 9, 10, 11, 16])
+def test_homepage_shows_the_ten_latest_posts(client, count):
+    for number in range(count):
+        publish(f"Entry {number:02}")
     html = client.get("/").get_data(as_text=True)
-    assert "/blog/entry-0" not in html
-    assert all(f"/blog/entry-{number}" in html for number in (1, 2, 3))
+    shown = re.findall(r'href="/blog/entry-(\d+)"', html)
+    assert shown == [f"{number:02}" for number in reversed(range(count))][:10]
+
+
+def test_posts_credit_their_authors(client):
+    publish("Solo post")
+    publish("Joint post", authors="Claude,  Rayaq Siddiqui")
+    assert "By Rayaq Siddiqui<" in client.get("/blog/solo-post").get_data(as_text=True)
+    assert "By Claude, co-authored by Rayaq Siddiqui<" in client.get("/blog/joint-post").get_data(as_text=True)
+    feed = client.get("/blog/feed.xml").get_data(as_text=True)
+    assert "<name>Claude</name>" in feed and "<name>Rayaq Siddiqui</name>" in feed
+
+
+def test_authors_are_escaped(client):
+    publish(authors="<b>Eve</b>")
+    for path in ["/", "/blog/first-post", "/blog/feed.xml"]:
+        assert "<b>Eve" not in client.get(path).get_data(as_text=True)
+
+
+def test_authors_can_be_edited_in_the_admin(admin):
+    submit(admin, "/blog/admin/new", title="Joint", body="Hi", authors="Claude, Rayaq Siddiqui", action="publish")
+    post = blog.published_posts()[0]
+    assert post["authors"] == ["Claude", "Rayaq Siddiqui"]
+    form = admin.get(f"/blog/admin/{post['id']}/edit").get_data(as_text=True)
+    assert 'value="Claude, Rayaq Siddiqui"' in form
+
+
+def test_databases_from_before_authors_still_work(client):
+    publish()
+    with sqlite3.connect(blog.database_path()) as connection:
+        connection.execute("ALTER TABLE posts DROP COLUMN authors")
+    assert "By Rayaq Siddiqui<" in client.get("/blog/first-post").get_data(as_text=True)
+
+
+def test_exported_posts_can_be_read_back():
+    publish(title='A "quoted": title', body="Line one\n---\nLine two", authors="Claude, Rayaq Siddiqui")
+    post = blog.published_posts()[0]
+    form, published_at = blog.parse_export(blog.export_text(post))
+    assert form["title"] == post["title"]
+    assert form["authors"] == "Claude, Rayaq Siddiqui"
+    assert form["body"].strip() == post["body"]
+    assert published_at == post["published_at"].isoformat()
+
+
+def test_bundled_posts_are_published_once(client):
+    slugs = [path.stem for path in blog.BUNDLED_POSTS.glob("*.md")]
+    assert "redesigning-this-site" in slugs
+    assert blog.add_bundled_posts() == sorted(slugs)
+    for slug in slugs:
+        assert client.get(f"/blog/{slug}").status_code == 200
+    assert blog.add_bundled_posts() == []
+
+
+def test_bundled_posts_stay_deleted():
+    blog.add_bundled_posts()
+    for post in blog.published_posts():
+        blog.delete_post(post["id"])
+    assert blog.add_bundled_posts() == []
+    assert blog.published_posts() == []
 
 
 def test_post_page_has_link_preview_tags(client):

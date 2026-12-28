@@ -1,5 +1,4 @@
 import io
-import json
 import zipfile
 from functools import wraps
 from urllib.parse import urlsplit
@@ -150,7 +149,10 @@ def _edit(post):
 @admin_page
 def admin_new():
     return _edit(
-        dict(id=None, slug="", title="", summary="", body="", published=False, published_at=None, updated_at=None)
+        dict(
+            id=None, slug="", title="", summary="", authors=[blog.DEFAULT_AUTHORS], body="",
+            published=False, published_at=None, updated_at=None,
+        )
     )
 
 
@@ -174,14 +176,7 @@ def admin_export():
     archive = io.BytesIO()
     with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED) as bundle:
         for post in blog.all_posts():
-            details = {
-                "title": post["title"],
-                "summary": post["summary"],
-                "published": post["published"],
-                "published_at": post["published_at"].isoformat() if post["published_at"] else None,
-            }
-            front_matter = "\n".join(f"{key}: {json.dumps(value)}" for key, value in details.items())
-            bundle.writestr(f"{post['slug']}.md", f"---\n{front_matter}\n---\n\n{post['body']}\n")
+            bundle.writestr(f"{post['slug']}.md", blog.export_text(post))
     return Response(
         archive.getvalue(),
         mimetype="application/zip",
