@@ -422,6 +422,16 @@ def test_home_carousel_shows_its_posts_then_an_arrow_to_the_blog():
     assert "First post is still in code review." not in blog
 
 
+def test_home_references_share_the_blog_carousel():
+    body = app_module.app.test_client().get("/").get_data(as_text=True)
+    references = body[body.index('id="references"'):body.index("</main>")]
+
+    assert 'class="carousel reference-carousel"' in references
+    assert 'aria-label="Previous references"' in references
+    assert 'aria-label="More references"' in references
+    assert "carousel-end" not in references
+
+
 def test_home_drops_the_coming_soon_card():
     client = app_module.app.test_client()
 

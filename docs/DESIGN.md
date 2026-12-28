@@ -26,7 +26,8 @@ Don't reverse these without asking the owner.
   laptop, ten posts at most, and an arrow to `/blog` as the last item.
 - Projects are only CloudMesh, then rml, each a full-width panel with one drawn, moving scene. rml
   goes on the dark board with the race, so it stays the most striking one. DistributedML belongs inside CloudMesh, and weather is in the sections menu.
-- Useful references are the reference sections, as round icon tiles.
+- Useful references are the reference sections, as round icon tiles in the same carousel as the blog (its arrows hide on phones so Chip has room):
+  3.5 in view on a laptop, 2.3 on a phone, with no end arrow because no page lists them.
 - The resume is linked from the hero, never inlined. The phone number is not published.
 - The blog admin is not linked from any public page.
 

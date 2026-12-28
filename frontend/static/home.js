@@ -21,9 +21,8 @@
     });
   }
 
-  const carousel = document.querySelector(".carousel");
-  if (carousel) {
-    const buttons = document.querySelector(".carousel-buttons");
+  for (const carousel of document.querySelectorAll(".carousel")) {
+    const buttons = carousel.closest("section").querySelector(".carousel-buttons");
     const update = () => {
       const end = carousel.scrollWidth - carousel.clientWidth;
       buttons.hidden = end <= 1;

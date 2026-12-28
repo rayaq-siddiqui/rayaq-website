@@ -247,7 +247,7 @@ Each call is one command over SSH — deliberately kept to single, auditable com
   - Blog is a sideways-scrolling carousel: 2.5 cards wide on a laptop, ten posts at most, ending in an
     arrow to `/blog`. It always shows, with one short line when `posts` is empty.
   - Projects is only CloudMesh (the owner's capstone, with DistributedML as part of its story), then rml.
-  - Useful references holds the reference sections. When one ships, add its tile there and its path
+  - Useful references holds the reference sections, in the same carousel. When one ships, add its tile there and its path
     to `PROJECT_LINKS` in `tests/app_tests.py`.
   - The chalk under the links draws on a canvas over the hero (`home.js`). It is hidden until the
     script runs, nothing is saved, and its colors are `--chalk-a/b/c` in `home.css`.
