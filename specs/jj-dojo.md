@@ -61,11 +61,11 @@ plain-language summary.
    described as if it were implemented. When it lands upstream it moves to *implemented*.
 7. **Licensing.** jj-dojo is Apache-2.0 (Google LLC). Every page footer credits the upstream
    authors and links the license. Code excerpts stay short; whole files are never copied in.
-8. **Section isolation.** Four Routines push to this repo. This section owns only its own
+8. **Section isolation.** Several agents push to this repo. This section owns only its own
    files (§7). It never edits `jj_docs.py`, `templates/jj/`, `jj.css`, or another section's
-   files. Shared files (`app.py`, `home.html`, `app_tests.py`, `CLAUDE.md`) get additive
+   files. Shared files (`app.py`, `home.html`, `app_tests.py`, `AGENTS.md`) get additive
    edits only.
-9. **House rules.** Everything in `CLAUDE.md` applies: route-only `app.py`, tests for every
+9. **House rules.** Everything in `AGENTS.md` applies: route-only `app.py`, tests for every
    route and every piece of logic, `*_tests.py`, no comments except non-obvious whys.
 
 ## 4. Information architecture
@@ -129,20 +129,12 @@ The `/jj-dojo` index page centres on one large diagram. Requirements:
 
 ### 7.1 Routing
 
-- `app.py` gets `/jj-dojo` and `/jj-dojo/<slug>` and stays route-only: it asks
-  `jj_dojo_docs` for the page and renders it, and returns 404 for unknown slugs.
-- `backend/jj_dojo_docs.py` owns the page registry and upstream pin (§7.3), and builds the
-  nav, breadcrumb and footer context. It must be unit-testable without Flask.
+Shared by every reference section: see `docs/REFERENCE_SECTIONS.md`.
 
 ### 7.2 Templates and assets
 
-- `frontend/templates/jj_dojo/base.html` holds the shared layout (§4); each page is a
-  fragment `frontend/templates/jj_dojo/<slug>.html`; the index is `jj_dojo/index.html`.
-- `frontend/static/jj_dojo.css` holds this section's styles, built on `style.css`
-  variables. It may visually match `jj.css` and the page may link `jj.css` as well, but it
-  never edits it. Static URLs go through `url_for` for `static_assets` versioning.
-- Code blocks are plain `<pre><code>`. No highlighting library.
-- Tables are the primary format for types and fields: **Field · Type · Meaning · Source**.
+Shared by every reference section: see `docs/REFERENCE_SECTIONS.md`.
+Field tables: **Field · Type · Meaning · Source**.
 
 ### 7.3 Upstream pin
 
@@ -161,23 +153,14 @@ Bumping the pin is the only way a page's described version changes. Never link `
 
 ### 7.4 Page registry
 
-An ordered `PAGES` list, each entry with `slug`, `title`, `summary` (one sentence, used on
-the index and in `<meta name="description">`), `sources` (its §5 source set) and `ready`.
-The nav, the index list and the slug allowlist all derive from it. A page is routable only
-once its template exists and meets its §5 bar; until then the index lists it as "In
-progress", without a link.
+Shared by every reference section: see `docs/REFERENCE_SECTIONS.md`.
 
 ### 7.5 Tests (`backend/tests/jj_dojo_docs_tests.py`, plus `app_tests.py` additions)
 
-- `/jj-dojo` and every ready slug return 200; an unknown or not-ready slug returns 404.
-- Every ready page has a template, a non-empty summary and at least one source.
-- Every jj-dojo source link on every page points at `github.com/jj-vcs/jj-dojo/blob/<pinned sha>/`.
-- The pin is well-formed: 40 hex chars, ISO dates, semver version.
-- The index includes the architecture SVG with `<title>` and `<desc>` and links to every
-  ready page.
-- `graph-protocol` names every exported type in a committed list (`PROTOCOL_TYPES` in
-  `jj_dojo_docs.py`) that the Routine refreshes from `api/types.ts` when it bumps the pin.
-- The homepage links to `/jj-dojo`.
+Beyond the shared tests:
+
+- `graph-protocol` names every type in `PROTOCOL_TYPES`, which the Routine refreshes from
+  `api/types.ts` when it bumps the pin.
 
 ## 8. `graph-layout` deep dive — requirements
 
@@ -207,7 +190,7 @@ A Routine ("rayaq.ca/jj-dojo — architecture reference agent") runs once a day.
    any new top-level module under `src/`.
 3. **Build phase** (until every §5 page and every §6/§7/§8 item is done): builds the next
    item from the queue in `specs/jj-dojo-progress.md`. Build order: the scaffold (module,
-   routes, layout, tests, homepage tile, `CLAUDE.md` notes), `graph-layout`, the §6
+   routes, layout, tests, homepage tile, `AGENTS.md` notes), `graph-layout`, the §6
    diagram, `graph-protocol`, `activation`, `merge-conflicts`, `graph-webview`,
    `icon-theme`, `build-and-test`, `utils`, `roadmap`, then any queued additions. Pages are
    built against the pinned commit; the pin isn't bumped while a page is half-built.
@@ -217,7 +200,7 @@ A Routine ("rayaq.ca/jj-dojo — architecture reference agent") runs once a day.
    bumps `UPSTREAM` in the same commit as the content changes. If nothing in any source set
    changed, it bumps the pin and dates only.
 5. Runs the full test suite and starts the app to check `/jj-dojo` and every page return
-   200, then pushes small commits straight to `main` (merge, never rebase, never force).
+   200, then pushes small commits straight to `main` (with jj, as `AGENTS.md` says; never force).
 6. Rewrites `specs/jj-dojo-progress.md`: status, pin, what changed, open gaps, next queue.
 
 ## 10. Acceptance criteria

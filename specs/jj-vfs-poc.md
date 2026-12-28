@@ -59,11 +59,11 @@ It's a reference, not a tutorial. Every page opens with a short plain-language s
    stated plainly, with source links, rather than glossed over.
 7. **Licensing.** jj-vfs-poc is Apache-2.0 (Google LLC). Every page footer credits the
    upstream authors and links the license. Code excerpts stay short.
-8. **Section isolation.** Four Routines push to this repo. This section owns only its own
+8. **Section isolation.** Several agents push to this repo. This section owns only its own
    files (§7). It never edits `jj_docs.py`, `templates/jj/`, `jj.css`, or another section's
-   files. Shared files (`app.py`, `home.html`, `app_tests.py`, `CLAUDE.md`) get additive
+   files. Shared files (`app.py`, `home.html`, `app_tests.py`, `AGENTS.md`) get additive
    edits only.
-9. **House rules.** Everything in `CLAUDE.md` applies.
+9. **House rules.** Everything in `AGENTS.md` applies.
 
 ## 4. Information architecture
 
@@ -122,18 +122,12 @@ The `/jj-vfs-poc` index page centres on one large diagram. Requirements:
 
 ### 7.1 Routing
 
-- `app.py` gets `/jj-vfs-poc` and `/jj-vfs-poc/<slug>` and stays route-only: it asks
-  `jj_vfs_docs` for the page and renders it, and returns 404 for unknown slugs.
-- `backend/jj_vfs_docs.py` owns the page registry and upstream pin, and builds the nav,
-  breadcrumb and footer context. It must be unit-testable without Flask.
+Shared by every reference section: see `docs/REFERENCE_SECTIONS.md`.
 
 ### 7.2 Templates and assets
 
-- `frontend/templates/jj_vfs/base.html` holds the shared layout; each page is a fragment
-  `frontend/templates/jj_vfs/<slug>.html`; the index is `jj_vfs/index.html`.
-- `frontend/static/jj_vfs.css` holds this section's styles, built on `style.css` variables.
-  It may visually match `jj.css` and the page may link `jj.css` too, but never edits it.
-- Code blocks are plain `<pre><code>`. Tables: **Item · Type/Signature · Meaning · Source**.
+Shared by every reference section: see `docs/REFERENCE_SECTIONS.md`.
+Tables: **Item · Type/Signature · Meaning · Source**.
 
 ### 7.3 Upstream pin
 
@@ -154,22 +148,15 @@ link goes through one of them. Never link `blob/main`.
 
 ### 7.4 Page registry
 
-An ordered `PAGES` list, each entry with `slug`, `title`, `summary`, `sources` and `ready`.
-The nav, index list and slug allowlist derive from it. Not-ready pages show on the index as
-"In progress", without a link.
+Shared by every reference section: see `docs/REFERENCE_SECTIONS.md`.
 
 ### 7.5 Tests (`backend/tests/jj_vfs_docs_tests.py`, plus `app_tests.py` additions)
 
-- `/jj-vfs-poc` and every ready slug return 200; unknown or not-ready slugs return 404.
-- Every ready page has a template, a non-empty summary and at least one source.
-- Every jj-vfs-poc link is pinned to `UPSTREAM.commit`; every jj-lib link is pinned to
-  `v<jj_lib_version>`. No `blob/main` links.
-- The pin is well-formed: 40 hex chars, ISO dates, semver versions.
-- The index includes the architecture SVG with `<title>` and `<desc>` and links to every
-  ready page.
-- The `fuse` page names every `Filesystem` method in a committed list (`FUSE_OPS` in
-  `jj_vfs_docs.py`) that the Routine refreshes from `src/fuse.rs` when it bumps the pin.
-- The homepage links to `/jj-vfs-poc`.
+Beyond the shared tests:
+
+- Every jj-lib link is pinned to `v<jj_lib_version>`.
+- The `fuse` page names every method in `FUSE_OPS`, which the Routine refreshes from `src/fuse.rs`
+  when it bumps the pin.
 
 ## 8. `namespace` deep dive — requirements
 
@@ -199,7 +186,7 @@ A Routine ("rayaq.ca/jj-vfs-poc — architecture reference agent") runs once a d
 2. Compares upstream `HEAD` with `UPSTREAM.commit` and lists the pages whose §5 source sets
    changed, plus any new module.
 3. **Build phase**: builds the next item from the queue in `specs/jj-vfs-poc-progress.md`.
-   Build order: the scaffold (module, routes, layout, tests, homepage tile, `CLAUDE.md`
+   Build order: the scaffold (module, routes, layout, tests, homepage tile, `AGENTS.md`
    notes), `namespace`, the §6 diagram, `vfs-layer`, `fuse`, `inodes`, `commit-trees`,
    `mounting`, `testing`, then any queued additions. The pin isn't bumped while a page is
    half-built.
@@ -208,7 +195,7 @@ A Routine ("rayaq.ca/jj-vfs-poc — architecture reference agent") runs once a d
    jj-lib version, then bumps `UPSTREAM` in the same commit as the content changes. If
    nothing changed, it bumps the pin and dates only.
 5. Runs the full test suite and starts the app to check `/jj-vfs-poc` and every page return
-   200, then pushes small commits straight to `main` (merge, never rebase, never force).
+   200, then pushes small commits straight to `main` (with jj, as `AGENTS.md` says; never force).
 6. Rewrites `specs/jj-vfs-poc-progress.md`: status, pin, what changed, open gaps, queue.
 
 ## 10. Acceptance criteria

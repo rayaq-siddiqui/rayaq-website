@@ -42,104 +42,26 @@ jj-lib links point at the `v0.48.0` tag of `jj-vcs/jj`.
 - Suite green (1,366 tests); `/health`, `/`, `/jj`, `/jj-vfs-poc` and all 8 pages returned 200;
   no overflow at 390px on the changed pages.
 
-## Fourteenth run (2026-12-21)
+## Older runs
 
-- Upstream moved `d7b0262..6559d10` (80 commits, 2026-12-18). jj-lib 0.43.0 → 0.48.0 (its
-  `lib/src` split into `core/`, `config/` and `git-backend/`), rust-toolchain 1.100.1,
-  `scripts/e2e-smoke.sh` deleted (no page linked it). `core_vfs_reimpl` grew passthrough
-  (`BackingFile`, `BackingScope`, `passthrough.rs`), readdirplus, writeback cache, hard links
-  and `fsync`/`fsyncdir`.
-- `9370fc0`: every jj-lib link remapped to the v0.48.0 layout; every crate link and range
-  re-checked against `6559d10` (0 bad); 77 `L<n>` link texts resynced; `core-vfs` gains five
-  `FileBackend` rows, a passthrough paragraph and new test counts (71 unit, 125 integration);
-  `testing` gains the new `setup_test_repo` flow and a third integration test; index deps
-  updated (async-trait 0.1.92). Pin bumped in the same commit. `FUSE_OPS` holds.
-- Suite green (1099 tests); `/health`, `/`, `/jj`, `/jj-vfs-poc` and all 8 pages returned 200.
+Keep only the latest run here; the history is in `jj log -p specs/jj-vfs-poc-progress.md`.
 
-## Thirteenth run (2026-12-14)
-
-- Upstream moved `a26afed..d7b0262` (62 commits, 2026-12-11). The repo is now a workspace:
-  `crates/jjfsd-prototype` (the old `jjfsd`, which these pages describe), `crates/core_vfs_reimpl`
-  (the old `src/core_vfs`, now with all five README layers: directory backend, inodes and
-  locking, file handles, reusable directories, FUSE adapter), a new `crates/jjfsd` daemon that
-  implements those traits, `crates/jjfsd-proto`, and an independent `crates/core_vfs` nothing
-  uses. CI now runs a conformance job and installs `fuse3` with `JJ_VFS_REQUIRE_E2E=1`.
-- `057161c`: every source link re-pointed to `crates/` with lines re-checked; `core-vfs`
-  rewritten around the five layers (new SVG, `as_any` rows, `RenameFlags` and `INodeNo` types,
-  a tests section); index module row updated. Pin bumped in the same commit. `FUSE_OPS` and
-  jj-lib (0.43.0) hold.
-- Suite green (1098 tests); `/health`, `/`, `/jj`, `/jj-vfs-poc` and all 8 pages returned 200.
-
-## Eleventh and twelfth runs (2026-11-30 to 2026-12-07)
-
-- `adc9878`: upstream `37b8f86..39c759d` only added license headers; every `.rs` link moved by +14.
-- `f2f01e9`: upstream `39c759d..a26afed` added `src/core_vfs/`; new `core-vfs` page.
-
-## Fifth to tenth runs (2026-10-12 to 2026-11-23)
-
-- Upstream `HEAD` stayed at `37b8f86`; each run only bumped `analyzed_on` (last in `be2f2e2`)
-  and confirmed the suite and all routes green.
-
-## Fourth run (2026-10-05)
-
-| Commit | What |
-|---|---|
-| `a277e85` | `inodes` page: `InodeMap`, inode allocation and path resolution, its locking, and what it never forgets |
-| `14c61ac` | `commit-trees` page: `CommitTreeFile`, how each tree value kind is shown, conflicts, and streamed reads |
-| `1b7a76c` | `mounting` page: `main.rs` step by step, mount options, repo loading, `spawn_mount` internals, threads diagram, shutdown |
-| `a425e51` | `testing` page: `setup_test_repo`, unit tests per module, both integration tests, CI jobs, rustfmt, coverage diagram |
-
-Maintenance: upstream `HEAD` still at `37b8f86`, so the pin stayed. Upstream's own suite
-(`cargo test --all-targets`) was run at the pin in a scratch clone: 30 unit and 2 integration
-tests pass, including the mounted `test_vfs_mount` (this container has FUSE).
-
-## Second and third runs (2026-10-03 to 2026-10-04)
-
-| Commit | What |
-|---|---|
-| `8f5ba16` | `vfs-layer` page: the three traits, the four implementors, the data types, `PathMappedVfs`, the unit tests |
-| `d4de924` | `fuse` page: `JjFuse`, the six methods, `fuser` defaults (read from `fuser` 0.18.0, linked on docs.rs), `reply_async!`, a `read` sequence diagram, `FileAttr`, errno table |
-
-Upstream `HEAD` stayed at `37b8f86` both runs, so the pin stayed.
-
-## First run (2026-10-03)
-
-| Commit | What |
-|---|---|
-| `87f0491` | Scaffold: `jj_vfs_docs.py` (pin, registry, `FUSE_OPS`, `source_url`, `jj_lib_url`), `/jj-vfs-poc` + `/jj-vfs-poc/<slug>`, `jj_vfs/` layout and index, `jj_vfs.css`, §7.5 tests, homepage card, `CLAUDE.md` |
-| `0f8f364` | `namespace` page (§8): tree SVG, path resolution, directory types, snapshot semantics, worked example with sequence diagram, limitations |
-| `64abea0` | §6 diagram, layer tour, module map, dependency table, status and limitations on the index |
-
-The commit-ID error behaviour on `namespace` was checked by running the pinned code
-(`cargo test` in a scratch clone, with a temporary probe test that was then reverted). With a
-Git-backed repo, a prefix fails with `InvalidHashLength` and an unknown full ID with
-`ObjectNotFound`, and both reach the user as `EIO`. Non-hex or odd-length names fail with
-`NotFound` (`ENOENT`). `commits/` lists newest first with the root last. The upstream test helper
-uses the local backend (128-hex IDs), where a prefix gives `ObjectNotFound` instead.
+The commit-ID errors on `namespace` were checked by running the pinned code. With a Git-backed
+repository a prefix fails with `InvalidHashLength` and an unknown full ID with `ObjectNotFound` (both
+`EIO`); non-hex or odd-length names give `NotFound` (`ENOENT`). The upstream test helper uses the local
+backend (128-hex IDs), where a prefix gives `ObjectNotFound`.
 
 ## Queue
 
-1. ~~Scaffold~~
-2. ~~`namespace` (flagship, §8)~~
-3. ~~§6 architecture diagram on the index~~
-4. ~~`vfs-layer`~~
-5. ~~`fuse`~~
-6. ~~`inodes`~~
-7. ~~`commit-trees`~~
-8. ~~`mounting`~~
-9. ~~`testing`~~
-10. ~~`core-vfs`~~ (twelfth run; not in spec §5, added under "New code upstream" until the
-    owner folds it into the spec)
-
-The queue is empty. Later runs diff upstream against the pin and update affected pages.
+The queue is empty. `core-vfs` is not in spec §5; it was added under "New code upstream". Later runs diff upstream against the pin and update affected pages.
 
 ## Deliberate deviations
 
 - **Worked example IDs.** §8 item 5 asks for "the exact paths that appear". The page uses
   placeholders (`<A>`, `<B>`, `<C>`) for the three commits' 40-digit IDs, since any real
   example's IDs depend on author, time and content. The root's all-zero ID is shown exactly.
-- **Diagram colours.** As on `/jj`, diagrams use the `--jj-*` variables from `jj.css` (the site
-  is dark-only).
+- **Diagram colours.** As on `/jj`, diagrams use the `--jj-*` variables from `jj.css` (site
+  tokens, so both themes work).
 - **fuser links.** Claims about `fuser`'s default methods link to docs.rs at the exact crate
   version (0.18.0), since `fuser` isn't covered by either pinned helper.
 

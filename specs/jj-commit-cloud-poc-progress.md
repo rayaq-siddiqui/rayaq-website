@@ -66,26 +66,14 @@ PostgreSQL, Spanner) and blob engines (local, GCS, S3, replicated), `auth/`, cli
 directories, new CLI commands, and `hash_utils/` follows `GitBackend`. Every §5 source set
 changed. §9.3 forbids moving the pin while pages are half-built, so no page changed.
 
-## Twelfth run (2026-11-25)
+## Older runs
 
-Upstream moved `4b1c77b` → `0428ba5` (five commits): `gix` 0.68.0 → 0.85.0, `compute_hash` now
-returns a `Result` (unwrapped with `expect`; a `FIXME` on the blob hash), `common/build.rs` falls
-back to a vendored `protoc`, `testutils/build.rs` reworked (release profile, clippy wrappers,
-`JJ_CC_SERVER_BIN`, Cargo 1.98+ layout), `uuid` dropped from `cc-lib`, clippy allows shifted lines,
-plus `rust-toolchain.toml`, `.cargo/config.toml`, AGENTS.md and three `docs/` design notes.
-`e3cdcf2` remapped every line link and visible line number and updated index, object-ids,
-protobufs and testing (plus line-only fixes on server, storage, client-backend, client-op-store).
-Suite green (1087 tests); all 12 routes 200.
+Keep only the latest run here; the history is in `jj log -p specs/jj-commit-cloud-poc-progress.md`.
 
-## First to eleventh runs (2026-10-03 to 2026-11-18)
-
-Runs one to four built everything: scaffold `a0dd969`, `protobufs` `c6a34cf` (field tables from a
-scratch parser), index diagram `7204579`, `object-ids` `d67c1dd` (IDs from a scratch crate making
-`hash_utils.rs`'s `gix` calls, checked with `git hash-object`; collisions from a Python
-reimplementation of `hash_operation`/`hash_view`), `client-backend` `0ae8f60`, `client-op-store`
-`0961f99`, `server` `018cc4e`, `storage` `2aadf6b`, `cli` `55fb695`, `testing` `522c4ba`, fix
-`48ed847`. The fourth run ran `cargo test --workspace` at `4b1c77b` with `protoc` (Rust 1.97.0).
-Runs five to eleven found no upstream change.
+How the checked values were made: the `protobufs` field tables come from a scratch parser; the
+`object-ids` IDs from a scratch crate making `hash_utils.rs`'s `gix` calls, checked with
+`git hash-object`; the collisions from a Python copy of `hash_operation` and `hash_view`. The upstream
+suite ran with `cargo test --workspace` and `protoc`.
 
 ## Queue
 
@@ -115,8 +103,8 @@ Maintenance per §9: each run, compare upstream `HEAD` with the pin. If it moved
 
 ## Deliberate deviations
 
-- **Diagram colours.** As on `/jj`, diagrams use the `--jj-*` variables from `jj.css` (the site
-  is dark-only).
+- **Diagram colours.** As on `/jj`, diagrams use the `--jj-*` variables from `jj.css` (site
+  tokens, so both themes work).
 - **Table column for services.** The two service tables use RPC · Request · Response · Client
   caller · Server handler instead of §7.2's field columns.
 - **"Why that encoding avoids ambiguity" (§8 item 3).** It only partly does. The page explains

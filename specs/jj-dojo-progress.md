@@ -39,59 +39,15 @@ Source Control working copy (index table, §6 diagram box, `roadmap`). `PROTOCOL
 (`api/types.ts` has no diff in the range). Upstream tests now 47 in the client suite. Suite green
 (1099 tests); smoke test and the 969-link pin checker pass.
 
-## Fifteenth and sixteenth runs (2026-12-10, 12-17)
+## Older runs
 
-`aa690b4` (`935b5a9` → `36dd098`): file-system watcher wired, `ApiStateManager`/`WorkspaceStateManager`
-and the estimator (moved to implemented), versioned commit-gated `SequentialExecutor`, per-platform vsix.
-`8e3e066` (`36dd098` → `513c8d6`): opt-in `Chip.truncateToFit` (nothing sets it yet).
+Keep only the latest run here; the history is in `jj log -p specs/jj-dojo-progress.md`.
 
-## Thirteenth and fourteenth runs (2026-11-26, 12-03)
-
-`e18853e`, `31b08ae` (`e4a1514` → `8fb0fd5`): hermetic jj per version, integration-test split.
-`301d11e` (`8fb0fd5` → `935b5a9`): empty and working-copy-parent providers registered,
-`Api.getRepoState`/`onStateChanged`.
-
-## Twelfth run (2026-11-19): maintenance
-
-`7a39d12`…`b4e7a38` (`574832c` → `e4a1514`): the `jj-file-id` provider (moved to implemented),
-`SelectedCommitManager` (tested, unwired), the watcher's gitignore filtering, search on full change IDs.
-
-## Eleventh run (2026-11-12)
-
-`ff1ea79`, `ed7e9ff` (`0d6f5e5` → `574832c`): activation builds `SubprocessClient` → `ApiImpl` →
-`JjUi` and registers `jj-commits` (client and provider moved to implemented); elided-revisions rows.
-
-## Eighth to tenth runs (2026-10-15 to 10-29)
-
-`1a1e2d3` (`4cff5a1` → `0d6f5e5`): client file reads, `Merge`, pnpm via `packageManager`.
-`948323c`, `b352ebf` (`67c5c1f` → `5fecc7a`): comment-style re-anchoring; `Client`,
-`SubprocessClient` and the watcher interfaces on `roadmap`. `a74e0be` (`5fecc7a` → `4cff5a1`):
-commit-topology helpers, multi-select messages, one-SVG-per-tile rendering, `newRepo({remote})`.
-
-## First to seventh runs (2026-10-03 to 10-08)
-
-Run 1 (`104252a`…`8692aac`): scaffold, `graph-layout` in four parts, index diagram and tables.
-Runs 2–4 (`1f2a888`, `6d109d3`, `7c46312`): `graph-protocol`, `activation`, `merge-conflicts`.
-Run 5 (`d27aaa7`, `311c9a3`): pin `978c25d` → `67c5c1f`, `graph-webview`.
-Runs 6–7 (`a955a9c`, `5919dd5`, `fa0c1b6`, `a7e00b3`): `icon-theme`, `utils`, `build-and-test`, `roadmap`.
 The `graph-protocol` type tables come from a scratch parser over `api/types.ts` that fails on any
-undescribed field; the `graph-layout` worked-example SVGs come from compiling the pinned
+undescribed field. The `graph-layout` worked-example SVGs come from compiling the pinned
 `algorithms/*.ts` with `tsc` and running `createCommitNodes`. Redo either when its source changes.
 
 ## Queue
-
-1. ~~Scaffold~~
-2. ~~`graph-layout` (flagship, §8)~~
-3. ~~§6 architecture diagram on the index~~
-4. ~~`graph-protocol`~~
-5. ~~`activation`~~
-6. ~~`merge-conflicts`~~
-7. ~~`graph-webview`~~
-8. ~~`icon-theme`~~
-9. ~~`build-and-test`~~
-10. ~~`utils`~~
-11. ~~`roadmap`, which also covers `src/client/` and `src/file_system_watcher/` (deliberate addition,
-    see below)~~
 
 Proposed (owner's call, not built): a `file-system-providers` page (`src/ui/file_system_providers/`,
 four providers wired); a `state` page for `OptimisticStateEstimator` (`src/state/`, not yet wired); the
@@ -121,8 +77,7 @@ into activation, propose a page for it here first.
 - **`graph-webview` defers tiles, glyphs and lines to `graph-layout`.** Those components are
   already documented under `graph-layout#components` and `#line-geometry`; the webview page links
   there instead of repeating them.
-- **Diagram colours.** As on `/jj`, the site is dark-only, so diagrams use the `--jj-*`
-  variables from `jj.css`.
+- **Diagram colours.** The `--jj-*` tokens, which follow the site's light and dark themes.
 
 ## Open gaps / questions for the owner
 

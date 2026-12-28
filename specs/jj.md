@@ -57,7 +57,7 @@ but every page opens with a short plain-language summary.
    Excerpts stay short. Field tables and prose are written here; whole files are
    never copied in, except `.proto` schemas (minus their license headers), which are
    short and are the subject of the page.
-7. **House rules.** Everything in `CLAUDE.md` applies: route-only `app.py`, tests for
+7. **House rules.** Everything in `AGENTS.md` applies: route-only `app.py`, tests for
    every route and every piece of logic, `*_tests.py`, no comments except non-obvious
    whys.
 
@@ -138,22 +138,12 @@ The `/jj` index page centres on one large diagram. Requirements:
 
 ### 7.1 Routing
 
-- `app.py` gets `/jj` and `/jj/<slug>` and stays route-only: it asks `jj_docs` for the
-  page and renders it, and returns 404 for unknown slugs.
-- `backend/jj_docs.py` owns the page registry and upstream pin (§7.3), and builds the
-  nav, breadcrumb and footer context. It must be unit-testable without Flask.
+Shared by every reference section: see `docs/REFERENCE_SECTIONS.md`.
 
 ### 7.2 Templates and assets
 
-- `frontend/templates/jj/base.html` holds the shared layout (§4). Each page is
-  `frontend/templates/jj/<slug>.html` and extends it; the index is
-  `frontend/templates/jj/index.html`.
-- `frontend/static/jj.css` holds section styles (tables, code blocks, diagrams, the
-  nav), built on `style.css` variables. Static URLs go through `url_for` so they pick
-  up `static_assets` versioning.
-- Code and schema blocks are plain `<pre><code>`. No highlighting library.
-- Tables are the primary format for fields: **Field · Type · Proto # (if persisted) ·
-  Meaning · Source**.
+Shared by every reference section: see `docs/REFERENCE_SECTIONS.md`. Field tables: **Field · Type · Proto #
+(if persisted) · Meaning · Source**.
 
 ### 7.3 Upstream pin
 
@@ -174,31 +164,17 @@ link. Bumping the pin is the only way a page's described version changes.
 
 ### 7.4 Page registry
 
-An ordered list of pages, each with `slug`, `title`, `kind` (`"topic"` or `"command"`),
-`summary` (one sentence, used on the index and in `<meta name="description">`), and
-`sources` (its §5 source set, or for a command its §8A source set). Command entries also
-carry `command` (the full invocation, e.g. `"git fetch"`), `category` (§8A) and `tier`.
-The canonical list of commands lives in `COMMANDS` in `jj_docs.py` and is regenerated from
-upstream (§9). The
-nav, the index page list and the slug allowlist all derive from this one list. A page
-appears in the registry only once its template exists and meets its §5 bar.
-Until then it's listed on the index as "In progress", without a link.
+Shared, plus `kind` (`"topic"` or `"command"`). Command entries also carry `command` (the full
+invocation, e.g. `"git fetch"`), `category` (§8A) and `tier`. The canonical list of commands is
+`COMMANDS` in `jj_docs.py`, regenerated from upstream (§9).
 
 ### 7.5 Tests (`backend/tests/jj_docs_tests.py`, plus `app_tests.py` additions)
 
-- `/jj` and every registered slug return 200; an unknown slug returns 404.
-- Every registered page has a template, a non-empty summary, and at least one source.
-- Every source link on every page points at `github.com/jj-vcs/jj/blob/<pinned sha>/`.
-  No unpinned `blob/main` links.
-- The pin is well-formed: 40 hex chars, ISO dates, semver version.
-- The index includes the architecture SVG with `<title>` and `<desc>`, and links to
-  every registered page.
-- The `protobufs` page names every message and enum in a committed list
-  (`PROTO_MESSAGES` in `jj_docs.py`). The Routine refreshes that list from upstream
-  when it bumps the pin.
-- The homepage links to `/jj`.
-- Every entry in `COMMANDS` has a registry entry (ready or "In progress"), and no topic
-  slug collides with a command slug.
+Beyond the shared tests:
+
+- The `protobufs` page names every entry in `PROTO_MESSAGES`, which the Routine refreshes from
+  upstream when it bumps the pin.
+- Every entry in `COMMANDS` has a registry entry, and no topic slug collides with a command slug.
 - The index lists every command, grouped by category.
 
 ## 8. `jj fix` deep dive — requirements
@@ -352,7 +328,7 @@ A Routine ("rayaq.ca/jj — architecture reference agent") runs once a day. Each
    content changes. Never bump the pin without re-checking every affected page. If
    nothing in any source set changed, it bumps the pin and date only.
 5. Runs the full test suite and starts the app to check `/jj` and every page return
-   200, then pushes small commits straight to `main` (merge, never rebase, never force).
+   200, then pushes small commits straight to `main` (with jj, as `AGENTS.md` says; never force).
 6. Rewrites `specs/jj-progress.md`: status, pin, what changed, open gaps, next queue.
 
 ## 10. Acceptance criteria

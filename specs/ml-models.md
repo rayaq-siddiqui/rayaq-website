@@ -446,9 +446,7 @@ section ids in §5.13 step 1.
 
 ### 7.1 Routing
 
-`app.py` gets `/ml-models` and `/ml-models/<slug>` and stays route-only. It asks
-`ml_models_docs.render` for the page through `rendered_pages`, and returns 404 when it gets
-`None`.
+Shared by every reference section: see `docs/REFERENCE_SECTIONS.md`.
 
 ### 7.2 Files this section owns
 
@@ -506,32 +504,14 @@ Derived from those three:
 
 ### 7.5 Tests (`backend/tests/ml_models_docs_tests.py`, plus `app_tests.py` additions)
 
-- **Pins.** Every pin is well formed: a known repository, a stable-release tag, a 40-hex
-  commit, ISO dates with the commit date on or before the analysis date, and a license.
-- **URL helpers.** `pinned_url` and `source_url` are pinned to the commit and format line
-  ranges.
-- **Registry.**
-  - Every area has at least one page.
-  - Every page's area exists, and its level is valid.
-  - Every source names a known pin key.
-  - Every prerequisite is a real slug, and prerequisites form no cycle.
-  - Every learning-path slug is a real page.
-- **Routes.** `/ml-models` and every ready page return 200. Unknown slugs and slugs not yet
-  ready return 404.
-- **Templates.** Every ready page has a template, a summary and at least one source.
-- **Links.**
-  - Every GitHub link into a pinned repository uses that pin's commit. There is no
-    `blob/main`.
-  - Every internal `/ml-models…` link resolves.
-- **Page content.** Every ready topic page has:
-  - the §6 section ids, in order (the v1 `transformer` page is exempt until it is
-    retrofitted);
-  - at least two inline SVGs with `<title>` and `<desc>`;
-  - a §6 table;
-  - a code snippet.
-- **Index.** It shows every area, every page title and the learning path.
-- **Static only.** No page loads a script or stylesheet from another origin.
-- **No ML packages.** Neither requirements file names `torch` or any other ML package.
+Beyond the shared tests:
+
+- Every area has a page, levels are valid, and prerequisites exist and form no cycle.
+- Every learning-path slug is a real page.
+- Every ready topic page has the §6 section ids in order (`transformer` is exempt until it is
+  retrofitted), at least two accessible SVGs, a §6 table and a code snippet.
+- No page loads a script or stylesheet from another origin.
+- Neither requirements file names `torch` or any other ML package.
 
 ## 8. The Routine
 

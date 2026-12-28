@@ -65,28 +65,12 @@ build is complete: every §8A.1 command and every §5 topic has a page.** Later 
   COMMANDS interdiff line 99. Install-doc tab sync leaves util-completion as is. No proto changes.
 - Earlier: `8a4c280..fcc6673` (repo loading to `runner.rs`, update-stale refuses `--at-op`, fetch globs), `9892c67..3782907` (docs to Astro, workspace-add `..` row), `be86ed9..9892c67` (`diff_contains()` and `Operation.tags()` removed, graph cycles error), `3782907..8a4c280` (Email loses its boolean cast, resolve `:builtin`), `41f0db7..be86ed9` (templater List types unified), `8918d84..41f0db7` (commit backend type from `WorkspaceLoader`, util-backend/git-init/git-clone rewritten), `c4ed286..8918d84` (gix 0.91, placeholder `CopyId`), `6012eec..d089f65` (split `--no-editor`), `b402bb7..6012eec` (squash editor headings, Git timestamp range errors), `a270d18..b402bb7` (0.48.0, value-type `Template` refactor), `1cd62c9..c4ed286` (pin only), `f38d302..429cf81` (`git.confirm-before-push`, `revsets.workspace-add`), `24d853f..1cd62c9` (templater refactor, `jj arrange` terminal restore, per-reason push hints), `d089f65..24d853f` (`revsets.private-commits`, run slots honor `snapshot.max-new-file-size`, `jj next 0`), `ea9f774..c92c619` (`--when.commit-backends`, util-backend), `52ecf89..8054d1e` (log graph crossings, renderdag 0.4.0), `429cf81..5680d67` (`jj run --keep-changes`), `8054d1e..a270d18` (git clone trims `/` before `.git`, git init checks `HEAD`), `c92c619..52ecf89` (workspace-list relink), `5680d67..ea9f774` (gerrit upload signs `git-sign-on-push` commits), `63602f4..f38d302` (async `rewrite_commit`/`reparent`), `8f7518a..63602f4` (`jj-config`/working-copy crates split, two-pass revsets), `5b884f7..0f7f4ce` (templater refactors, `git_backend_initializer()`), `3f0353a..5b884f7` (`bookmark move`/`set` backwards warning, `-B` no-op), `52518a6..3f0353a` (`store_factories.rs` init/load, one-transaction Git export), `d822004` (`register_*_methods` tables), `684717f` (type-erased commit templater), `0f64e87` (simple backend/op store moves), `8b640c7` (gerrit upload range, object-format hint), `92a32a9`/`33737b0`/`4be801c` (interdiff revsets, object-format retry), `22fcce5` (tree rewriter dedup), `9bf7238` (`MergedTree::has_dir`, status collapse), `f52b294` (git error types), `83f2bf8` (`lower_bound_bytes`), `fe34bb6` (docs), `2f4d106` (`git-sign-on-push`, `store_factories.rs`), `2440230` (`jj-git-backend`, `jj-local-util` crates), `98975c9` (`jj-frontend` crate), `2c11591` (remote tags as known heads), `211755a` (`jj-default-index`), `ff87734` (converge/next/prev prompts), `ad45a9e`, `91b7044`, `fa45a4c`, `9d37e33`, `e65bbae`, `b70be32` (`CachedLoader`), `ad64adf`, `cdc336a`, `60897df`, `117f376`.
 
-## Thirty-ninth to sixty-third runs (2026-10-05 to 2026-10-19)
+## Older runs
 
-- `5a850df` `..6bfd0a7` (async revset counts), `1a15c00` `..4eb41be` (`tree_rewriter.rs`), `826e666` `..8555dde` (`Backend::gc`), `b5d9fcd` (config gc), `ac97ee5` (modules to `core/src`), `970fe53` (sign-on-push), `ca92ab5` (concurrent diff walk), `148c9e1` (tree-read streams), `c3d8c40`/`b4bc7c5` (ranges; refactor wave), `937e560` `..0558176` (`resolve` `:editor`).
-- `d7ebdbf` `320f7e6..3935c0f` (0.46.0; parsers to `jj-dsl`), `7eafa56`, `58584d3`; pages `file delete`/`edit` and Tier C (`437a375`..`901d340`); Tier B `72c938f` through `bb0eb21` (pin `4df5265`).
+Keep only the latest run here; the history is in `jj log -p specs/jj-progress.md`.
 
-## Twenty-seventh to thirty-eighth runs (2026-10-04)
-
-`d4fc639`: maintenance `03db8d1..4df5265` (shifted config-doc ranges on 5 pages; `git-push`: sign-on-
-push signs only *your* commits). Topics `backends` `f862a0b`, `revsets` `7a715c9`, `index` `4c1e053`,
-`storage` `3b6b9ff`, `conflicts` `0f9c64e`; `44cd877`/`4fbf569` linked "page planned" cells; `c805986`
-added `.claude/settings.json` per the owner. Tier A pages `d12cd80` through `32f055e` (`git log`).
-
-## First to twenty-sixth runs (2026-10-02 to 2026-10-04)
-
-- Scaffold `1124529`, spec v2 `39751dc`, `fix` `98a7058`, `protobufs` `5ca3f93`, §6 diagram `46c7640`,
-  `COMMANDS` `1d27034`. Topics: `cli` `0c1aa97`, `commits` `99b521c`, `view` `34ed812`, `operations`
-  `8b6d256`, `transactions` `04f092e`, `working-copy` `5279499`, `trees` `a760e3f`.
-- Maintenance: `0cb02a8..69abfbe` (`2cebd0f`), `69abfbe..55921f5` (`c9c1103`), `55921f5..c16d378`
-  (`4ca0bdc`), `c16d378..03db8d1` (`197de77`).
-- Command pages `new` through `revert` (see the criteria list); later commits are in `git log`.
-- Core types (`CommitId`, `id_type!`, `Signer`, `create_or_reuse_dir`) live in `core/src/`, not
-  `lib/src/`, so cite them there.
+Core types (`CommitId`, `id_type!`, `Signer`, `create_or_reuse_dir`) live in `core/src/`, not `lib/src/`,
+so cite them there.
 
 ## How to maintain the command list
 
@@ -108,9 +92,8 @@ To mark a command page ready, add its slug to `COMMAND_PAGE_OVERRIDES` with
 
 ## Deliberate deviations
 
-- **Colours.** The site is dark-only with hard-coded colours and no CSS variables, so
-  `jj.css` defines its own `--jj-*` variables from the site palette, and diagrams use those
-  (§6 asks for "the site's colour variables").
+- **Colours.** Diagrams use the `--jj-*` tokens, aliases of the site's light and dark tokens
+  (`docs/DESIGN.md`).
 - **Templates.** Page templates are fragments rendered into `jj/base.html` instead of
   extending it (§7.2), so `jj_docs.render` can build the on-page table of contents from
   the rendered headings.

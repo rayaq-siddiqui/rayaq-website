@@ -130,19 +130,12 @@ to the module's pinned source tree. The SVG has `role="img"`, a `<title>` and a 
 
 ### 7.1 Routing
 
-- `app.py` gets `/rml` and `/rml/<slug>` and stays route-only: it asks `rml_docs` for the
-  page (through `rendered_pages`) and returns 404 for unknown or unbuilt slugs.
-- `backend/rml_docs.py` owns the pin, registry and rendering and is unit-testable without
-  Flask.
+Shared by every reference section: see `docs/REFERENCE_SECTIONS.md`.
 
 ### 7.2 Templates and assets
 
-- `frontend/templates/rml/base.html` is the layout; each page is a fragment
-  `frontend/templates/rml/<slug>.html` beginning with a `<header>`; the index is
-  `rml/index.html`.
-- `frontend/static/rml.css` holds this section's styles. Pages also link `jj.css` for the
-  shared reference layout, which this section never edits.
-- Code blocks are plain `<pre><code>`. Tables: **Item · Type/Signature · Meaning · Source**.
+Shared by every reference section: see `docs/REFERENCE_SECTIONS.md`.
+Tables: **Item · Type/Signature · Meaning · Source**.
 
 ### 7.3 Upstream pin
 
@@ -163,24 +156,19 @@ through them. `ml_models_link(slug, text)` links `/ml-models/<slug>` only when
 
 ### 7.4 Registry
 
-- `PAGES`: ordered, each entry with `slug`, `title`, `group`, `summary`, `sources`, `ready`.
+Shared, plus:
+
 - `MODULES`: every directory under `rml/` at the pin with its source files.
 - `EXAMPLES`: every directory under `examples/` at the pin.
 
 ### 7.5 Tests (`backend/tests/rml_docs_tests.py`, plus `app_tests.py` additions)
 
-- The pin is well-formed: 40 hex chars, ISO dates, semver version, license `Apache-2.0`.
-- Slugs, titles and summaries are unique and non-empty; every page has sources.
-- Every ready page has a template; only ready pages route; unknown slugs 404.
-- Every rml link is pinned to `UPSTREAM.commit`; no `blob/main`.
-- Every internal `/rml` and `/ml-models` link on a rendered page resolves to 200.
-- The index lists every page; every page shows `commit[:12]` and "Apache-2.0".
+Beyond the shared tests:
+
 - Every `MODULES` and `EXAMPLES` entry is claimed by some page's sources.
-- `decoder`, once ready, has the §8 `h2` anchors and at least two `<svg viewBox`.
-- `stack`, once ready, has at least one `<svg viewBox`.
-- The index SVG has `role="img"`, `<title>` and `<desc>`.
-- The homepage links to `/rml` with its own panel under "Projects", including the race drawn from
-  `rml_docs.HIGHLIGHTS[0]`. The panel, icon and page headers follow `docs/DESIGN.md`.
+- `decoder` has the §8 `h2` anchors and at least two diagrams; `stack` has at least one.
+- Every page shows `commit[:12]` and "Apache-2.0".
+- The homepage has an rml panel under "Projects" with the race drawn from `rml_docs.HIGHLIGHTS[0]`.
 
 ## 8. `decoder` deep dive — requirements
 
@@ -209,7 +197,7 @@ The flagship page. `h2` sections with these ids, in order, all sourced:
   the pin over each ready page's source set, updates affected pages, queues pages for new
   modules or examples, flips *planned* items that have landed, and bumps `UPSTREAM` in the
   same commit. Then it builds up to three queued pages. Once the queue is empty it keeps
-  following upstream every day. It pushes small commits straight to `main` (merge, never rebase or
+  following upstream every day. It pushes small commits straight to `main` (with jj, as `AGENTS.md` says; never rewrite or
   force) and finishes with an `rml: record progress` commit.
 
 ## 10. Acceptance criteria
