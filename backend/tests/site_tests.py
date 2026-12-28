@@ -250,3 +250,8 @@ def test_no_text_field_is_small_enough_to_make_an_iphone_zoom_in():
                 continue
             for size in re.findall(r"font(?:-size)?:[^;]*?([\d.]+)rem", body):
                 assert float(size) >= 1, f"{sheet.name}: {selector.strip()}"
+
+
+@pytest.mark.parametrize("path", sorted(STATIC.glob("*.css")) + sorted(STATIC.glob("*.js")), ids=lambda path: path.name)
+def test_width_breakpoints_follow_the_readers_text_size(path):
+    assert re.findall(r"\((?:min|max)-width:\s*[\d.]+px\)", path.read_text()) == []

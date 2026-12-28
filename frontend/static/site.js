@@ -1,5 +1,5 @@
 const toc = document.querySelector(".jj-toc");
-const rail = matchMedia("(min-width: 1360px)");
+const rail = matchMedia("(min-width: 85em)");
 
 const nav = document.querySelector(".jj-nav");
 const showCurrentPage = () => {
@@ -57,4 +57,12 @@ if (toc) {
   toc.addEventListener("click", (event) => {
     if (event.target.closest("a") && !rail.matches) toc.open = false;
   });
+}
+
+// role="img" hides a diagram's links from screen readers.
+for (const link of document.querySelectorAll('svg[role="img"] a')) link.closest("svg").setAttribute("role", "group");
+
+// Safari doesn't let the keyboard reach a box just because it scrolls.
+for (const box of document.querySelectorAll(".jj-article pre, .jj-article > table, .jj-table-wrap, .jj-diagram")) {
+  if (box.scrollWidth > box.clientWidth) box.tabIndex = 0;
 }

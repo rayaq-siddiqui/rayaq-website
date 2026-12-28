@@ -59,7 +59,7 @@
     const also = card.querySelector(".wx-also");
     const dock = map.querySelector(".wx-dock");
     const regions = document.querySelector(".wx-regions");
-    const narrow = matchMedia("(max-width: 700px)");
+    const narrow = matchMedia("(max-width: 43.75em)");
     const part = (name) => card.querySelector(`[data-part="${name}"]`);
 
     const spots = [...map.querySelectorAll(".wx-spot")];

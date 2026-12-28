@@ -107,6 +107,8 @@ and each must make sense standing still. The race in the rml panel reads its dis
 - Text meets WCAG AA contrast in both themes. Focus is always visible.
 - Carousel buttons use `aria-disabled` at the ends rather than `disabled`, so focus is not lost.
 - Nothing scrolls sideways at 390px except the carousel, wide tables and code, inside their own boxes.
+- Width breakpoints are in `em`, not `px`, so a reader with larger default text gets the narrow layout before
+  anything collides (16px is `1em`). A breakpoint repeated in a script uses the same `em` value.
 - iPhones: text fields are at least `1rem` (Safari zooms in on anything smaller), full-height panels use `dvh`,
   and nothing depends on hover, which sticks after a tap. Check 375px too: it is tighter than 390px.
 
