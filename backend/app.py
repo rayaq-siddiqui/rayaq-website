@@ -12,6 +12,7 @@ import security_headers
 import site_index
 import site_search
 import static_assets
+import visits
 import weather
 import weather_cities
 import weather_view
@@ -49,6 +50,11 @@ def compress_response(response):
 @app.after_request
 def add_security_headers(response):
     return security_headers.add_headers(response)
+
+
+@app.after_request
+def count_page_view(response):
+    return visits.count_after(request, response, signed_in=blog_routes.SESSION_COOKIE in request.cookies)
 
 
 def reference_page(key, build):

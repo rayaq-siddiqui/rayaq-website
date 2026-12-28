@@ -8,6 +8,7 @@ from flask import Blueprint, Response, abort, g, make_response, redirect, render
 import blog
 import blog_auth
 import blog_markdown
+import visits
 
 SESSION_COOKIE = "blog_session"
 MAX_REQUEST_BYTES = 1_000_000
@@ -122,6 +123,12 @@ def admin_logout():
 @admin_page
 def admin_index():
     return _render_admin("blog/admin_index.html", posts=blog.all_posts())
+
+
+@pages.route("/admin/visits")
+@admin_page
+def admin_visits():
+    return _render_admin("blog/admin_visits.html", **visits.report())
 
 
 def _editor(post, errors=(), preview_html=None, status=200):

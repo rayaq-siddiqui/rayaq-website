@@ -30,6 +30,8 @@ Don't reverse these without asking the owner.
   3.5 in view on a laptop, 2.3 on a phone, with no end arrow because no page lists them.
 - The resume is linked from the hero, never inlined. The phone number is not published.
 - The blog admin is not linked from any public page.
+- `/blog/admin/visits` shows page views by day, section and page. It counts views, not people: no cookies,
+  no addresses and nothing about the reader. Signed-in views and known bots are left out.
 
 ## Tokens
 

@@ -11,7 +11,14 @@ import blog
 import blog_auth
 
 PASSWORD = "correct horse battery"
-ADMIN_PATHS = ["/blog/admin", "/blog/admin/login", "/blog/admin/new", "/blog/admin/1/edit", "/blog/admin/export"]
+ADMIN_PATHS = [
+    "/blog/admin",
+    "/blog/admin/login",
+    "/blog/admin/new",
+    "/blog/admin/1/edit",
+    "/blog/admin/visits",
+    "/blog/admin/export",
+]
 
 
 @pytest.fixture(autouse=True)

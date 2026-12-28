@@ -25,6 +25,7 @@ backend/              Flask app, all server-side logic
   weather*.py         weather.py fetches and saves the forecast, weather_cities.py holds the 100 cities and
                       the map projection, weather_sun.py the sun times, weather_view.py what templates show
   blog*.py            blog.py stores posts in SQLite; also Markdown, sign-in and the /blog routes
+  visits.py           Counts page views per day in visits.db, beside the blog's. Never store who the reader is
   set_blog_password.py, seed_blog_posts.py, bundled_posts/   See "Blog" below
   reference_docs.py   Shared by every reference section; <section>_docs.py holds each one's data
   static_assets.py, rendered_pages.py, compression.py   ?v=<mtime> URLs, page cache, gzip
