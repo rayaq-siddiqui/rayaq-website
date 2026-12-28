@@ -33,6 +33,8 @@ backend/            Flask app (Python) — all server-side logic
                      its home page), coverage, and page rendering (see "leetcode" below)
   rml_docs.py       The /rml section: rml upstream pin, page registry, MODULES and EXAMPLES,
                      pinned source/tree link helpers, and page rendering (see "rml" below)
+  cloudmesh_docs.py The /cloudmesh section: pins for its three upstream repositories, page registry,
+                     the published results and shuffle runs, and page rendering (see "cloudmesh" below)
   site_index.py     SECTIONS and ENTRIES: every public page's path, title and summary. The
                      sitemap, search and 404 page all read it; a new section goes here
   site_search.py    Ranks site_index.ENTRIES against a query (titles and summaries only)
@@ -63,6 +65,7 @@ backend/            Flask app (Python) — all server-side logic
                      becomes a server dependency
     leetcode_docs_tests.py Same checks for /leetcode, plus the PROBLEMS table, list sizes,
                      build-queue order and marks, and the page format
+    cloudmesh_docs_tests.py Same checks for /cloudmesh, plus the evidence behind its highlights
     rml_docs_tests.py Same checks for /rml, plus module/example coverage and the
                      decoder page's sections
 
@@ -83,6 +86,7 @@ specs/
   ml-models.md / ml-models-progress.md   The same pair for /ml-models.
   leetcode.md / leetcode-progress.md   The same pair for /leetcode.
   rml.md / rml-progress.md   The same pair for /rml.
+  cloudmesh.md / cloudmesh-progress.md   The same pair for /cloudmesh.
 
 frontend/
   templates/         _meta.html (canonical link and link-preview tags, plus _icons.html) and _search.html
@@ -93,14 +97,16 @@ frontend/
                      resume.html includes; jj/ holds the /jj layout
                      (base.html), index.html, and one fragment per /jj/<slug> page;
                      jj_dojo/, jj_vfs/ and jj_cloud/ are the same for /jj-dojo,
-                     /jj-vfs-poc and /jj-commit-cloud-poc; ml_models/, leetcode/
-                     and rml/ are the same for /ml-models, /leetcode and /rml
+                     /jj-vfs-poc and /jj-commit-cloud-poc; ml_models/, leetcode/,
+                     rml/ and cloudmesh/ are the same for /ml-models, /leetcode, /rml
+                     and /cloudmesh
                      _topbar.html, _footer.html and _sections.html (icon list of sections)
                      are shared by every page; blog/ holds the blog and its admin pages
   static/            style.css (tokens and everything shared), then one file per surface:
                      home.css, resume.css, blog.css, jj.css (layout, tables, code and
                      diagrams for all reference sections), jj_dojo.css, jj_vfs.css,
-                     jj_cloud.css, ml_models.css, leetcode.css, rml.css.
+                     jj_cloud.css, ml_models.css, leetcode.css, rml.css,
+                     cloudmesh.css.
                      Scripts are all optional enhancement: site.js (navigation and on-page contents),
                      search.js, home.js, resume.js, blog_admin.js, ml_models.js, and
                      script.js (weather chart only). fonts/ (Onest and JetBrains Mono, with
@@ -146,6 +152,8 @@ vmrun.sh            Convenience wrapper: `./vmrun.sh '<command>'` runs a single 
 | `/leetcode/<slug>` | One pattern page per topic in `leetcode_docs.PAGES` that is marked ready; 404 otherwise |
 | `/rml` | rml (the owner's C++ ML library) architecture reference: goals, module-layering diagram, module map, pages by group |
 | `/rml/<slug>` | One deep-dive page per topic in `rml_docs.PAGES` that is marked ready; 404 otherwise |
+| `/cloudmesh` | CloudMesh (the owner's capstone) reference: GitHub link, results, system diagram, page index |
+| `/cloudmesh/<slug>` | One deep-dive page per topic in `cloudmesh_docs.PAGES` that is marked ready, DistributedML among them; 404 otherwise |
 | `/blog`, `/blog/<slug>`, `/blog/feed.xml` | Published posts, one post, and the Atom feed; drafts are 404 |
 | `/blog/admin…` | Write, preview, publish, delete and export posts; 404 until a password is set |
 | `/search`, `/search.json` | Search over page titles and summaries (HTML page, and JSON for the search box) |
@@ -247,6 +255,7 @@ Each call is one command over SSH — deliberately kept to single, auditable com
   - Blog is a sideways-scrolling carousel: 2.5 cards wide on a laptop, ten posts at most, ending in an
     arrow to `/blog`. It always shows, with one short line when `posts` is empty.
   - Projects is only CloudMesh (the owner's capstone, with DistributedML as part of its story), then rml.
+    The CloudMesh panel opens `/cloudmesh` and keeps a direct GitHub link; it gets no reference tile.
   - Useful references holds the reference sections, in the same carousel. When one ships, add its tile there and its path
     to `PROJECT_LINKS` in `tests/app_tests.py`.
   - The chalk under the links draws on a canvas over the hero (`home.js`). It is hidden until the
@@ -342,6 +351,12 @@ Each call is one command over SSH — deliberately kept to single, auditable com
   sections' files. A daily Routine ("rayaq.ca/rml — architecture reference agent", 12:44 UTC)
   clones rml, follows upstream changes, builds queued pages and moves the pin; before pushing it runs
   `tools/rml/check_mobile.js` for the 390px overflow check.
+- **cloudmesh** (`cloudmesh_docs.py` + `templates/cloudmesh/` + `cloudmesh.css`): a small,
+  source-linked reference to CloudMesh, the owner's capstone, at `/cloudmesh`. Read
+  `specs/cloudmesh.md` first and `specs/cloudmesh-progress.md` for status. Links go through
+  `cloudmesh_docs.source_url` or `tree_url`, pinned per repository in `UPSTREAMS`. Where the
+  poster or report and the code disagree, the page says so. DistributedML stays one page here,
+  never its own section. No Routine maintains it.
 - Phone number is intentionally omitted from the public resume and homepage (privacy choice, since the repo is public). Don't add it back without checking with the site owner first.
 
 ## Conventions

@@ -4,9 +4,10 @@ Personal website, live at [rayaq.ca](https://rayaq.ca). Flask backend, server-re
 
 ## Pages
 
-- `/`: homepage: a chalkboard avatar and links, a carousel of the latest blog posts, then projects ([CloudMesh](https://github.com/DCP-CloudMesh/CloudMesh), rml) and useful references
+- `/`: homepage: a chalkboard avatar and links, a carousel of the latest blog posts, then projects (CloudMesh, rml) and useful references
 - `/blog`: blog posts, with an Atom feed at `/blog/feed.xml`. Posts are written in a password-protected admin and stored on the server, not in this repo.
 - `/rml`: a source-linked reference to [rml](https://github.com/rayaq-siddiqui/rml), a C++ machine learning library and LLM runtime, with deep-dive pages at `/rml/<page>`
+- `/cloudmesh`: how [CloudMesh](https://github.com/DCP-CloudMesh/CloudMesh), a capstone that trains one model across several computers, works and what it measured, with deep-dive pages at `/cloudmesh/<page>`, one of them for [DistributedML](https://github.com/DCP-CloudMesh/DistributedML)
 - `/weather`: live weather dashboard for four cities, with an hourly forecast chart; follows the light/dark setting like the homepage
 - `/jj`: a detailed, source-linked reference to the internal architecture of [Jujutsu (jj)](https://github.com/jj-vcs/jj), with an architecture diagram on the overview page
 - `/jj/<page>`: deep-dive pages, either architecture topics (e.g. `/jj/operations`, `/jj/protobufs`) or individual commands (e.g. `/jj/fix`). Pages still being written return 404 and show as "In progress" on `/jj`.
@@ -24,7 +25,7 @@ Personal website, live at [rayaq.ca](https://rayaq.ca). Flask backend, server-re
 ## Stack
 
 - **Backend**: Flask (Python), served by gunicorn
-- **Frontend**: Jinja2 templates and plain CSS. Chart.js (via CDN) is used only for the weather chart; the diagrams in the `/jj*`, `/ml-models`, `/leetcode` and `/rml` sections are hand-written inline SVG. `/ml-models` adds a small vanilla JS file for its interactive figures; every page reads in full without it.
+- **Frontend**: Jinja2 templates and plain CSS. Chart.js (via CDN) is used only for the weather chart; the diagrams in the `/jj*`, `/ml-models`, `/leetcode`, `/rml` and `/cloudmesh` sections are hand-written inline SVG. `/ml-models` adds a small vanilla JS file for its interactive figures; every page reads in full without it.
 - **Infra**: GCP `e2-micro` VM, Caddy (reverse proxy and auto-HTTPS), systemd
 - **CI/CD**: GitHub Actions. Tests run on every push and PR; pushes to `main` that pass deploy to the VM.
 
@@ -79,4 +80,4 @@ Test files use the `*_tests.py` naming convention (configured in `pytest.ini`), 
 
 ## Contributing
 
-See [AGENTS.md](AGENTS.md) (which [CLAUDE.md](CLAUDE.md) points to) for architecture details, conventions, and the deploy process, and the matching spec in [`specs/`](specs/) before changing anything under `/jj`, `/jj-dojo`, `/jj-vfs-poc`, `/jj-commit-cloud-poc`, `/ml-models`, `/leetcode` or `/rml`.
+See [AGENTS.md](AGENTS.md) (which [CLAUDE.md](CLAUDE.md) points to) for architecture details, conventions, and the deploy process, and the matching spec in [`specs/`](specs/) before changing anything under `/jj`, `/jj-dojo`, `/jj-vfs-poc`, `/jj-commit-cloud-poc`, `/ml-models`, `/leetcode`, `/rml` or `/cloudmesh`.

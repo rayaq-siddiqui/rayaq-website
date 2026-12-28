@@ -25,7 +25,7 @@ Don't reverse these without asking the owner.
 - The blog section always shows, even with no posts. It is a carousel with 2.5 cards in view on a
   laptop, ten posts at most, and an arrow to `/blog` as the last item.
 - Projects are only CloudMesh, then rml, each a full-width panel with one drawn, moving scene. rml
-  goes on the dark board with the race, so it stays the most striking one. DistributedML belongs inside CloudMesh, and weather is in the sections menu.
+  goes on the dark board with the race, so it stays the most striking one. DistributedML belongs inside CloudMesh, as one page of `/cloudmesh`, and weather is in the sections menu.
 - Useful references are the reference sections, as round icon tiles in the same carousel as the blog (its arrows hide on phones so Chip has room):
   3.5 in view on a laptop, 2.3 on a phone, with no end arrow because no page lists them.
 - The resume is linked from the hero, never inlined. The phone number is not published.
@@ -76,7 +76,8 @@ blue "R" lived at `favicon.*`. If the drawing changes, rename the files again. `
   avatar walks to the stop you open. Show the details only when asked, and keep the full version on the
   page so that it prints on two sheets and reads without JavaScript.
 - **Homepage project**: a `.project` panel with an icon, a name, one short line and at most one number.
-  The number must be true and traceable to its source.
+  The number must be true and traceable to its source. CloudMesh opens `/cloudmesh`, with a small
+  GitHub button beside the panel link; it has no tile under Useful references.
 - **Homepage reference**: a `tile(...)` line in `home.html`.
 
 The CloudMesh scene (`_mesh.html`) plays one real training round: data out, peers train, the leader
