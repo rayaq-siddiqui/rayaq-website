@@ -93,7 +93,7 @@
       var body = weights.map(function (row, i) {
         var cells = row.map(function (w, j) {
           var masked = state.causal && j > i;
-          return '<td style="background: rgba(77, 163, 255, ' + (w * 0.85).toFixed(2) + ')">' + (masked ? "—" : w.toFixed(2)) + "</td>";
+          return '<td style="background: rgba(77, 163, 255, ' + (w * 0.6).toFixed(2) + ')">' + (masked ? "—" : w.toFixed(2)) + "</td>";
         }).join("");
         var selected = i === state.row ? ' class="ml-row-selected"' : "";
         return "<tr" + selected + '><th><button type="button" data-row="' + i + '">' + tokens[i] + "</button></th>" + cells + "</tr>";
