@@ -1,3 +1,4 @@
+import re
 import xml.etree.ElementTree as ElementTree
 
 import pytest
@@ -59,13 +60,27 @@ def test_weather_title_names_the_page(client):
     assert "<h1>Weather</h1>" in html
 
 
-@pytest.mark.parametrize("name", ["favicon.svg", "favicon.png", "apple-touch-icon.png", "og.png"])
+@pytest.mark.parametrize("name", ["chalk-icon.svg", "chalk-icon.png", "chalk-touch-icon.png", "og.png"])
 def test_icon_and_preview_files_exist(client, name):
     assert client.get(f"/static/{name}").status_code == 200
 
 
-def test_favicon_ico_is_served(client):
-    response = client.get("/favicon.ico")
+@pytest.mark.parametrize("path", ["/", "/missing"])
+def test_pages_link_the_chalkboard_icons(client, path):
+    html = client.get(path).get_data(as_text=True)
+    for name in ("chalk-icon.svg", "chalk-icon.png", "chalk-touch-icon.png"):
+        assert f'href="/static/{name}?v=' in html
+
+
+@pytest.mark.parametrize("path", sorted(site_index.PAGES_WITH_ICONS - {"/resume"}))
+def test_section_pages_show_their_icon_in_the_header(client, path):
+    main = client.get(path).get_data(as_text=True).split('id="main"')[1]
+    assert f"/static/{site_index.icon_for(path)}" in main
+
+
+@pytest.mark.parametrize("path", ["/favicon.ico", "/apple-touch-icon.png", "/apple-touch-icon-precomposed.png"])
+def test_root_icon_paths_are_served(client, path):
+    response = client.get(path)
     assert response.status_code == 200
     assert response.mimetype == "image/png"
 
@@ -211,9 +226,10 @@ def test_every_section_has_its_own_icon():
     assert set(SECTION_PATHS) <= set(site_index.PAGES_WITH_ICONS)
 
 
-def test_rml_comes_before_every_other_project(client):
+def test_projects_come_in_the_owners_order(client):
     html = client.get("/").get_data(as_text=True)
-    assert html.index('class="project-feature"') < html.index('class="project-grid"')
+    names = re.findall(r'class="project project-([a-z]+)', html)
+    assert names == ["cloudmesh", "distributedml", "rml", "weather"]
 
 
 @pytest.mark.parametrize("section", site_index.SECTIONS, ids=lambda section: section["path"])

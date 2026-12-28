@@ -1,5 +1,5 @@
 // Usage: NODE_PATH=$(npm root -g) node tools/site/render_images.js
-// Renders favicon.png, apple-touch-icon.png and og.png from favicon.svg and og.html.
+// Renders chalk-icon.png, chalk-touch-icon.png and og.png from chalk-icon.svg and og.html.
 // Name one or more of those files to render only them.
 const fs = require('fs');
 const path = require('path');
@@ -8,7 +8,7 @@ const { chromium } = require('playwright');
 const STATIC = path.join(__dirname, '../../frontend/static');
 const only = process.argv.slice(2);
 const dataUri = (name, type) => `data:${type};base64,${fs.readFileSync(path.join(STATIC, name)).toString('base64')}`;
-const icon = fs.readFileSync(path.join(STATIC, 'favicon.svg'), 'utf8');
+const icon = fs.readFileSync(path.join(STATIC, 'chalk-icon.svg'), 'utf8');
 
 (async () => {
   const browser = await chromium.launch();
@@ -22,8 +22,8 @@ const icon = fs.readFileSync(path.join(STATIC, 'favicon.svg'), 'utf8');
   };
   const iconPage = (size, background) =>
     `<style>body{margin:0;background:${background}}svg{display:block;width:${size}px;height:${size}px}</style>${icon}`;
-  await shoot(iconPage(48, 'transparent'), 48, 48, 'favicon.png', true);
-  await shoot(iconPage(180, '#3b6b5e'), 180, 180, 'apple-touch-icon.png', false);
+  await shoot(iconPage(48, 'transparent'), 48, 48, 'chalk-icon.png', true);
+  await shoot(iconPage(180, '#3b6b5e'), 180, 180, 'chalk-touch-icon.png', false);
   const og = fs
     .readFileSync(path.join(__dirname, 'og.html'), 'utf8')
     .replace('AVATAR_URI', dataUri('avatar.webp', 'image/webp'))
