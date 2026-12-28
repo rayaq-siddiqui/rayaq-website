@@ -38,9 +38,10 @@ once for dark mode. Never write a raw color in another stylesheet.
 
 | Tokens | Use |
 |---|---|
-| `--site-*` | Page background, surfaces, borders, text, accent. Keep them 6-digit hex; `script.js` and the tests parse them |
+| `--site-*` | Page background, surfaces, borders, text, accent. Keep them 6-digit hex; the tests parse them |
 | `--blue`, `--green`, `--amber`, `--red` | Hue text; `-soft` is the fill, `--on-*-soft` is text on it, `-vivid` is for illustration only |
 | `--board*`, `--on-board*`, `--chalk` | Chalkboard panels and what is drawn on them |
+| `--wx-*` | Temperature marks, night and coast on the weather board |
 | `--board-avatar`, `--on-badge`, `--runner*` | Avatar backdrop, badge text and the race |
 | `--radius-s/m/l`, `--ease`, `--shape-9` | Corners, motion curve and the wobbly badge mask |
 
@@ -68,7 +69,11 @@ blue "R" lived at `favicon.*`. If the drawing changes, rename the files again. `
 ## Page patterns
 
 - **Every page**: `_meta.html`, `_topbar.html` and `_footer.html`.
-- **Simple pages** (weather, search, 404, blog): `.page-title`, an icon next to the `h1`.
+- **Weather**: a chalkboard world map, then every city as a plain list. A city is a small mark whose shape
+  and color both give the temperature band, so color is never the only sign. Pointing at one, focusing it
+  in the list or tapping it raises a pin with a card; on a phone the card sits under the map. A city page is a
+  board with the weather now and the next hours, then paper tiles and the week.
+- **Simple pages** (search, 404, blog): `.page-title`, an icon next to the `h1`.
 - **Reference sections**: a `base.html` like the existing ones, with the section icon in the sidebar
   title and the breadcrumb. The overview shows it larger with `.jj-cover`. Layout comes from `jj.css`.
 - **Resume**: a chalkboard with one road, newest first, ending in a shelf of projects, honors and
@@ -86,8 +91,7 @@ and each must make sense standing still. The race in the rml panel reads its dis
 
 ## Behavior
 
-- Every page works without JavaScript. Scripts only add to it, and there are no JS libraries except
-  Chart.js on `/weather`.
+- Every page works without JavaScript. Scripts only add to it, and there are no JS libraries.
 - Motion is short and answers something the visitor did or scrolled to. It is off under
   `prefers-reduced-motion`, and the still frame must make sense by itself.
 - Chip (`_chip.html`, `chip.js`) is the one exception: he lives on the homepage and stays on screen all the

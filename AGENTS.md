@@ -11,7 +11,11 @@ This file provides shared guidance to Claude Code, Codex, and other coding agent
 ```
 backend/            Flask app (Python) — all server-side logic
   app.py            Route definitions only. Keep business logic out of here.
-  weather.py        Open-Meteo API client + in-memory cache for the /weather page
+  weather.py        Open-Meteo client: one request for every city, at most every 30 minutes, with the
+                     answer saved to a file that all threads and processes share
+  weather_cities.py The 100 cities, their regions, the map projection and the city search
+  weather_sun.py    Sunrise, sunset and the map's night shading
+  weather_view.py   Turns the saved weather into what the two weather templates show
   resume_data.py    Plain Python data (dicts/lists) that _resume.html renders — this
                      is the single source of truth for resume content, not the template
   static_assets.py  Appends ?v=<mtime> to static URLs so they can be cached for a year
@@ -51,10 +55,13 @@ backend/            Flask app (Python) — all server-side logic
   pytest.ini         Configures pytest to discover *_tests.py (not the pytest default
                      test_*.py — this project intentionally uses the *_tests.py suffix)
   tests/
-    conftest.py      Adds backend/ to sys.path so tests can `import app`, `import weather`
-    app_tests.py     Route-level tests (Flask test client), weather calls are monkeypatched
-    weather_tests.py Tests for weather.py logic, with requests calls monkeypatched — no
-                     real network calls in the test suite
+    conftest.py      Adds backend/ to sys.path so tests can `import app`, `import weather`, and
+                     keeps every test away from Open-Meteo
+    app_tests.py     Route-level tests (Flask test client)
+    weather_tests.py Refresh limit, locking, failures and malformed answers, with requests
+                     monkeypatched. No test touches the real network
+    weather_cities_tests.py, weather_pages_tests.py  The city list and sun times; the map and city pages
+    weather_samples.py  Made-up forecasts in Open-Meteo's shape, for tests only
     rendered_pages_tests.py Tests the page cache and that each /jj* page renders once
     jj_docs_tests.py Tests the jj registry, pin, pinned links, and every /jj page
     jj_dojo_docs_tests.py Same checks for /jj-dojo
@@ -92,8 +99,8 @@ frontend/
   templates/         _meta.html (canonical link and link-preview tags, plus _icons.html) and _search.html
                      (search box) are included by every page; search.html, 404.html,
                      sitemap.xml and robots.txt are site-wide.
-                     Jinja2 templates. One per route: home.html, weather.html,
-                     resume.html; _resume.html holds the resume sections that
+                     Jinja2 templates. One per route: home.html, weather.html
+                     (with weather_city.html), resume.html; _resume.html holds the resume sections that
                      resume.html includes; jj/ holds the /jj layout
                      (base.html), index.html, and one fragment per /jj/<slug> page;
                      jj_dojo/, jj_vfs/ and jj_cloud/ are the same for /jj-dojo,
@@ -103,13 +110,13 @@ frontend/
                      _topbar.html, _footer.html and _sections.html (icon list of sections)
                      are shared by every page; blog/ holds the blog and its admin pages
   static/            style.css (tokens and everything shared), then one file per surface:
-                     home.css, resume.css, blog.css, jj.css (layout, tables, code and
+                     home.css, resume.css, blog.css, weather.css, jj.css (layout, tables, code and
                      diagrams for all reference sections), jj_dojo.css, jj_vfs.css,
                      jj_cloud.css, ml_models.css, leetcode.css, rml.css,
                      cloudmesh.css.
                      Scripts are all optional enhancement: site.js (navigation and on-page contents),
-                     search.js, home.js, resume.js, blog_admin.js, ml_models.js, and
-                     script.js (weather chart only). fonts/ (Onest and JetBrains Mono, with
+                     search.js, home.js, resume.js, blog_admin.js, ml_models.js and
+                     weather.js. weather-map.svg is the world map's land. fonts/ (Onest and JetBrains Mono, with
                      their licence), icons/ (one hand-drawn SVG per section and
                      per GitHub project on the homepage), avatar.webp,
                      chalk-icon.svg/png, chalk-touch-icon.png and og.png (regenerate with
@@ -124,6 +131,7 @@ deploy/
                                (push to main only, after tests pass)
 .github/CODEOWNERS            Makes the owner the required reviewer for every path
 
+tools/weather/build_world_map.py  Rebuilds weather-map.svg from Natural Earth files
 tools/install_jj.sh  Installs jj and sets up the clone (see "Commit and push preferences")
 
 vmrun.sh            Convenience wrapper: `./vmrun.sh '<command>'` runs a single command
@@ -136,7 +144,8 @@ vmrun.sh            Convenience wrapper: `./vmrun.sh '<command>'` runs a single 
 | Route | Purpose |
 |---|---|
 | `/` | Homepage — avatar, name, one line and icon links (Resume first), then a carousel of the ten latest blog posts, then "Projects", then "Useful references" |
-| `/weather` | Live weather dashboard for 4 fixed cities, click a card for an hourly chart |
+| `/weather` | World map and list of the weather now in 100 cities; `?q=` searches the list without JavaScript |
+| `/weather/<slug>` | One city in `weather_cities.CITIES`: now, the next hours, the week and the sun; 404 otherwise |
 | `/resume` | Resume page, linked from the top of the homepage |
 | `/jj` | jj architecture reference: overview, big diagram, index of deep-dive pages |
 | `/jj/<slug>` | One deep-dive page per topic in `jj_docs.PAGES` that is marked ready; 404 otherwise |
@@ -179,7 +188,7 @@ cd backend
 ```
 
 - Test files are named `*_tests.py` (not `test_*.py`) — this is configured in `pytest.ini`, don't "fix" it to match pytest's default.
-- Never let a test hit the real network. `weather.py`'s `_fetch_weather` and `app.py`'s `get_weather_for_cities` are always monkeypatched in tests — follow that pattern for any new external calls.
+- Never let a test hit the real network. `tests/conftest.py` blocks `weather.py`'s requests in every test; follow that pattern for any new external calls.
 - Write a test for every new route and every new piece of logic in `weather.py`/`resume_data.py`-adjacent code before considering a feature done. This project treats the test suite as the regression safety net for a site with no manual QA process.
 
 ## CI/CD
@@ -237,12 +246,25 @@ Each call is one command over SSH — deliberately kept to single, auditable com
     that the post lives in the database: change or delete it in the admin, not in the file.
   - No public page links to the admin. Previewing never saves. Images are by URL only.
   - `tests/conftest.py` gives every test its own empty data folder.
-- **Weather** (`weather.py`): Open-Meteo API, no API key required. Results are cached in-process per city for 1 hour (`_CACHE_TTL_SECONDS`) to avoid hammering the API — this is a lazy/on-demand cache (only refetches on a request after the TTL expires), not a background poller. Cities are hardcoded in `CITIES` — order matters, it's the display order on the page.
+- **Weather** (`weather.py`, `weather_view.py`, `weather_cities.py`, `weather_sun.py` + `weather.html`,
+  `weather_city.html`, `weather.css`, `weather.js`): a map of 100 cities and one page each.
+  - The server is small and Open-Meteo's free plan is limited, so one request covers all 100 cities, at
+    most once every 30 minutes and only when someone visits. Never fetch per visitor, per hover or on a timer.
+  - A view never waits for Open-Meteo. It renders the last saved answer and starts a refresh in a thread
+    when one is due. Failures keep the old answer, show its age and wait 30 minutes, then 1 hour, then 2.
+  - The answer is saved in `weather.json` beside the blog database (or in `BLOG_DATA_DIR`), and a lock on
+    `weather.lock` keeps it to one refresh across threads and processes.
+  - Open-Meteo counts up to ten variables and 14 days as one call per city. The request uses exactly ten,
+    so a refresh is 100 calls and the most in a day is 4,800 of the 10,000 allowed. Adding a variable costs
+    more. The free plan is for non-commercial sites and needs its credit and links on both pages.
+  - Sunrise, sunset and the night shading are worked out in `weather_sun.py`, not requested.
+  - Keep exactly 100 cities. The land is Natural Earth (public domain), built once with
+    `tools/weather/build_world_map.py`. City positions use the same projection, `weather_cities.project`.
 - **Design system** (read `docs/DESIGN.md` before changing how anything looks, and keep it current): the site looks like a monorepo open in code search (`//section` labels, a
   search omnibox), with chalkboard green as the accent moment.
   - Colors, radii and fonts are tokens on `:root` in `style.css`, redefined once for dark mode.
     Use tokens, never raw colors, so both themes work. Keep `--site-*` colors as 6-digit hex:
-    `script.js` and the contrast tests parse them.
+    the contrast tests parse them.
   - Each reference section sets `data-hue="green|amber|red|blue"` on `<body>`, which drives
     `--hue*`. The `--jj-*` tokens the page fragments use are aliases of the site tokens.
   - A new section needs an entry in `site_index.py`, an icon at `static/icons/<path>.svg`

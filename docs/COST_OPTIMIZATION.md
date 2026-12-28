@@ -4,36 +4,41 @@ Maintained by the weekly "rayaq.ca — weekly server cost optimization" Routine.
 each run; **Considered and rejected** carries forward. Scope is application code only —
 server configuration (Caddy, gunicorn, systemd, the VM) is out of scope by the owner's choice.
 
-## 2026-12-27
+## 2026-12-28
 
-**Verdict:** nothing landed. Since 2026-12-20 the app code changed only in pins, registry
-entries and source links (`/jj`, `/jj-dojo`, `/jj-vfs-poc`, `/rml`, `/ml-models`); no rendering,
-weather or static-asset code changed. `/assembly-agents` and `showcase.json` still don't exist.
+**Verdict:** the weather redesign (100 cities instead of 4) landed with a fixed ceiling on calls to
+Open-Meteo, and a view can no longer block the worker. The weekly figures for the other pages are
+from 2026-12-27: 339 routes, 26.9 s to render them all cold, 73 ms warm, 17.3 MB of cached pages.
 
 ### Landed
 
-Nothing. Measured in a fresh process across all 339 routes (all 200, weather fetch stubbed):
+`/weather` and `/weather/<slug>`, measured with a stubbed upstream in a fresh process, 300 views each:
 
-- Rendering every page cold took 26.9 s (21.3 s last run). The machine was slower this time and
-  the rendering code is unchanged. The slowest are still the `/ml-models` simulation pages
-  (item 3 below).
-- Warm: all 339 re-served in 73 ms; the 335 cached pages hold 17.3 MB. `import app` is 191 ms.
-  p50: `/` 0.30 ms, `/weather` 0.76 ms, `/resume` 0.61 ms.
+| | Before | After |
+|---|---|---|
+| Cities | 4 | 100 |
+| Requests to Open-Meteo, busiest day | 96 | 48 |
+| Calls as Open-Meteo counts them, busiest day | 96 | 4,800 of the 10,000 allowed |
+| While Open-Meteo is down | up to 4 requests on every view, 20 s of the only worker | at most 14 requests a day, no view waits |
+| `/weather` HTML, gzipped | 2.0 KB | 10.0 KB |
+| First visit, everything weather-specific, gzipped | 79.8 KB (76.5 KB is Chart.js from a CDN) | 33.6 KB (map 16.0 KB) |
+| City page HTML, gzipped | none | 4.5 KB |
+| Render p50 | 1.3 ms | `/weather` 6.3 ms, city page 2.5 ms |
+| Memory after 600 views | 44.4 MB | 53.7 MB |
+
+- One request covers every city, at most every 30 minutes and only after a visit. It asks for ten
+  variables and seven days, which Open-Meteo counts as one call per city. Hovering makes no requests.
+- The answer is saved to a 128 KB file that threads and processes share, so a restart doesn't refetch.
+- Failures wait 30 minutes, then 1 hour, then 2, including when there has never been an answer.
+- The extra memory is mostly the parsed forecasts and the largest answer while it is being read.
 
 ### Needs the owner
 
-1. **Weather outage behaviour** (carried from 2026-10-02, unchanged). A failed Open-Meteo
-   fetch isn't cached, so while the API is down every `/weather` view makes 4 sequential
-   calls with 5 s timeouts. That can block the only sync worker for up to 20 s per view.
-   Options: cache failures for ~30 s, and/or fetch all four cities in one Open-Meteo
-   request (it accepts comma-separated coordinates), cutting outbound calls per refresh
-   from 4 to 1. Either changes what visitors see during an outage, and the second changes
-   the `_fetch_weather` test seam.
-2. **Stray screenshots in `backend/`.** `tf_arch.png`, `tf_attn.png`, `tf_calc.png` and
+1. **Stray screenshots in `backend/`.** `tf_arch.png`, `tf_attn.png`, `tf_calc.png` and
    `tf_tier.png` (231 KB) came in with `e476f70`. Nothing references them and Flask doesn't
    serve `backend/`, so they cost nothing at runtime, only clone and pull size. They came
    from another Routine's commit, so they're left for the owner to delete.
-3. **Slow first renders of simulation pages in `/ml-models`.** The slowest pages run real
+2. **Slow first renders of simulation pages in `/ml-models`.** The slowest pages run real
    simulations at render time: random-forests 1737 ms, distillation 1550 ms,
    vector-indexes 1413 ms, diffusion-models 1017 ms, measured 2026-12-20 (about 1M
    `random.gauss` calls); overfitting (~850 ms of CPU, measured 2026-12-27) and
@@ -56,11 +61,10 @@ Nothing. Measured in a fresh process across all 339 routes (all 200, weather fet
   (0.15 vs 0.10 µs for 2 items, 3.07 vs 2.71 µs for 200). Using the builtin when
   `sys.version_info < (3, 12)` saved ≤0.2 s of CPU across the seven slowest pages, within
   noise, paid once per worker start, and adds version branching to another Routine's file.
-- **Caching the formatted weather rows.** On a warm cache, `get_weather_for_cities`
-  re-parses and re-formats 4 × 24 hourly timestamps on every view: 125 µs of `/weather`'s
-  0.44 ms p50. Caching the rows next to the raw fetch would save ~0.12 ms per view, but it
-  adds state that has to expire with the 1-hour TTL. At this site's traffic it isn't worth
-  it (same call as caching `/` and `/resume`).
+- **Caching the rendered `/weather` page** (2026-12-28). It would save about 6 ms per view, but local
+  times change every minute, so it needs its own expiry. Not worth it at this site's traffic.
+- **A JSON endpoint for the map's previews** (2026-12-28). They are part of the page, about 2.5 KB
+  gzipped, so a separate request would cost more than it saves.
 - **Minifying the reference pages' HTML.** It would save whitespace, but the routine
   requires their output to stay byte-identical, and compression in transit is server
   config (out of scope).
@@ -78,6 +82,6 @@ Nothing. Measured in a fresh process across all 339 routes (all 200, weather fet
 
 ### Already optimal
 
-Versioned static assets with year-long caching, the per-city weather TTL cache, and the
+Versioned static assets with year-long caching, the shared 30-minute weather file, and the
 reference page cache (bytes, bounded by the number of ready pages and section indexes,
 335 today).
