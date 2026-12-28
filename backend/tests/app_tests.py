@@ -369,7 +369,11 @@ def test_home_carousel_shows_its_posts_then_an_arrow_to_the_blog():
 
     with app_module.app.test_request_context("/"):
         body = render_template(
-            "home.html", posts=posts, highlights=rml_docs.HIGHLIGHTS, contact=resume_data.CONTACT
+            "home.html",
+            posts=posts,
+            highlights=rml_docs.HIGHLIGHTS,
+            contact=resume_data.CONTACT,
+            headline=resume_data.HEADLINE,
         )
     blog = body[body.index('id="blog"'):body.index('id="projects"')]
 

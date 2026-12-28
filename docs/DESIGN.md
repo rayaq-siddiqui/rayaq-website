@@ -68,14 +68,19 @@ blue "R" lived at `favicon.*`. If the drawing changes, rename the files again. `
 
 ## Page patterns
 
-- **Every page**: `_meta.html`, `_topbar.html` and `_footer.html`.
+- **Every page**: `_meta.html`, `_topbar.html` and `_footer.html`. The footer is one line and stays at the
+  bottom of short pages.
 - **Weather**: a chalkboard world map, then every city as a plain list. A city is a small mark whose shape
   and color both give the temperature band, so color is never the only sign. Pointing at one, focusing it
   in the list or tapping it raises a pin with a card; on a phone the card sits under the map. A city page is a
-  board with the weather now and the next hours, then paper tiles and the week.
+  board with the weather now and the next hours, then paper tiles, then the week beside nearby cities.
+  A day's icon is its most common daytime weather, not its worst hour.
 - **Simple pages** (search, 404, blog): `.page-title`, an icon next to the `h1`.
 - **Reference sections**: a `base.html` like the existing ones, with the section icon in the sidebar
   title and the breadcrumb. The overview shows it larger with `.jj-cover`. Layout comes from `jj.css`.
+  An overview gets to its diagram and page list quickly: longer background goes in a closed `.jj-about`.
+  A `.jj-note` is a colored line beside plain text, not a filled box. The on-page contents are a small
+  closed pill until the screen is wide enough for a side rail.
 - **Resume**: a chalkboard with one road, newest first, ending in a shelf of projects, honors and
   certificates. Each stop is an icon from `static/icons/resume/`, a name, a year and one short fact. The
   avatar walks to the stop you open. Show the details only when asked, and keep the full version on the
