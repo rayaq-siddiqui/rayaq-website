@@ -34,11 +34,7 @@ from 2026-12-27: 339 routes, 26.9 s to render them all cold, 73 ms warm, 17.3 MB
 
 ### Needs the owner
 
-1. **Stray screenshots in `backend/`.** `tf_arch.png`, `tf_attn.png`, `tf_calc.png` and
-   `tf_tier.png` (231 KB) came in with `e476f70`. Nothing references them and Flask doesn't
-   serve `backend/`, so they cost nothing at runtime, only clone and pull size. They came
-   from another Routine's commit, so they're left for the owner to delete.
-2. **Slow first renders of simulation pages in `/ml-models`.** The slowest pages run real
+1. **Slow first renders of simulation pages in `/ml-models`.** The slowest pages run real
    simulations at render time: random-forests 1737 ms, distillation 1550 ms,
    vector-indexes 1413 ms, diffusion-models 1017 ms, measured 2026-12-20 (about 1M
    `random.gauss` calls); overfitting (~850 ms of CPU, measured 2026-12-27) and
@@ -53,8 +49,6 @@ from 2026-12-27: 339 routes, 26.9 s to render them all cold, 73 ms warm, 17.3 MB
   checked for repeated identical arguments across all `/ml-models` and `/leetcode` pages. Only
   two repeats exist (`lasso_coefficients` 23 ms, `repeated_cv_means` 7 ms), 30 ms in total per
   worker start. Not worth a cache that holds results for the life of the process.
-- **Dead CSS** (2026-12-27). Only `.cc-life` (`jj_cloud.css`) and `.vfs-group` (`jj_vfs.css`)
-  match nothing, about 200 bytes in year-cached files that belong to other Routines.
 - **Faster `sum()` in `ml_models_docs.py`** (2026-12-20). It is called ~1.3M times while
   the slowest pages render. `functools.reduce(operator.add, ...)` keeps the same
   left-to-right rounding and identical output, but it is slower than the loop on 3.11
