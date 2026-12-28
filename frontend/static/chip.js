@@ -29,7 +29,9 @@
     chip.classList.remove("is-walking");
   };
 
-  const busy = () => document.hidden || still.matches || bubble.textContent || button.matches(":hover, :focus-visible");
+  // A tap leaves :hover on until the next one, so only a real pointer can hold Chip still.
+  const held = matchMedia("(hover: hover)").matches ? ":hover, :focus-visible" : ":focus-visible";
+  const busy = () => document.hidden || still.matches || bubble.textContent || button.matches(held);
 
   const walk = () => {
     if (busy()) return;

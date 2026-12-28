@@ -1,5 +1,6 @@
 import re
 import xml.etree.ElementTree as ElementTree
+from pathlib import Path
 
 import pytest
 
@@ -17,6 +18,9 @@ META_PATHS = ["/", "/resume", "/weather", "/weather/karachi", "/search", *SECTIO
 @pytest.fixture
 def client():
     return app_module.app.test_client()
+
+
+STATIC = Path(app_module.app.static_folder)
 
 
 def test_sitemap_lists_every_page_once(client):
@@ -237,3 +241,12 @@ def test_projects_come_in_the_owners_order(client):
 def test_contents_list_does_not_double_escape(section):
     entries = section["docs"].table_of_contents('<h2 id="a">Skip <em>&amp;</em> take</h2>')
     assert [entry["text"] for entry in entries] == ["Skip & take"]
+
+
+def test_no_text_field_is_small_enough_to_make_an_iphone_zoom_in():
+    for sheet in STATIC.glob("*.css"):
+        for selector, body in re.findall(r"([^{}]+)\{([^{}]*)\}", sheet.read_text()):
+            if not re.search(r"(\binput|\btextarea\)?|\.editor-body)\s*$", selector):
+                continue
+            for size in re.findall(r"font(?:-size)?:[^;]*?([\d.]+)rem", body):
+                assert float(size) >= 1, f"{sheet.name}: {selector.strip()}"
