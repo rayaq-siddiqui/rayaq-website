@@ -1,3 +1,5 @@
+# "map" is what a stop on the resume map shows before it is opened, and "used" lists the SKILLS that
+# the entry's own text backs up. Both only repeat facts from the full entry beside them.
 CONTACT = {
     "email": "rayaq05@hotmail.com",
     "linkedin": "https://linkedin.com/in/rayaq-siddiqui",
@@ -21,7 +23,15 @@ EDUCATION = {
     "details": "Graduated with Distinction. Coursework in Algorithms, Data Structures, Operating Systems, "
     "Concurrency, Compilers, Databases, Adv. C++, Computer Vision. Member of the UW Data Science Club "
     "and WATonomous.",
-    "badge": {"initials": "UW", "bg": "#FFD100", "fg": "#000000"},
+    "map": {
+        "slug": "waterloo",
+        "name": "Waterloo",
+        "when": "2025",
+        "label": "Software Engineering",
+        "big": "BEng",
+        "note": "in Software Engineering, with Distinction",
+    },
+    "used": ["C++"],
 }
 
 EXPERIENCES = [
@@ -45,7 +55,15 @@ EXPERIENCES = [
             "prioritized by module criticality",
             "Authoring design docs and technical plans for new JJ features across Google's internal developer tooling",
         ],
-        "icon": {"type": "img", "src": "https://cdn.simpleicons.org/google", "bg": "#ffffff"},
+        "map": {
+            "slug": "google",
+            "name": "Google",
+            "when": "now",
+            "label": "Building JJ",
+            "big": "JJ",
+            "note": "on track to be the primary VCS for every engineer at Google",
+        },
+        "used": ["C++", "Rust", "JavaScript/TypeScript"],
     },
     {
         "company": "Google",
@@ -61,7 +79,15 @@ EXPERIENCES = [
             "microservice architecture",
             "Developed an instance-monitoring system that kept live migrations consistent with expected system state",
         ],
-        "icon": {"type": "img", "src": "https://cdn.simpleicons.org/google", "bg": "#ffffff"},
+        "map": {
+            "slug": "google-intern",
+            "name": "Google intern",
+            "when": "2024",
+            "label": "Faster remote builds",
+            "big": "Remote builds",
+            "note": "made faster for Chrome, Android & TensorFlow",
+        },
+        "used": ["Go", "GCP", "Spanner"],
     },
     {
         "company": "d-Matrix",
@@ -78,7 +104,15 @@ EXPERIENCES = [
             "Built LLaMA 2 operations and transformations on top of the LLVM MLIR and torch-MLIR project architecture",
             "Led integration of the LLaMA 3 decoder and full model, achieving a <strong>17.5x runtime speedup</strong>",
         ],
-        "icon": {"type": "initials", "initials": "dM", "bg": "#7C3AED", "fg": "#ffffff"},
+        "map": {
+            "slug": "d-matrix",
+            "name": "d-Matrix",
+            "when": "2024",
+            "label": "20x faster AI inference",
+            "big": "20x",
+            "note": "faster generative AI inference",
+        },
+        "used": ["C++", "PyTorch", "LLVM", "MLIR", "torch-MLIR"],
     },
     {
         "company": "IBM",
@@ -95,7 +129,15 @@ EXPERIENCES = [
             "Trained on CUDA GPUs to <strong>99% accuracy</strong> and a <strong>0.99 F1-score</strong>, while "
             "shrinking model size by <strong>78%</strong>",
         ],
-        "icon": {"type": "initials", "initials": "IBM", "bg": "#052FAD", "fg": "#ffffff"},
+        "map": {
+            "slug": "ibm",
+            "name": "IBM",
+            "when": "2023",
+            "label": "$35M saved a year",
+            "big": "$35M",
+            "note": "saved a year",
+        },
+        "used": ["Python", "C++", "CUDA", "PyTorch", "AWS"],
     },
     {
         "company": "BlackBerry Limited",
@@ -113,7 +155,15 @@ EXPERIENCES = [
             "Made inference <strong>~382x faster</strong> and cut low-level memory use <strong>52%</strong> through "
             "memory tracing, profiling, and multiprocessing",
         ],
-        "icon": {"type": "img", "src": "https://cdn.simpleicons.org/blackberry/ffffff", "bg": "#000000"},
+        "map": {
+            "slug": "blackberry",
+            "name": "BlackBerry",
+            "when": "2022",
+            "label": "~382x faster inference",
+            "big": "~382x",
+            "note": "faster inference",
+        },
+        "used": ["Python", "TensorFlow", "AWS", "Docker", "Elasticsearch"],
     },
     {
         "company": "RBC",
@@ -127,7 +177,15 @@ EXPERIENCES = [
             "Built an automated mailing-response system that saved an estimated <strong>600 hours/month</strong>",
             "Integrated a cloud database using Exchangelib, automated scripts, Django models & SQL queries",
         ],
-        "icon": {"type": "initials", "initials": "RBC", "bg": "#005DAA", "fg": "#ffffff"},
+        "map": {
+            "slug": "rbc",
+            "name": "RBC",
+            "when": "2022",
+            "label": "~600 hours saved a month",
+            "big": "600 hours",
+            "note": "saved a month, by estimate",
+        },
+        "used": ["Python", "SQL", "Django"],
     },
     {
         "company": "Polar (now Nova)",
@@ -144,7 +202,15 @@ EXPERIENCES = [
             "Replaced library implementations with hand-written algorithms across two repositories, speeding up "
             "selected components by 2–8x",
         ],
-        "icon": {"type": "initials", "initials": "P", "bg": "#0369A1", "fg": "#ffffff"},
+        "map": {
+            "slug": "polar",
+            "name": "Polar",
+            "when": "2021",
+            "label": "2x faster tests",
+            "big": "2x",
+            "note": "faster tests",
+        },
+        "used": ["Python", "JavaScript/TypeScript"],
     },
 ]
 
@@ -160,6 +226,13 @@ PROJECTS = [
             '<a href="https://github.com/DCP-CloudMesh/PeerToPeer" target="_blank" rel="noopener">'
             "P2P architecture</a> to enable the connection of devices across large-scale distributed networks",
         ],
+        "map": {
+            "slug": "cloudmesh",
+            "name": "CloudMesh",
+            "big": "P2P",
+            "note": "machine learning across many devices",
+        },
+        "used": ["Python", "C++"],
     },
     {
         "name": "Text Recognition Glasses",
@@ -168,6 +241,13 @@ PROJECTS = [
             "A wearable that reads text in front of the user, combining optical character recognition with "
             "natural-language processing",
         ],
+        "map": {
+            "slug": "text-recognition-glasses",
+            "name": "Text glasses",
+            "big": "OCR",
+            "note": "glasses that read text in front of you",
+        },
+        "used": ["Python"],
     },
     {
         "name": "PharmaHacks Multi-Disease Classification",
@@ -176,6 +256,13 @@ PROJECTS = [
             "<strong>Winner</strong> at the Pfizer/McGill-sponsored PharmaHacks hackathon, classifying multiple "
             "diseases from gastrointestinal data",
         ],
+        "map": {
+            "slug": "pharmahacks",
+            "name": "PharmaHacks",
+            "big": "Winner",
+            "note": "at a Pfizer/McGill-sponsored hackathon",
+        },
+        "used": ["Python"],
     },
     {
         "name": "UltraAnalysis",
@@ -184,6 +271,13 @@ PROJECTS = [
             "Semantic segmentation and classification of ultrasound images with UNet and ENet to identify "
             "malignant cell clusters",
         ],
+        "map": {
+            "slug": "ultraanalysis",
+            "name": "UltraAnalysis",
+            "big": "Ultrasound",
+            "note": "images searched for malignant cell clusters",
+        },
+        "used": ["Python"],
     },
 ]
 
@@ -195,6 +289,14 @@ LEADERSHIP = [
             "Led a campaign that raised <strong>over $80,000</strong> across two years for pediatric cancer care "
             "and research in Northern Ontario",
         ],
+        "map": {
+            "slug": "kids-caring-for-kids",
+            "name": "Cancer drive",
+            "when": "2018",
+            "label": "$80,000+ raised",
+            "big": "$80,000+",
+            "note": "raised for pediatric cancer care and research",
+        },
     },
     {
         "name": "Lockerby Students' Council",
@@ -203,6 +305,14 @@ LEADERSHIP = [
             "Held student-government leadership across three academic years, and organized a mental-health "
             "conference for 200+ students transitioning into high school",
         ],
+        "map": {
+            "slug": "students-council",
+            "name": "Students' Council",
+            "when": "2017",
+            "label": "VP & Treasurer",
+            "big": "200+",
+            "note": "students at a mental-health conference",
+        },
     },
 ]
 

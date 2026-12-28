@@ -70,6 +70,10 @@ blue "R" lived at `favicon.*`. If the drawing changes, rename the files again. `
 - **Simple pages** (weather, search, 404, blog): `.page-title`, an icon next to the `h1`.
 - **Reference sections**: a `base.html` like the existing ones, with the section icon in the sidebar
   title and the breadcrumb. The overview shows it larger with `.jj-cover`. Layout comes from `jj.css`.
+- **Resume**: a chalkboard with one road, newest first, ending in a shelf of projects, honors and
+  certificates. Each stop is an icon from `static/icons/resume/`, a name, a year and one short fact. The
+  avatar walks to the stop you open. Show the details only when asked, and keep the full version on the
+  page so that it prints on two sheets and reads without JavaScript.
 - **Homepage project**: a `.project` panel with an icon, a name, one short line and at most one number.
   The number must be true and traceable to its source.
 - **Homepage reference**: a `tile(...)` line in `home.html`.
