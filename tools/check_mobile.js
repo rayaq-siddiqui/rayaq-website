@@ -1,8 +1,10 @@
 // Usage: NODE_PATH=$(npm root -g) node tools/check_mobile.js /rml /rml/<slug> ...
-// Exits non-zero when a page scrolls sideways at 390px, throws a script error, or, on /leetcode
-// pages, has an SVG text label that extends past its diagram's viewBox (the browser clips it).
+// Exits non-zero when a page scrolls sideways or cuts off the site name at any width below, throws a
+// script error, or, on /leetcode pages, has an SVG text label that extends past its diagram's viewBox
+// (the browser clips it).
 const { chromium } = require('playwright');
 
+const WIDTHS = [320, 360, 390, 768, 1024, 1366, 1920];
 const BASE = process.env.BASE_URL || 'http://localhost:8000';
 
 (async () => {
@@ -13,7 +15,16 @@ const BASE = process.env.BASE_URL || 'http://localhost:8000';
   let failed = false;
   for (const path of process.argv.slice(2)) {
     const response = await page.goto(BASE + path);
-    const [scroll, inner] = await page.evaluate(() => [document.documentElement.scrollWidth, window.innerWidth]);
+    const bad = [];
+    for (const width of WIDTHS) {
+      await page.setViewportSize({ width, height: 844 });
+      const [scroll, cut] = await page.evaluate(() => {
+        const name = document.querySelector('.topbar-brand span');
+        return [document.documentElement.scrollWidth, !!name && name.scrollWidth > name.clientWidth + 1];
+      });
+      if (scroll > width) bad.push(`${width}px scrolls to ${scroll}`);
+      if (cut) bad.push(`${width}px cuts the site name`);
+    }
     const clipped = !path.startsWith('/leetcode') ? [] : await page.evaluate(() => {
       const out = [];
       for (const svg of document.querySelectorAll('svg')) {
@@ -28,9 +39,9 @@ const BASE = process.env.BASE_URL || 'http://localhost:8000';
       }
       return out;
     });
-    const ok = response.status() === 200 && scroll <= inner && clipped.length === 0;
+    const ok = response.status() === 200 && bad.length === 0 && clipped.length === 0;
     failed ||= !ok;
-    console.log(`${ok ? 'ok      ' : 'FAIL    '}${path} status=${response.status()} scrollWidth=${scroll} innerWidth=${inner}${clipped.length ? ' clipped=' + JSON.stringify(clipped) : ''}`);
+    console.log(`${ok ? 'ok      ' : 'FAIL    '}${path} status=${response.status()}${bad.length ? ' ' + bad.join(', ') : ` widths=${WIDTHS.join()}`}${clipped.length ? ' clipped=' + JSON.stringify(clipped) : ''}`);
   }
   if (errors.length) {
     failed = true;

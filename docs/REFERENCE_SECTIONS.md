@@ -12,7 +12,7 @@
 | Pages | `frontend/templates/<section>/<slug>.html`, fragments that start with a `<header>`, plus `index.html` |
 | Styles | `jj.css` for the shared layout, then `<section>.css`; check every other section after changing `jj.css` |
 | Tests | `backend/tests/reference_sections_tests.py` for every section, then `<section>_docs_tests.py` |
-| 390px check | `BASE_URL=http://127.0.0.1:8000 node tools/check_mobile.js /<section> /<section>/<slug>` |
+| Width check | `BASE_URL=http://127.0.0.1:8000 node tools/check_mobile.js /<section> /<section>/<slug>` |
 
 - **Registry.** `PAGES` is ordered. The navigation, index and routes follow it. A page routes only with
   `"ready": True`; until then the index lists it as "In progress", without a link.
