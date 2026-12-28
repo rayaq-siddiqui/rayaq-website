@@ -8,14 +8,14 @@ import compression
 import rml_docs
 import site_index
 import site_search
+import weather_cities
 
 SECTION_PATHS = [section["path"] for section in site_index.SECTIONS]
-META_PATHS = ["/", "/resume", "/weather", "/search", *SECTION_PATHS, "/jj/fix", "/rml/benchmarks"]
+META_PATHS = ["/", "/resume", "/weather", "/weather/karachi", "/search", *SECTION_PATHS, "/jj/fix", "/rml/benchmarks"]
 
 
 @pytest.fixture
-def client(monkeypatch):
-    monkeypatch.setattr(app_module, "get_weather_for_cities", lambda: [])
+def client():
     return app_module.app.test_client()
 
 
@@ -28,7 +28,8 @@ def test_sitemap_lists_every_page_once(client):
     for path in ["/", "/resume", "/weather", *SECTION_PATHS]:
         assert f"https://rayaq.ca{path}" in urls
     ready = sum(len(section["docs"].ready_pages()) for section in site_index.SECTIONS)
-    assert len(urls) == ready + len(site_index.SECTIONS) + len(site_index.STANDALONE_PAGES)
+    cities = len(weather_cities.CITIES)
+    assert len(urls) == ready + cities + len(site_index.SECTIONS) + len(site_index.STANDALONE_PAGES)
 
 
 def test_every_section_and_standalone_page_in_the_index_exists(client):

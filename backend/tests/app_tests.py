@@ -1,6 +1,5 @@
 import re
 from datetime import datetime
-from pathlib import Path
 
 import pytest
 from flask import render_template
@@ -20,20 +19,6 @@ PROJECT_LINKS = [
     "/jj-vfs-poc",
     "/jj-commit-cloud-poc",
 ]
-
-
-def fake_city():
-    return {
-        "name": "Testville, TS",
-        "local_time": "3:30 PM",
-        "temperature_c": 20,
-        "high_c": 25,
-        "low_c": 15,
-        "windspeed_kmh": 10.0,
-        "description": "Mainly clear",
-        "emoji": "🌤️",
-        "hourly": [{"label": "12 AM", "temp_c": 18, "emoji": "☀️"}],
-    }
 
 
 def test_home_returns_200():
@@ -120,59 +105,6 @@ def test_resume_keeps_career_planning_private():
 
     for private in ("L3", "L4", "promotion", "DeepMind", "Seeking"):
         assert private not in body
-
-
-def test_weather_returns_200(monkeypatch):
-    monkeypatch.setattr(
-        app_module, "get_weather_for_cities", lambda: [fake_city()]
-    )
-    client = app_module.app.test_client()
-
-    response = client.get("/weather")
-
-    assert response.status_code == 200
-
-
-def test_weather_renders_city_data(monkeypatch):
-    monkeypatch.setattr(
-        app_module, "get_weather_for_cities", lambda: [fake_city()]
-    )
-    client = app_module.app.test_client()
-
-    body = client.get("/weather").get_data(as_text=True)
-
-    assert "Testville, TS" in body
-    assert "20&deg;C" in body
-    assert "Mainly clear" in body
-
-
-def test_weather_includes_date_header(monkeypatch):
-    monkeypatch.setattr(
-        app_module, "get_weather_for_cities", lambda: [fake_city()]
-    )
-    client = app_module.app.test_client()
-
-    body = client.get("/weather").get_data(as_text=True)
-
-    assert "Current conditions for" in body
-
-
-def test_weather_uses_the_shared_light_and_dark_theme(monkeypatch):
-    monkeypatch.setattr(
-        app_module, "get_weather_for_cities", lambda: [fake_city()]
-    )
-    client = app_module.app.test_client()
-
-    body = client.get("/weather").get_data(as_text=True)
-
-    assert '<body class="site">' in body
-
-
-def test_weather_styles_use_theme_tokens():
-    css = (Path(app_module.app.static_folder) / "style.css").read_text()
-    weather_rules = css[css.index(".subheader {"):css.index(".back-link {")]
-
-    assert "#" not in weather_rules
 
 
 def test_health_returns_200_ok():

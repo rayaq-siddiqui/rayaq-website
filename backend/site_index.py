@@ -6,6 +6,7 @@ import jj_vfs_docs
 import leetcode_docs
 import ml_models_docs
 import rml_docs
+import weather_cities
 
 BASE_URL = "https://rayaq.ca"
 
@@ -75,7 +76,7 @@ STANDALONE_PAGES = [
     {
         "path": "/weather",
         "title": "Weather",
-        "summary": "Live conditions and hourly forecasts for San Francisco, Cambridge, San Jose and Toronto.",
+        "summary": "A chalk map of the weather now in 100 cities around the world.",
     },
 ]
 
@@ -108,6 +109,15 @@ def _build_entries():
             }
             for page in section["docs"].ready_pages()
         )
+    entries.extend(
+        {
+            "path": city["path"],
+            "title": f"{city['name']} weather",
+            "summary": f"Weather now and this week in {city['name']}, {city['place']}.",
+            "section": "Weather",
+        }
+        for city in weather_cities.CITIES
+    )
     return entries
 
 

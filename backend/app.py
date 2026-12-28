@@ -1,4 +1,4 @@
-from datetime import datetime
+import time
 
 from flask import Flask, Response, abort, jsonify, render_template, request
 
@@ -18,7 +18,9 @@ import resume_data
 import site_index
 import site_search
 import static_assets
-from weather import get_weather_for_cities
+import weather
+import weather_cities
+import weather_view
 
 app = Flask(
     __name__,
@@ -87,12 +89,25 @@ def home():
     )
 
 
-@app.route("/weather")
-def weather():
+@app.route("/weather", endpoint="weather")
+def weather_map():
+    now = time.time()
+    state = weather.snapshot(now)
+    query = request.args.get("q", "").strip()[:100]
     return render_template(
-        "weather.html",
-        cities=get_weather_for_cities(),
-        today=datetime.now().strftime("%B %-d, %Y"),
+        "weather.html", loading=weather.is_loading(state, now), **weather_view.map_page(state, now, query)
+    )
+
+
+@app.route("/weather/<slug>")
+def weather_city(slug):
+    city = weather_cities.BY_SLUG.get(slug)
+    if city is None:
+        abort(404)
+    now = time.time()
+    state = weather.snapshot(now)
+    return render_template(
+        "weather_city.html", loading=weather.is_loading(state, now), **weather_view.city_page(state, city, now)
     )
 
 

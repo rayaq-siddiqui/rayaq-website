@@ -4,47 +4,100 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   {% set meta_title %}Weather — Rayaq Siddiqui{% endset %}
-  {% set meta_description %}Live weather and hourly forecasts for San Francisco, Cambridge, San Jose and Toronto.{% endset %}
+  {% set meta_description %}A chalk map of the weather now in 100 cities around the world.{% endset %}
   {% include "_meta.html" %}
+  {% if loading and (empty or stale) %}<noscript><meta http-equiv="refresh" content="8" /></noscript>{% endif %}
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}" />
-  <script src="https://cdn.jsdelivr.net/npm/chart.js@4" defer></script>
+  <link rel="stylesheet" href="{{ url_for('static', filename='weather.css') }}" />
 </head>
 <body class="site">
+  {% import "_weather_symbols.html" as wx %}
+  {{ wx.symbols() }}
+  {% set land = url_for('static', filename='weather-map.svg') %}
   {% include "_topbar.html" %}
-  <main class="page-main weather-main" id="main">
+  <main class="page-main wx-main" id="main"{% if loading and (empty or stale) %} data-loading{% endif %}>
     <div class="page-title">
       <img class="mark" src="{{ url_for('static', filename=icon_for('/weather')) }}" alt="" width="88" height="88" />
       <h1>Weather</h1>
+      {% if stale %}<p class="wx-stale">Last updated {{ updated }}</p>{% endif %}
     </div>
-    <p class="subheader">Current conditions for {{ today }}</p>
-    <div class="cities">
-      {% for city in cities %}
-      <div class="city-card" data-index="{{ loop.index0 }}" data-hue="{{ ['blue', 'amber', 'red', 'green'][loop.index0 % 4] }}"{% if city.hourly %} role="button" tabindex="0" aria-expanded="false" aria-controls="chart-section"{% endif %}>
-        <h2>{{ city.name }}</h2>
-        {% if city.local_time %}
-        <p class="local-time">{{ city.local_time }}</p>
-        {% endif %}
-        {% if city.temperature_c is not none %}
-        <p class="temp">{{ city.temperature_c }}&deg;C</p>
-        <p class="desc">{{ city.description }}</p>
-        <p class="high-low">H: {{ city.high_c }}&deg;C &nbsp;L: {{ city.low_c }}&deg;C</p>
-        <p class="wind">Wind: {{ city.windspeed_kmh }} km/h</p>
-        {% else %}
-        <p class="desc">Weather unavailable</p>
-        {% endif %}
-        <p class="emoji" aria-hidden="true">{{ city.emoji }}</p>
+
+    <div class="wx-board wx-map" aria-hidden="true">
+      <div class="wx-sea">
+        <div class="wx-stage">
+          <svg class="wx-land" viewBox="0 0 1200 517">
+            <g>
+              <use class="wx-grid" href="{{ land }}#grid" />
+              <use class="wx-ground" href="{{ land }}#land" />
+              <use class="wx-water" href="{{ land }}#lakes" />
+              <use class="wx-coast-again" href="{{ land }}#land" x="0.8" y="-0.6" />
+              {% if night %}<path class="wx-night" d="{{ night }}" />{% endif %}
+            </g>
+          </svg>
+          {% for city in cities %}
+          <a class="wx-spot" href="{{ city.path }}" tabindex="-1" title="{{ city.name }} {{ wx.degrees(city.temp) }}" style="--x:{{ city.left }};--y:{{ city.top }}">{{ wx.mark(city.band) }}</a>
+          {% endfor %}
+          <div class="wx-pin" hidden>
+            <span class="wx-thread"></span>
+            <svg viewBox="-17 -44 34 44"><path d="M0 0C-3-10-15-17-15-29C-15-37-8-43 0-43C9-43 15-37 15-28C15-17 3-10 0 0Z" /><circle cx="0" cy="-28.5" r="10.5" /></svg>
+            {{ wx.mark("none") }}
+          </div>
+        </div>
       </div>
+      <div class="wx-dock">
+        {% if empty %}
+        <p class="wx-hint">{{ "Loading the weather…" if loading else "Weather is taking a break" }}</p>
+        {% else %}
+        <p class="wx-hint wx-tap">Tap a city</p>
+        <ul class="wx-key">
+          <li>{{ wx.mark("freeze") }}0 °C or less</li>
+          <li>{{ wx.mark("cool") }}1–14°</li>
+          <li>{{ wx.mark("warm") }}15–27°</li>
+          <li>{{ wx.mark("hot") }}28° or more</li>
+        </ul>
+        {% endif %}
+      </div>
+      <div class="wx-card" hidden>
+        <a class="wx-card-link" tabindex="-1">
+          <span class="wx-card-top"><b data-part="name"></b> <span data-part="time"></span></span>
+          <span class="wx-card-now"><b data-part="temp"></b>{{ wx.icon("cloud") }}</span>
+          <span data-part="sky"></span>
+          <span data-part="range"></span>
+          <span class="wx-card-open" data-part="open"></span>
+        </a>
+        <div class="wx-also" hidden><span>Also here</span></div>
+      </div>
+    </div>
+
+    <div class="wx-regions" role="group" aria-label="Zoom the map" hidden>
+      <button type="button" aria-pressed="true" data-box="0 0 1200 517">World</button>
+      {% for region in regions %}
+      <button type="button" aria-pressed="false" data-box="{{ region.box | join(' ') }}">{{ region.short }}</button>
       {% endfor %}
     </div>
-    <section id="chart-section" class="chart-section" aria-labelledby="chart-city-name">
-      <h2 id="chart-city-name"></h2>
-      <canvas id="chart-canvas"></canvas>
-    </section>
+
+    <form class="site-search wx-search" role="search" action="{{ url_for('weather') }}" aria-label="Cities">
+      <label class="visually-hidden" for="wx-find">Find a city</label>
+      <input id="wx-find" type="search" name="q" placeholder="Find a city" value="{{ city_query }}" maxlength="100" autocomplete="off" />
+    </form>
+    <p class="wx-none" role="status">{% if not found %}No city matches “{{ city_query }}”.{% endif %}</p>
+
+    <div class="wx-list">
+      {% for group in groups %}
+      <section{% if not group.shown %} hidden{% endif %}>
+        <h2>{{ group.name }}</h2>
+        <ul>
+          {% for city in group.cities %}
+          <li{% if not city.shown %} hidden{% endif %}><a href="{{ city.path }}" data-slug="{{ city.slug }}" data-search="{{ city.search }}"><span class="wx-disc">{{ wx.mark(city.band) }}</span><span>{{ city.name }}</span><span class="wx-temp">{{ wx.degrees(city.temp) }}</span></a></li>
+          {% endfor %}
+        </ul>
+      </section>
+      {% endfor %}
+    </div>
+    {{ wx.credits(updated, stale) }}
   </main>
   {% include "_footer.html" %}
-  <script>
-    window.CITY_WEATHER = {{ cities | tojson }};
-  </script>
-  <script src="{{ url_for('static', filename='script.js') }}" defer></script>
+  <script type="application/json" id="wx-cities">{{ previews | tojson }}</script>
+  <script src="{{ url_for('static', filename='weather.js') }}" defer></script>
 </body>
 </html>
