@@ -130,6 +130,13 @@
     measure.observe(each);
   }
 
+  // A leap is drawn in pixels from where it began, so a narrower window would leave it off the edge.
+  let width = innerWidth;
+  addEventListener("resize", () => {
+    if (innerWidth !== width) flight?.finish();
+    width = innerWidth;
+  });
+
   button.disabled = false;
   live();
 })();
