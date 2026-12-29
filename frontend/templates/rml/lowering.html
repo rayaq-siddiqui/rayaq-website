@@ -30,7 +30,7 @@
   gather loops compiled per instruction set. The GEMM has AVX-512 and AVX2 micro-kernels, packed weights from
   a single row, and the convolution path: packed filters, patches read in place, and Winograd F(4×4, 3×3)
   for 3×3 filters. The exporters fuse the spelled-out patterns back into single ops before rml sees them. On
-  the 2026-12-24 sweep rml wins 108 of 114 cells against the best framework per cell.
+  the 2026-12-28 sweep rml wins 104 of 114 cells against the best framework per cell.
 </p>
 
 <p>
@@ -66,7 +66,7 @@
       <tr><td>JAX and TensorFlow RNNs project their input once per step</td><td><code>hoist_step_projections</code> makes the per-step <code>x[:, t] @ W</code> one product sliced per step, as PyTorch's export has it (<a href="{{ src(prog, 176, 176) }}">L176</a>)</td><td>Built</td><td><a href="#lstm">An LSTM step</a></td></tr>
       <tr><td>im2col as slow as the conv's GEMM; a patch matrix for every convolution; strided filter reads</td><td><code>Im2ColPositions</code> with plain loops (<a href="{{ src(prog, 177, 177) }}">L177</a>), then <code>ShiftedConv2d</code>, one GEMM per tap (<a href="{{ src(prog, 179, 179) }}">L179</a>), and <code>TapMajorFilters</code> (<a href="{{ src(prog, 184, 184) }}">L184</a>)</td><td>Replaced</td><td><a href="#conv">Convolutions</a></td></tr>
       <tr><td>Skip connections, batched products, few-row steps, shared weights, view copies, per-channel adds</td><td>Eight items between the 2026-11-03 and 2026-12-22 sweeps (<a href="{{ src(prog, 180, 183) }}">L180–183</a>, <a href="{{ src(prog, 185, 188) }}">L185–188</a>)</td><td>Built</td><td><a href="#after-report">Between the first sweeps</a></td></tr>
-      <tr><td>Four threads slower than one on small cells</td><td>Larger grains so small ops stay on the calling thread; the checklist item is open (<a href="{{ src(prog, 189, 189) }}">L189</a>), and the 2026-12-24 sweep still has 26 of 171 rml cells slower on four threads (<a href="{{ src(bench, 386, 386) }}">frameworks.md L386</a>)</td><td>In progress</td><td><a href="#threads">Threads</a></td></tr>
+      <tr><td>Four threads slower than one on small cells</td><td>Larger grains so small ops stay on the calling thread; the checklist item is open (<a href="{{ src(prog, 189, 189) }}">L189</a>), and the 2026-12-28 sweep still has 21 of 171 rml cells slower on four threads (<a href="{{ src(bench, 375, 375) }}">frameworks.md L375</a>)</td><td>In progress</td><td><a href="#threads">Threads</a></td></tr>
       <tr><td>Narrow products spending their time packing A; GEMM tiles stored and padded at the edges</td><td>AVX-512 transpose pack, masked tile stores, a kernel per edge size and a prefetch of C (<a href="{{ src(prog, 192, 192) }}">L192</a>, <a href="{{ src(prog, 195, 195) }}">L195</a>, <a href="{{ src(prog, 199, 199) }}">L199</a>)</td><td>Built</td><td><a href="#gemm">SIMD GEMM</a></td></tr>
       <tr><td>Max pooling over half of the CNN on real inputs; a 4M-float gather on one thread</td><td>A masked AVX-512 pooling row, and a parallel, vectorized gather (<a href="{{ src(prog, 196, 197) }}">L196–197</a>)</td><td>Built</td><td><a href="#kernels">Vectorized kernels</a></td></tr>
       <tr><td>A JAX scan copying its whole stacked output every step</td><td><code>flatten_slice_concats</code> at export (<a href="{{ src(prog, 198, 198) }}">L198</a>), then <code>StackSideBySide</code> and wider <code>HoistViews</code> at load (<a href="{{ src(prog, 214, 214) }}">L214</a>)</td><td>Built</td><td><a href="#simplify">Graph clean-up</a>, <a href="#export-fusion">At export</a></td></tr>
@@ -361,9 +361,11 @@
   the export pass <code>hoist_step_projections</code> turns into one product sliced per step
   ({{ link('exporters', 'Exporters and the model zoo', '#passes') }}, <a href="{{ src(prog, 176, 176) }}">progress.md
   L176</a>), and the executor's <code>SinkProjections</code> then moves that product back into the steps,
-  because a sequence projection read one slice per step is often larger than L2. On the 2026-12-24 sweep <code>torch_lstm_b64</code> takes 10 ms on 4
-  threads against 10.4 ms for PyTorch eager and torch.compile timed the same day
-  (<a href="{{ src(bench, 106, 106) }}">frameworks.md L106</a>).
+  because a sequence projection read one slice per step is often larger than L2. On the 2026-12-28 sweep the JAX and
+  TensorFlow exports of <code>lstm_b64</code> take 5.51 and 5.65 ms on 4 threads against 5.66 ms for PyTorch
+  eager (<a href="{{ src(bench, 106, 106) }}">frameworks.md L106</a>). PyTorch's own export had a noisy 10 ms
+  median there, and led PyTorch 1.07× when the two were timed again in turn
+  (<a href="{{ src(bench, 366, 370) }}">L366–370</a>).
 </p>
 
 <h2 id="matmul-fusion">Products with their adds</h2>
@@ -743,8 +745,8 @@
 </p>
 
 <p>
-  The open checklist item is still small cells: on the 2026-12-24 sweep four threads is slower than one in 26
-  of 171 rml cells, most of them small models (<a href="{{ src(bench, 386, 386) }}">frameworks.md L386</a>); the
+  The open checklist item is still small cells: on the 2026-12-28 sweep four threads is slower than one in 21
+  of 171 rml cells, most of them small models (<a href="{{ src(bench, 375, 375) }}">frameworks.md L375</a>); the
   checklist's own line still quotes 32 of 171 from an earlier sweep (<a href="{{ src(prog, 189, 189) }}">progress.md
   L189</a>).
 </p>
@@ -754,42 +756,42 @@
 <p>
   Geometric mean over the 19 models of the faster framework mode's time divided by rml's (above 1, rml is
   faster), with the number of models where rml wins, on a shared 4-vCPU Xeon host at 2.3 GHz with torch
-  2.14.1, jax 0.12.0 and tensorflow 2.21.0. Every framework and rml cell was timed in one sweep on 2026-12-24,
-  after every item on this page; the 2026-12-22 sweep ran at 2.1 GHz, so rml's notes say to compare ratios
-  within a sweep, not absolute times across them (<a href="{{ src(bench, 5, 7) }}">frameworks.md L5–7</a>,
-  <a href="{{ src(bench, 343, 362) }}">L343–362</a>):
+  2.14.1, jax 0.12.0 and tensorflow 2.21.0. Every framework and rml cell was timed in one sweep on 2026-12-28,
+  after every item on this page. rml's notes say to compare ratios within a sweep, not absolute times across
+  sweeps (<a href="{{ src(bench, 5, 7) }}">frameworks.md L5–7</a>,
+  <a href="{{ src(bench, 343, 361) }}">L343–361</a>):
 </p>
 
 <div class="jj-table-wrap">
   <table>
     <thead><tr><th>Threads</th><th>Batch</th><th>vs PyTorch</th><th>vs JAX</th><th>vs TensorFlow</th><th>vs the best</th></tr></thead>
     <tbody>
-      <tr><td>1</td><td>1</td><td>1.80, 19/19</td><td>1.57, 17/19</td><td>3.40, 19/19</td><td>1.54, 17/19</td></tr>
-      <tr><td>1</td><td>8</td><td>1.66, 15/19</td><td>1.73, 17/19</td><td>2.68, 17/19</td><td>1.61, 18/19</td></tr>
-      <tr><td>1</td><td>64</td><td>1.24, 14/19</td><td>1.46, 18/19</td><td>1.68, 17/19</td><td>1.32, 17/19</td></tr>
-      <tr><td>4</td><td>1</td><td>2.05, 17/19</td><td>2.44, 17/19</td><td>4.75, 19/19</td><td>2.11, 18/19</td></tr>
-      <tr><td>4</td><td>8</td><td>1.80, 19/19</td><td>2.16, 18/19</td><td>4.47, 18/19</td><td>2.18, 19/19</td></tr>
-      <tr><td>4</td><td>64</td><td>1.66, 18/19</td><td>1.75, 18/19</td><td>2.62, 19/19</td><td>1.90, 19/19</td></tr>
+      <tr><td>1</td><td>1</td><td>1.77, 19/19</td><td>1.39, 16/19</td><td>3.03, 19/19</td><td>1.44, 16/19</td></tr>
+      <tr><td>1</td><td>8</td><td>1.73, 18/19</td><td>1.46, 17/19</td><td>2.48, 18/19</td><td>1.52, 16/19</td></tr>
+      <tr><td>1</td><td>64</td><td>1.40, 17/19</td><td>1.52, 19/19</td><td>1.61, 18/19</td><td>1.36, 17/19</td></tr>
+      <tr><td>4</td><td>1</td><td>2.06, 17/19</td><td>2.69, 17/19</td><td>5.51, 19/19</td><td>1.97, 17/19</td></tr>
+      <tr><td>4</td><td>8</td><td>1.80, 17/19</td><td>2.56, 18/19</td><td>4.56, 19/19</td><td>2.11, 19/19</td></tr>
+      <tr><td>4</td><td>64</td><td>1.44, 13/19</td><td>2.30, 19/19</td><td>2.82, 19/19</td><td>1.86, 19/19</td></tr>
     </tbody>
   </table>
 </div>
 
 <p>
-  Against the fastest framework and mode per cell, rml wins 108 of 114 cells, with a geometric mean of 1.75
-  (66 and 1.09 on the 2026-12-22 sweep), and is ahead on average in every row against each framework
-  (<a href="{{ src(bench, 364, 366) }}">L364–366</a>). Every model beats PyTorch on average, from lstm 1.05×,
-  vit 1.18× and gcn and moe 1.19× to two_tower 3.2×, clip 3.3× and cnn 3.7×, and rml is ahead in 102 of the 114
-  PyTorch cells (<a href="{{ src(bench, 367, 369) }}">L367–369</a>). The 12 behind were timed again with
-  PyTorch and rml alternating: nine came out ahead and two tied (<a href="{{ src(bench, 370, 375) }}">L370–375</a>).
-  One cell is reproducibly behind PyTorch, lstm at batch 64 on one thread, 19.3 against 18.3 ms (0.95×), whose
-  product already runs at about 90% of peak GEMM rate (<a href="{{ src(bench, 376, 377) }}">L376–377</a>). JAX
-  led on small recurrences in the sweep, ssm and rnn at batch 1 (<a href="{{ src(bench, 378, 380) }}">L378–380</a>);
-  with its scans fused since, interleaved runs leave JAX ahead on ssm at batch 1 (0.75× on 1 thread, 0.80× on 4) and rnn
-  at batch 1 on 1 thread (0.81×) (<a href="{{ src(bench, 381, 385) }}">L381–385</a>),
-  and the StableHLO route is 2–11% slower than the direct exporters on average
-  (<a href="{{ src(bench, 387, 389) }}">L387–389</a>). Cell-by-cell results and the method are on
-  {{ link('benchmarks', 'Benchmarks against the frameworks') }}. Apple Silicon numbers (NEON, Accelerate) have
-  not been produced (<a href="{{ src(bench, 347, 348) }}">L347–348</a>).
+  Against the fastest framework and mode per cell, rml wins 104 of 114 cells, with a geometric mean of 1.69,
+  and is ahead on average in every row against each framework. The 2026-12-24 sweep had 108 and 1.75, a
+  difference within the host's noise (<a href="{{ src(bench, 363, 365) }}">L363–365</a>). The 2026-12-22 sweep,
+  before much of this page, had 66 and 1.09 (<a href="{{ src(prog, 191, 191) }}">progress.md L191</a>).
+</p>
+
+<p>
+  The 13 cells behind PyTorch were timed again with PyTorch and rml alternating: rml leads in 12, and lstm at
+  batch 64 on one thread is a tie at 18.6 ms (<a href="{{ src(bench, 366, 370) }}">L366–370</a>). Compiled JAX
+  keeps single examples through a recurrence, by 0.02 to 0.08 ms: alternating, rnn is at 0.72× on 1 thread and
+  0.86× on 4, ssm at 0.73× and 0.91×, and lstm at 0.92× on 1 thread
+  (<a href="{{ src(bench, 371, 374) }}">L371–374</a>). The StableHLO route is 1–10% slower than the direct
+  exporters on average (<a href="{{ src(bench, 376, 378) }}">L376–378</a>). Cell-by-cell results and the method
+  are on {{ link('benchmarks', 'Benchmarks against the frameworks') }}. Apple Silicon numbers (NEON, Accelerate)
+  have not been produced (<a href="{{ src(bench, 347, 347) }}">L347</a>).
 </p>
 
 <h2 id="tests">Tests</h2>

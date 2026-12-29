@@ -5,31 +5,31 @@ import reference_docs
 
 UPSTREAM = {
     "repo": "https://github.com/rayaq-siddiqui/rml",
-    "commit": "7c1698e93209cb07a5ff2d0316d595d4378412f0",
-    "commit_date": "2026-12-27",
+    "commit": "821fe6f0e2aba449608341b4f513539eb99c6fb9",
+    "commit_date": "2026-12-28",
     "version": "0.1.0",
     "license": "Apache-2.0",
-    "analyzed_on": "2026-12-28",
+    "analyzed_on": "2026-12-29",
 }
 
 # Shown on the homepage and at the top of /rml. Each figure must also appear on the page it links
 # to, which the tests check, so update these when a new pin moves the numbers there.
 HIGHLIGHTS = [
     {
-        "value": "1.75×",
+        "value": "1.69×",
         "label": "the speed of the fastest of PyTorch, JAX and TensorFlow",
         "detail": "Geometric mean over 19 models on a 4-vCPU Xeon",
         "page": "benchmarks",
-        "evidence": "geometric mean against that best is 1.75",
-        "chart": {"unit": "×", "bars": [("rml", 1.75), ("best framework", 1.0)]},
+        "evidence": "geometric mean against that best is 1.69",
+        "chart": {"unit": "×", "bars": [("rml", 1.69), ("best framework", 1.0)]},
     },
     {
-        "value": "108 of 114",
+        "value": "104 of 114",
         "label": "benchmark cells won",
         "detail": "Each model, batch size and thread count, against the best framework mode",
         "page": "benchmarks",
-        "evidence": "wins 108 of the 114",
-        "chart": {"won": 108, "total": 114},
+        "evidence": "wins 104 of the 114",
+        "chart": {"won": 104, "total": 114},
     },
     {
         "value": "1.58×",
