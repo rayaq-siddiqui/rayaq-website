@@ -10,9 +10,9 @@ HEADLINE = "Software Engineer @ Google · University of Waterloo SE Alum"
 LOCATION = "San Francisco, CA"
 
 SUMMARY = (
-    "I work on Jujutsu (jj), an open-source version control system, and the infrastructure that runs it at "
-    "Google scale. I like problems where systems, machine learning and math meet. I've worked on ML compilers, "
-    "model training and deployment, and large-scale build infrastructure."
+    "I work on Jujutsu (jj), the open-source version control system that is now Google's official VCS, and the "
+    "infrastructure that runs it at Google scale. I like problems where systems, machine learning and math meet. "
+    "I've worked on ML compilers, model training and deployment, and large-scale build infrastructure."
 )
 
 EDUCATION = {
@@ -44,8 +44,8 @@ EXPERIENCES = [
         "dates": "Jul. 2025 – Present",
         "bullets": [
             'Building <a href="https://github.com/jj-vcs/jj" target="_blank" rel="noopener"><strong>JJ</strong></a>, '
-            "on track to become the <strong>primary VCS for every engineer at Google</strong>; contributing to its "
-            "open-source project and internal Rust CLI",
+            "now the <strong>official VCS at Google</strong>, since before it reached general availability there; "
+            "contributing to its open-source project and internal Rust CLI",
             "Scaling JJ's distributed C++ and Rust APIs to absorb Google-wide load from engineers and coding agents "
             "alike, via concurrency, load balancing, caching, and rate limiting",
             "Built <strong>agent-driven development workflows</strong> – automated code review agents, scheduled "
@@ -61,7 +61,7 @@ EXPERIENCES = [
             "when": "now",
             "label": "Building JJ",
             "big": "JJ",
-            "note": "on track to be the primary VCS for every engineer at Google",
+            "note": "now the official VCS at Google",
         },
         "used": ["C++", "Rust", "JavaScript/TypeScript"],
     },
