@@ -3,15 +3,13 @@
 Running log for the rml build loop and the daily Routine. Read this first, update it last.
 The contract is `specs/rml.md` (spec v2); this file records where the build actually stands.
 
-**Last updated:** 2026-12-28 (daily run). rml build complete; maintaining daily. The pin moved to `7c1698e` and the affected pages were re-checked. The next run follows upstream: when rml's origin/main moves, re-check every affected page and move the pin.
+**Last updated:** 2026-12-29 (daily run). rml build complete; maintaining daily. The pin moved to `821fe6f` and the affected pages were re-checked. The next run follows upstream: when rml's origin/main moves, re-check every affected page and move the pin.
 
 ## Upstream pin
 
-`rayaq-siddiqui/rml@7c1698e93209cb07a5ff2d0316d595d4378412f0` (committed 2026-12-27,
-"docs: a realistic, runnable example on every page"), rml 0.1.0, Apache-2.0, analyzed 2026-12-28. Moved
-on 2026-12-28 from `d4573da` (8 commits): Q8_0 and Q4_0 panels, AMX tiles, 16 rows streamed at a time,
-block attention for prompts, a pool spin setting, padded GGUF shapes, and the `ask_file` and `tabular`
-examples. Held in `rml_docs.UPSTREAM`. The repository is private, so
+`rayaq-siddiqui/rml@821fe6f0e2aba449608341b4f513539eb99c6fb9` (committed 2026-12-28,
+"docs: time every model against the frameworks again"), rml 0.1.0, Apache-2.0, analyzed 2026-12-29. Moved
+on 2026-12-29 from `7c1698e` (1 commit, docs only): a full framework sweep dated 2026-12-28. Held in `rml_docs.UPSTREAM`. The repository is private, so
 pinned links 404 until it is public.
 
 ## §10 acceptance criteria
@@ -41,9 +39,6 @@ session-only `/loop` jobs that built pages earlier are retired.
 
 Keep only the latest runs here; the history is in `jj log -p specs/rml-progress.md`.
 
-- 2026-12-27 — daily run. rml's origin/main unchanged at `d4573da` (2026-12-26); no page
-  changed, `analyzed_on` moved to today (`fd18780`). Full suite passes (1099); `/rml` and all 25
-  ready pages return 200 and pass the 390px check. Open gaps unchanged (no upstream change).
 - 2026-12-28 — daily run. `5a65d8f` follows rml from `d4573da` to `7c1698e` (8 commits, 43 files).
   `quantization`: new `#rows` and `#amx` (new SVG), Q8_0 and Q4_0 panels flipped from planned; `kernels`:
   `#isa-cap`, `#q8-q4` (rml loses Q8_0 replies on AVX-512, 0.85x), prompt attention, map SVG;
@@ -55,15 +50,18 @@ Keep only the latest runs here; the history is in `jj log -p specs/rml-progress.
   timings were not re-run. Full suite passes (2455); `/rml` and all 25 ready pages return 200 and pass the
   390px check; all 2210 source links resolve at the pin and match their labels.
 
+- 2026-12-29 — daily run. `c79e467` follows rml from `7c1698e` to `821fe6f` (1 commit, 2 docs files). The new
+  sweep moves the headline to 104 of 114 cells and 1.69× (108 and 1.75× before): `HIGHLIGHTS`, `benchmarks`,
+  `stack` and `lowering` updated, and the report's summary recomputed from its own tables (it agrees).
+  "Every model beats PyTorch on average" is gone: `lstm` (0.85×) and `tiny_gpt` (0.96×) average below 1 in this
+  sweep. `models-memory`, `generation` and `kernels` had progress.md line numbers moved. Full suite passes
+  (3010); `/rml` and all 25 ready pages return 200 and pass the mobile check; all source links resolve.
+
 ## Deliberate deviations
 
 - **Commit-message numbers are not quoted.** Several upstream commits carry timings in their
   messages (for example the small-ops grain change); pages quote only `docs/progress.md`,
   `docs/kernels.md`, `docs/bench/frameworks.md` and `docs/bench/llm.md`.
-
-- 2026-12-24 — daily run. rml's origin/main unchanged at `70b426f` (2026-12-22); no page
-  changed, `analyzed_on` moved to today. The full suite passes (1099); `/rml` and all 25 ready
-  pages return 200 and pass the 390px check. Open gaps unchanged (no upstream change).
 
 ## Open gaps / questions for the owner
 
@@ -128,9 +126,9 @@ Keep only the latest runs here; the history is in `jj log -p specs/rml-progress.
   pin (re-checked at `7c1698e`; the graph executor uses a `BufferPool` instead). The
   `runtime` page presents it as available, not wired into decoding.
 
-- **`docs/progress.md` L189 and `frameworks.md` disagree on thread scaling.** At `7c1698e` the
-  open checklist item says four threads is slower than one in 32 of 171 cells; the 2026-12-24
-  report (frameworks.md L386) says 26. `benchmarks` and `lowering` quote 26 from the report.
+- **`docs/progress.md` L189 and `frameworks.md` disagree on thread scaling.** At `821fe6f` the
+  open checklist item says four threads is slower than one in 32 of 171 cells; the 2026-12-28
+  report (frameworks.md L375) says 21. `benchmarks`, `stack` and `lowering` quote 21 from the report.
 - **`docs/kernels.md` L97 lags the packing rule.** It says a constant weight is packed when more
   than 32 rows sit on the other side; `PackedBPays` (gemm.cc L1155–1158), which the graph uses,
   packs from 12 rows (1 on AVX-512). `kernels` notes it and follows the code.
