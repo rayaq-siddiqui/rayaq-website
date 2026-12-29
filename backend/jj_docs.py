@@ -2,10 +2,10 @@ import reference_docs
 
 UPSTREAM = {
     "repo": "https://github.com/jj-vcs/jj",
-    "commit": "78906201b6fa5a97f0c872c8c6361ecfe60e5beb",
-    "commit_date": "2026-12-28",
+    "commit": "7e13e66433699e2d6eef4f7e4952263b9b8905d9",
+    "commit_date": "2026-12-29",
     "version": "0.48.0",
-    "analyzed_on": "2026-12-28",
+    "analyzed_on": "2026-12-29",
 }
 
 TOPICS = [
@@ -493,7 +493,7 @@ COMMANDS = [
         "category": 'Inspecting history',
         "tier": 'B',
         "summary": 'Show revision history',
-        "source": ('cli/src/commands/log.rs', 73),
+        "source": ('cli/src/commands/log.rs', 74),
     },
     {
         "command": 'show',
@@ -521,14 +521,14 @@ COMMANDS = [
         "category": 'Inspecting history',
         "tier": 'B',
         "summary": 'Show high-level repo status [default alias: st]',
-        "source": ('cli/src/commands/status.rs', 61),
+        "source": ('cli/src/commands/status.rs', 62),
     },
     {
         "command": 'evolog',
         "category": 'Inspecting history',
         "tier": 'B',
         "summary": 'Show how a change has evolved over time',
-        "source": ('cli/src/commands/evolog.rs', 49),
+        "source": ('cli/src/commands/evolog.rs', 50),
     },
     {
         "command": 'root',
@@ -570,7 +570,7 @@ COMMANDS = [
         "category": 'Operation log',
         "tier": 'B',
         "summary": 'Compare changes to the repository between two operations',
-        "source": ('cli/src/commands/operation/diff.rs', 72),
+        "source": ('cli/src/commands/operation/diff.rs', 74),
     },
     {
         "command": 'operation integrate',
@@ -584,7 +584,7 @@ COMMANDS = [
         "category": 'Operation log',
         "tier": 'B',
         "summary": 'Show the operation log',
-        "source": ('cli/src/commands/operation/log.rs', 53),
+        "source": ('cli/src/commands/operation/log.rs', 54),
     },
     {
         "command": 'operation restore',
