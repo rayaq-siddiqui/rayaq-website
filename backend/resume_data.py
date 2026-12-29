@@ -10,9 +10,9 @@ HEADLINE = "Software Engineer @ Google · University of Waterloo SE Alum"
 LOCATION = "San Francisco, CA"
 
 SUMMARY = (
-    "I enjoy working on complex problems across software engineering and mathematics. "
-    "These days that means software engineering, machine learning, and compilers, and I'm happiest "
-    "when one problem drags in all three."
+    "I work on Jujutsu (jj), an open-source version control system, and the infrastructure that runs it at "
+    "Google scale. I like problems where systems, machine learning and math meet. I've worked on ML compilers, "
+    "model training and deployment, and large-scale build infrastructure."
 )
 
 EDUCATION = {
