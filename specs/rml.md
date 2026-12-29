@@ -28,6 +28,11 @@ eager and compiled modes on CPU, with every model benchmarked against them. The
 **Inference stack** group comes first in the section and in the build queue; the library
 and LLM-runtime pages remain, after it.
 
+**The rebuild (owner's decision, 2026-12-29).** rml is being rebuilt as a C++ machine learning library with a
+Python interface that has full feature parity. It will take about three months and should be done by the end of
+March 2027. Until then every rml page carries a notice that says so, and §9 "During the rebuild" says how the
+section keeps up. This supersedes the direction above wherever the new code does.
+
 Where a page explains a concept that `/ml-models` teaches, it links there rather than
 re-teaching it.
 
@@ -39,6 +44,7 @@ re-teaching it.
 - Benchmarks run by this site. Numbers come only from rml's own docs or tests, cited.
 - Python tools beyond what they generate and why. The exception is `tools/rml_export/`
   and `tools/bench_frameworks.py`, which are part of the inference stack and get full pages.
+  The Python interface to rml itself is in scope since the rebuild.
 
 ## 3. Hard constraints
 
@@ -52,7 +58,8 @@ re-teaching it.
    `blob/main`. The repository is private for now, so these links 404 until it is public.
    That is expected; they are still written and tested.
 4. **Pinned to one upstream commit.** The whole section describes exactly one rml commit,
-   recorded in code (§7.3) and shown on every page.
+   recorded in code (§7.3) and shown on every page. During the rebuild a page may stay at an older
+   commit through its own `pin`, but each page still describes exactly one commit, and shows it.
 5. **Never fabricate.** Type, function, file and option names, dtypes, block layouts,
    defaults and error behaviour are copied from source, not paraphrased from memory. When
    unsure, omit and log the gap in the progress file.
@@ -154,6 +161,10 @@ plus `source_url(path, start=None, end=None)` and `tree_url(path)`. Every rml li
 through them. `ml_models_link(slug, text)` links `/ml-models/<slug>` only when
 `ml_models_docs.find_page` says that page is ready, and is plain text otherwise.
 
+A `PAGES` entry may have `"pin": {commit, commit_date, version, analyzed_on}`, the older commit that page still
+describes. Its `src()` and `tree()` links, notice and footer then use that commit. Remove it once the page has been
+checked against `UPSTREAM`.
+
 ### 7.4 Registry
 
 Shared, plus:
@@ -167,7 +178,8 @@ Beyond the shared tests:
 
 - Every `MODULES` and `EXAMPLES` entry is claimed by some page's sources.
 - `decoder` has the §8 `h2` anchors and at least two diagrams; `stack` has at least one.
-- Every page shows `commit[:12]` and "Apache-2.0".
+- Every page shows the `commit[:12]` it describes and "Apache-2.0".
+- Every rml page, and no other section, carries the rebuild notice until it is removed (§9).
 - The homepage has an rml panel under "Projects" with the race drawn from `rml_docs.HIGHLIGHTS[0]`.
 
 ## 8. `decoder` deep dive — requirements
@@ -192,13 +204,29 @@ The flagship page. `h2` sections with these ids, in order, all sourced:
   queued page, sets `"ready": True`, runs the tests, checks the 200s and 390px, updates the
   progress file and pushes `rml: <page>` to `main`. When nothing is queued it prints
   "rml build complete" and stops.
-- **Daily Routine** ("rayaq.ca/rml — architecture reference agent", daily 12:44 UTC, Opus
-  5.5): pulls and runs the tests, then first follows upstream: diffs rml's `HEAD` against
+- **Daily Routine** ("rayaq.ca/rml — architecture reference agent", daily at 08:44
+  Toronto time): pulls and runs the tests, then first follows upstream: diffs rml's `HEAD` against
   the pin over each ready page's source set, updates affected pages, queues pages for new
   modules or examples, flips *planned* items that have landed, and bumps `UPSTREAM` in the
   same commit. Then it builds up to three queued pages. Once the queue is empty it keeps
   following upstream every day. It pushes small commits straight to `main` (with jj, as `AGENTS.md` says; never rewrite or
   force) and finishes with an `rml: record progress` commit.
+
+### During the rebuild (from 2026-12-29, expected to end by 2027-03-31)
+
+The progress file records the current phase. What rml's code shows decides the phase, not the date.
+
+1. **Following.** Changes are still small enough to check every affected page in one run, as above.
+2. **Moving.** Too much changes at once. `UPSTREAM` moves to a recent finished commit. Pages checked against it
+   lose their `pin`; every other affected page gets a `pin` at the commit it already describes. Each run then
+   brings a few pages up to date, settled modules first. A module that is still being rewritten waits.
+3. **Finishing.** rml's own docs and tests show that the rebuild is done. Clear every `pin`, re-check every
+   page, the diagram and the headline numbers at one commit, then remove the notice and tell the owner.
+4. **Normal.** The daily Routine as above; this subsection can go.
+
+- A module that is gone upstream: retire its page, redirect the old URL to the closest page, and test it.
+- A new module, or the Python interface: queue a page, and build it once the code has settled.
+- If the date passes and the rebuild isn't done, ask the owner for a new date. Never guess one.
 
 ## 10. Acceptance criteria
 

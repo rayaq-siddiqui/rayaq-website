@@ -30,17 +30,21 @@ def anchors(url):
     return set(re.findall(r'\bid="([^"]+)"', get(url).get_data(as_text=True)))
 
 
-def pins(docs):
+def pins(docs, url=""):
+    """The commits a section describes. An rml page that hasn't caught up yet has its own "pin"."""
     if hasattr(docs, "PINS"):
         return list(docs.PINS.values())
     if hasattr(docs, "UPSTREAMS"):
         return list(docs.UPSTREAMS.values())
-    return [docs.UPSTREAM] if hasattr(docs, "UPSTREAM") else []
+    if not hasattr(docs, "UPSTREAM"):
+        return []
+    page = reference_docs.find(docs.PAGES, url.rsplit("/", 1)[-1]) or {}
+    return [{**docs.UPSTREAM, **page.get("pin", {})}]
 
 
-def allowed_versions(docs):
-    versions = {pin["repo"]: pin["commit"] for pin in pins(docs)}
-    for pin in pins(docs):
+def allowed_versions(docs, url):
+    versions = {pin["repo"]: pin["commit"] for pin in pins(docs, url)}
+    for pin in pins(docs, url):
         if "jj_lib_version" in pin:
             versions["https://github.com/jj-vcs/jj"] = f"v{pin['jj_lib_version']}"
     return versions
@@ -92,14 +96,14 @@ def test_page_loads_with_a_title_and_its_pins(section, url):
     html = response.get_data(as_text=True)
     assert response.status_code == 200
     assert "<h1" in html
-    for pin in pins(section["docs"]):
+    for pin in pins(section["docs"], url):
         assert pin["commit"][:12] in html
         assert pin.get("license", "") in html and pin.get("tag", "") in html
 
 
 @pytest.mark.parametrize("section, url", URLS)
 def test_source_links_are_pinned(section, url):
-    versions = allowed_versions(section["docs"])
+    versions = allowed_versions(section["docs"], url)
     for repo, version in re.findall(
         r'href="(https://github\.com/[^/"]+/[^/"]+)/(?:blob|tree)/([^/"#]+)', get(url).get_data(as_text=True)
     ):

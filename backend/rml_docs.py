@@ -1,3 +1,5 @@
+from functools import partial
+
 from markupsafe import Markup, escape
 
 import ml_models_docs
@@ -390,12 +392,17 @@ PAGES = [
     },
 ]
 
-def source_url(path, start=None, end=None):
-    return reference_docs.pinned(f"{UPSTREAM['repo']}/blob/{UPSTREAM['commit']}/{path}", start, end)
+def source_url(path, start=None, end=None, *, upstream=UPSTREAM):
+    return reference_docs.pinned(f"{upstream['repo']}/blob/{upstream['commit']}/{path}", start, end)
 
 
-def tree_url(path=""):
-    return f"{UPSTREAM['repo']}/tree/{UPSTREAM['commit']}/{path}".rstrip("/")
+def tree_url(path="", *, upstream=UPSTREAM):
+    return f"{upstream['repo']}/tree/{upstream['commit']}/{path}".rstrip("/")
+
+
+def upstream_for(page):
+    """The commit a page describes: UPSTREAM, unless the page has a "pin" because it hasn't caught up yet."""
+    return {**UPSTREAM, **((page or {}).get("pin") or {})}
 
 
 def ml_models_link(slug, text):
@@ -427,15 +434,16 @@ def find_page(slug):
 
 
 def render(slug, render_template):
+    upstream = upstream_for(find_page(slug))
     return reference_docs.render(
         "rml",
         PAGES,
         slug,
         render_template,
         groups=GROUPS,
-        upstream=UPSTREAM,
-        src=source_url,
-        tree=tree_url,
+        upstream=upstream,
+        src=partial(source_url, upstream=upstream),
+        tree=partial(tree_url, upstream=upstream),
         ml=ml_models_link,
         link=page_link,
         modules=MODULES,

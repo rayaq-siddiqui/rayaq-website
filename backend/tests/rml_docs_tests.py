@@ -77,7 +77,8 @@ def test_index_diagram_is_accessible():
 
     body = client.get("/rml").get_data(as_text=True)
 
-    svg = body[body.index("<svg"):body.index("</svg>")]
+    article = body[body.index('class="jj-article"'):]
+    svg = article[article.index("<svg"):article.index("</svg>")]
     assert 'role="img"' in svg
     assert "<title" in svg
     assert "<desc" in svg
@@ -108,3 +109,36 @@ def test_stack_page_has_its_layer_diagram():
     body = client.get("/rml/stack").get_data(as_text=True)
 
     assert "<svg viewBox" in body
+
+
+def test_every_rml_page_says_it_is_under_construction():
+    client = app_module.app.test_client()
+    paths = ["/rml", *(f"/rml/{page['slug']}" for page in rml_docs.ready_pages())]
+
+    for path in paths:
+        assert client.get(path).get_data(as_text=True).count('class="rml-notice"') == 1, path
+    assert "March 2027" in client.get("/rml").get_data(as_text=True)
+    assert "rml-notice" not in client.get("/jj").get_data(as_text=True)
+
+
+def test_page_pins_are_complete_and_differ_from_the_section_pin():
+    for page in rml_docs.PAGES:
+        if "pin" in page:
+            assert set(page["pin"]) == {"commit", "commit_date", "version", "analyzed_on"}, page["slug"]
+            assert re.fullmatch(r"[0-9a-f]{40}", page["pin"]["commit"]), page["slug"]
+            assert page["pin"]["commit"] != rml_docs.UPSTREAM["commit"], page["slug"]
+
+
+def test_a_page_with_its_own_pin_links_only_to_that_commit(monkeypatch):
+    old = "a" * 40
+    page = rml_docs.find_page("autograd")
+    pin = {"commit": old, "commit_date": "2026-01-02", "version": "0.0.9", "analyzed_on": "2026-01-03"}
+    monkeypatch.setitem(page, "pin", pin)
+
+    with app_module.app.test_request_context("/rml/autograd"):
+        body = rml_docs.render("autograd", app_module.render_template)
+
+    assert f"/blob/{old}/" in body
+    assert old[:12] in body
+    assert "as it was on 2026-01-02" in body
+    assert rml_docs.UPSTREAM["commit"][:12] not in body

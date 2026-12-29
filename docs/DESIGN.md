@@ -81,7 +81,8 @@ blue "R" lived at `favicon.*`. If the drawing changes, rename the files again. `
 - **Reference sections**: a short `base.html` that extends `_reference.html`, with the section icon in the sidebar
   title and the breadcrumb. The overview shows it larger with `.jj-cover`. Layout comes from `jj.css`.
   An overview gets to its diagram and page list quickly: longer background goes in a closed `.jj-about`.
-  A `.jj-note` is a colored line beside plain text, not a filled box. The on-page contents are a small
+  A `.jj-note` is a colored line beside plain text, not a filled box. While rml is being rebuilt, its pages open
+  with `.rml-notice`, a small amber box; `specs/rml.md` §9 says when it comes off. The on-page contents are a small
   closed pill until the screen is wide enough for a side rail.
 - **Resume**: a chalkboard with one road, newest first, ending in a shelf of projects, honors and
   certificates. Each stop is an icon from `static/icons/resume/`, a name, a year and one short fact. The

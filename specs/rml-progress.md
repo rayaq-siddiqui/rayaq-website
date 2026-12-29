@@ -5,6 +5,14 @@ The contract is `specs/rml.md` (spec v2); this file records where the build actu
 
 **Last updated:** 2026-12-29 (daily run). rml build complete; maintaining daily. The pin moved to `821fe6f` and the affected pages were re-checked. The next run follows upstream: when rml's origin/main moves, re-check every affected page and move the pin.
 
+## Rebuild
+
+- **Phase: 1, Following** (spec §9 "During the rebuild"). Started 2026-12-29, expected to take about three
+  months and end by 2027-03-31: a C++ library with a full-parity Python interface.
+- Pages behind the section pin: none. (List each slug and its commit here.)
+- Settled modules: not assessed yet. Pages waiting on a module still being rewritten: none.
+- The notice is `rml/_notice.html`. It comes off in phase 3, not on a date.
+
 ## Upstream pin
 
 `rayaq-siddiqui/rml@821fe6f0e2aba449608341b4f513539eb99c6fb9` (committed 2026-12-28,
@@ -30,7 +38,7 @@ The queue is empty. New modules or examples upstream get a row here (spec §5 "N
 ## Daily Routine
 
 "rayaq.ca/rml — architecture reference agent" (`trig_013XRvvZHP2ya9Z56nrmi7B1`), daily
-12:44 UTC on Opus 5.5, fresh session per run (weekly on Saturdays until 2026-10-24). Each
+at 08:44 Toronto time, fresh session per run. Each
 run follows rml upstream first (re-checks ready pages, moves the pin), then builds up to
 three queued pages; once the queue is empty it keeps following upstream daily. The
 session-only `/loop` jobs that built pages earlier are retired.
