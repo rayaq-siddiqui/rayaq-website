@@ -3,13 +3,13 @@
 Running log for the daily jj architecture Routine. Read this first, update it last.
 The contract is `specs/jj.md` (spec v2); this file records where the build actually stands.
 
-**Last updated:** 2026-12-28 (127th run): pin moved `2fb9383..7890620` (0.48.0). **The
+**Last updated:** 2026-12-29 (128th run): pin moved `7890620..7e13e66` (0.48.0). **The
 build is complete: every §8A.1 command and every §5 topic has a page.** Later runs are maintenance only.
 
 ## Upstream pin
 
-`jj-vcs/jj@78906201b6fa5a97f0c872c8c6361ecfe60e5beb` (committed 2026-12-28, version
-0.48.0), analyzed 2026-12-28. Held in `jj_docs.UPSTREAM`. Previous pin: `2fb9383`.
+`jj-vcs/jj@7e13e66433699e2d6eef4f7e4952263b9b8905d9` (committed 2026-12-29, version
+0.48.0), analyzed 2026-12-29. Held in `jj_docs.UPSTREAM`. Previous pin: `7890620`.
 
 ## §10 acceptance criteria
 
@@ -33,8 +33,11 @@ build is complete: every §8A.1 command and every §5 topic has a page.** Later 
 - [x] The daily Routine has run in maintenance mode (second and third runs: no change; fourth
       run: pin bumped; fiftieth to 122nd runs: pin bumped or re-checked).
 
-## Sixty-fourth to 127th runs (2026-10-20 to 2026-12-28)
+## Sixty-fourth to 128th runs (2026-10-20 to 2026-12-29)
 
+- `eae43de` `7890620..7e13e66`: rows are rendered once before the UI, hyperlinks off (arrange); an empty
+  `core.excludesFile` means no file (file-track, file-untrack); links moved on every page citing the
+  changed files. No command or proto changes; no new gaps.
 - `d415748` `2fb9383..7890620`: `jj split` reads `ui.editor` before the transaction and diff editor (split);
   settings aren't reloaded for a new workspace (workspace-add); links moved there and on sparse-list.
   `trailer.rs` whitespace handling is on no page. No command or proto changes; no new gaps.
