@@ -39,6 +39,8 @@ code, and delete it when it stops being true. Don't log ordinary changes here: `
 - **Scripts only come from this site.** The policy in `security_headers.py` blocks inline and third-party
   scripts, so put new ones in `static/`. Inline styles are allowed because the diagrams use them, and images
   from other sites because blog posts may embed them.
+- **The family clock has its own image policy.** Importing a photo there opens it from a `blob:` address, which
+  no other page needs. `family_clock.py` allows it for `/family-clock-app/` only.
 - **HTTPS is promised for a year at a time.** Browsers that have visited will refuse plain HTTP, so the site
   can't go back to it. The promise leaves out subdomains, which nobody has checked.
 - **The repository is public.** Passwords, keys and the phone number never go in it. The blog password exists

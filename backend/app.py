@@ -5,6 +5,7 @@ from flask import Flask, Response, abort, jsonify, redirect, render_template, re
 import blog
 import blog_routes
 import compression
+import family_clock
 import rendered_pages
 import resume_data
 import rml_docs
@@ -26,6 +27,7 @@ app = Flask(
 # Asset URLs carry the file's mtime, so a deploy that changes a file changes its URL.
 app.config["SEND_FILE_MAX_AGE_DEFAULT"] = static_assets.MAX_AGE_SECONDS
 app.register_blueprint(blog_routes.pages)
+app.register_blueprint(family_clock.pages)
 
 
 @app.before_request
