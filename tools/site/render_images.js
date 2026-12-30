@@ -17,7 +17,7 @@ const PREVIEWS = {
   'ml-models': ['ML models', 'From math to serving'],
   jj: ['jj internals', 'How Jujutsu works'],
   'jj-dojo': ['jj-dojo', 'jj inside VS Code'],
-  'jj-vfs-poc': ['jj VFS', 'A repo as a file system'],
+  'jj-vfs': ['jj VFS', 'A repo as a file system'],
 };
 const icon = fs.readFileSync(path.join(STATIC, 'chalk-icon.svg'), 'utf8');
 

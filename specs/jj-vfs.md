@@ -1,17 +1,17 @@
-# rayaq.ca/jj-vfs-poc — jj VFS proof-of-concept architecture reference
+# rayaq.ca/jj-vfs — jj VFS proof-of-concept architecture reference
 
 **Status:** approved for build · **Owner:** Rayaq Siddiqui · **Spec version:** 1 (2026-10-03)
 
-This is the product and technical contract for `rayaq.ca/jj-vfs-poc`. The daily
+This is the product and technical contract for `rayaq.ca/jj-vfs`. The daily
 implementation Routine builds and maintains the section against it. Build progress lives in
-`specs/jj-vfs-poc-progress.md`. Don't edit this spec without the owner's say-so. If the code
+`specs/jj-vfs-progress.md`. Don't edit this spec without the owner's say-so. If the code
 and the spec disagree, fix the code or record a deliberate deviation in the progress file.
 
 ---
 
 ## 1. Goal
 
-`rayaq.ca/jj-vfs-poc` is a very detailed, always-current reference to the internal
+`rayaq.ca/jj-vfs` is a very detailed, always-current reference to the internal
 architecture of [jj-vfs-poc](https://github.com/jj-vcs/jj-vfs-poc) (crate `jjfsd`), a
 proof-of-concept read-only FUSE file system that exposes a jj repository's commits and
 workspaces as directories. Someone who has read it should be able to:
@@ -68,8 +68,8 @@ It's a reference, not a tutorial. Every page opens with a short plain-language s
 ## 4. Information architecture
 
 ```
-/jj-vfs-poc              Overview: summary, the architecture diagram, page index
-/jj-vfs-poc/<slug>       One deep-dive page per topic (§5)
+/jj-vfs              Overview: summary, the architecture diagram, page index
+/jj-vfs/<slug>       One deep-dive page per topic (§5)
 ```
 
 - Every page shares one layout: a section nav, a breadcrumb, an on-page table of contents
@@ -104,7 +104,7 @@ table.
 
 ## 6. The architecture diagram
 
-The `/jj-vfs-poc` index page centres on one large diagram. Requirements:
+The `/jj-vfs` index page centres on one large diagram. Requirements:
 
 - **Hand-authored inline SVG**. No JS rendering library, no external image.
 - Shows, top to bottom: a process calling `open`/`read` → the kernel FUSE driver → `fuser`
@@ -179,13 +179,13 @@ The flagship page. It must explain, with source links:
 
 ## 9. Keeping it current (the daily Routine)
 
-A Routine ("rayaq.ca/jj-vfs-poc — architecture reference agent") runs once a day. Each run:
+A Routine ("rayaq.ca/jj-vfs — architecture reference agent") runs once a day. Each run:
 
 1. Clones `jj-vcs/jj-vfs-poc` at `HEAD` into scratch space (never into this repo). Clones
    `jj-vcs/jj` at tag `v<jj_lib_version>` too, when a page needs to check a jj-lib API.
 2. Compares upstream `HEAD` with `UPSTREAM.commit` and lists the pages whose §5 source sets
    changed, plus any new module.
-3. **Build phase**: builds the next item from the queue in `specs/jj-vfs-poc-progress.md`.
+3. **Build phase**: builds the next item from the queue in `specs/jj-vfs-progress.md`.
    Build order: the scaffold (module, routes, layout, tests, homepage tile, `AGENTS.md`
    notes), `namespace`, the §6 diagram, `vfs-layer`, `fuse`, `inodes`, `commit-trees`,
    `mounting`, `testing`, then any queued additions. The pin isn't bumped while a page is
@@ -194,19 +194,19 @@ A Routine ("rayaq.ca/jj-vfs-poc — architecture reference agent") runs once a d
    going): updates every affected page to match the new `HEAD`, refreshes `FUSE_OPS` and the
    jj-lib version, then bumps `UPSTREAM` in the same commit as the content changes. If
    nothing changed, it bumps the pin and dates only.
-5. Runs the full test suite and starts the app to check `/jj-vfs-poc` and every page return
+5. Runs the full test suite and starts the app to check `/jj-vfs` and every page return
    200, then pushes small commits straight to `main` (with jj, as `AGENTS.md` says; never force).
-6. Rewrites `specs/jj-vfs-poc-progress.md`: status, pin, what changed, open gaps, queue.
+6. Rewrites `specs/jj-vfs-progress.md`: status, pin, what changed, open gaps, queue.
 
 ## 10. Acceptance criteria
 
-- [ ] `/jj-vfs-poc` renders the §6 diagram and links to every page in §5.
+- [ ] `/jj-vfs` renders the §6 diagram and links to every page in §5.
 - [ ] Every §5 page exists, meets its "Must cover" column, and is registered.
 - [ ] `namespace` meets all six §8 items with at least two SVG diagrams; `fuse` has its
       sequence diagram.
 - [ ] Every source link is pinned (`UPSTREAM.commit` or `v<jj_lib_version>`).
 - [ ] §7.5 tests exist and pass.
-- [ ] Homepage tile links to `/jj-vfs-poc`.
+- [ ] Homepage tile links to `/jj-vfs`.
 - [ ] Mobile at 390px: no horizontal page scroll; diagrams scroll inside their container.
 - [ ] The daily Routine has run at least once in maintenance mode and either bumped the pin
       or recorded "no relevant upstream change".

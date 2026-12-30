@@ -16,7 +16,7 @@ PROJECT_LINKS = [
     "/ml-models",
     "/jj",
     "/jj-dojo",
-    "/jj-vfs-poc",
+    "/jj-vfs",
     "/jj-server",
 ]
 
@@ -183,7 +183,7 @@ def test_home_links_to_jj_dojo_page():
 def test_jj_vfs_returns_200():
     client = app_module.app.test_client()
 
-    response = client.get("/jj-vfs-poc")
+    response = client.get("/jj-vfs")
 
     assert response.status_code == 200
     assert "jj-vfs-poc architecture" in response.get_data(as_text=True)
@@ -194,7 +194,7 @@ def test_home_links_to_jj_vfs_page():
 
     body = client.get("/").get_data(as_text=True)
 
-    assert 'href="/jj-vfs-poc"' in body
+    assert 'href="/jj-vfs"' in body
 
 
 def test_rml_returns_200():

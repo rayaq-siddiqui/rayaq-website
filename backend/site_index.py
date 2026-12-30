@@ -57,7 +57,7 @@ SECTIONS = [
         "docs": jj_dojo_docs,
     },
     {
-        "path": "/jj-vfs-poc",
+        "path": "/jj-vfs",
         "name": "jj VFS",
         "title": "jj VFS internals",
         "summary": "How jj-vfs-poc serves a jj repository as a read-only FUSE file system.",
@@ -99,7 +99,7 @@ REFERENCES = [
         "pages": ["activation", "graph-protocol", "graph-webview", "merge-conflicts"],
     },
     {
-        "path": "/jj-vfs-poc",
+        "path": "/jj-vfs",
         "name": "jj VFS",
         "note": "A repo as a file system",
         "pages": ["mounting", "fuse", "inodes", "commit-trees"],
@@ -131,7 +131,7 @@ STANDALONE_PAGES = [
 
 
 PAGES_WITH_ICONS = {section["path"] for section in SECTIONS} | {"/resume", "/weather", "/blog", "/references"}
-PAGES_WITH_PREVIEWS = {"/cloudmesh", "/rml", "/leetcode", "/ml-models", "/jj", "/jj-dojo", "/jj-vfs-poc"}
+PAGES_WITH_PREVIEWS = {"/cloudmesh", "/rml", "/leetcode", "/ml-models", "/jj", "/jj-dojo", "/jj-vfs"}
 
 
 def icon_for(path):

@@ -15,7 +15,7 @@ the spec disagree, fix the code or record a deliberate deviation in the progress
 algebra, autograd, neural network layers, optimizers, classical models, retrieval,
 quantization, model file formats, tokenizers and an LLM runtime that runs real open-weight
 decoder models. `/rml` is a source-linked architecture reference to it, in the style of
-`/jj-vfs-poc`: a reader who knows C++ and some ML should be able to find where anything
+`/jj-vfs`: a reader who knows C++ and some ML should be able to find where anything
 lives, how the modules layer, and how one token of LLM decode actually happens, with every
 claim one click from the pinned line that backs it.
 

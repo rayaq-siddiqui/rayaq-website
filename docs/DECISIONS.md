@@ -59,8 +59,8 @@ code, and delete it when it stops being true. Don't log ordinary changes here: `
 
 ## Renaming a section
 
-Links from other sites must keep working. When `/jj-commit-cloud-poc` became `/jj-server`, this is
-everything that had to change:
+Links from other sites must keep working. When `/jj-commit-cloud-poc` became `/jj-server`, and
+`/jj-vfs-poc` became `/jj-vfs`, this is everything that had to change:
 
 1. The path and title in `site_index.py`, and a permanent redirect from the old path and its pages in `app.py`.
 2. The `<section>_docs.py` module, its templates folder, its stylesheet (named after the folder), its icon and its tests.

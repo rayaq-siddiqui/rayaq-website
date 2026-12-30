@@ -1,7 +1,7 @@
-# rayaq.ca/jj-vfs-poc — build progress
+# rayaq.ca/jj-vfs — build progress
 
 Running log for the daily jj-vfs-poc architecture Routine. Read this first, update it last.
-The contract is `specs/jj-vfs-poc.md` (spec v1); this file records where the build actually stands.
+The contract is `specs/jj-vfs.md` (spec v1); this file records where the build actually stands.
 
 **Last updated:** 2026-12-28 (fifteenth run, weekly maintenance). Upstream moved 47 commits;
 the affected pages were updated and the pin moved to `d5dfe24`.
@@ -15,7 +15,7 @@ jj-lib links point at the `v0.48.0` tag of `jj-vcs/jj`.
 
 ## §10 acceptance criteria
 
-- [x] `/jj-vfs-poc` renders the §6 diagram and links to every page in §5 (boxes for unbuilt
+- [x] `/jj-vfs` renders the §6 diagram and links to every page in §5 (boxes for unbuilt
       pages link to pinned source until the page exists).
 - [x] Every §5 page exists, meets its "Must cover" column, and is registered (all seven
       ready as of the fourth run).
@@ -23,8 +23,8 @@ jj-lib links point at the `v0.48.0` tag of `jj-vcs/jj`.
       diagram.
 - [x] Every source link is pinned (`UPSTREAM.commit` or `v<jj_lib_version>`; tested).
 - [x] §7.5 tests exist and pass (142 tests in the suite, all sections).
-- [x] Homepage card links to `/jj-vfs-poc`.
-- [x] Mobile at 390px: no horizontal page scroll on `/jj-vfs-poc` and every ready page (checked
+- [x] Homepage card links to `/jj-vfs`.
+- [x] Mobile at 390px: no horizontal page scroll on `/jj-vfs` and every ready page (checked
       in headless Chromium this run).
 - [x] The Routine has run in maintenance mode (second, third, fifth to tenth runs: no upstream
       change; eleventh run: header-only change, links remapped; twelfth run: new module, new page;
@@ -39,12 +39,12 @@ jj-lib links point at the `v0.48.0` tag of `jj-vcs/jj`.
   store lock, with its line ranges remapped; `testing` gets current counts (32 unit, 3
   integration, 5 CI jobs) and the new `ci/fuse-mounts.sh` and `ci/jj-fork-rev` checks; one
   `Cargo.toml` range each on the index and `inodes`. Pin bumped in the same commit.
-- Suite green (1,366 tests); `/health`, `/`, `/jj`, `/jj-vfs-poc` and all 8 pages returned 200;
+- Suite green (1,366 tests); `/health`, `/`, `/jj`, `/jj-vfs` and all 8 pages returned 200;
   no overflow at 390px on the changed pages.
 
 ## Older runs
 
-Keep only the latest run here; the history is in `jj log -p specs/jj-vfs-poc-progress.md`.
+Keep only the latest run here; the history is in `jj log -p specs/jj-vfs-progress.md`.
 
 The commit-ID errors on `namespace` were checked by running the pinned code. With a Git-backed
 repository a prefix fails with `InvalidHashLength` and an unknown full ID with `ObjectNotFound` (both

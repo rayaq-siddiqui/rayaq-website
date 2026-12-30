@@ -148,10 +148,12 @@ for section in site_index.SECTIONS:
     add_section(section["path"], section["docs"])
 
 
-@app.route("/jj-commit-cloud-poc")
-@app.route("/jj-commit-cloud-poc/<slug>")
-def renamed_jj_server(slug=None):
-    return redirect(url_for("jj_server", slug=slug), code=301)
+@app.route("/jj-commit-cloud-poc", defaults={"section": "jj_server"})
+@app.route("/jj-commit-cloud-poc/<slug>", defaults={"section": "jj_server"})
+@app.route("/jj-vfs-poc", defaults={"section": "jj_vfs"})
+@app.route("/jj-vfs-poc/<slug>", defaults={"section": "jj_vfs"})
+def renamed_section(section, slug=None):
+    return redirect(url_for(section, slug=slug), code=301)
 
 
 SHORT_LINKS = {"/search", "/cv", "/projects"}

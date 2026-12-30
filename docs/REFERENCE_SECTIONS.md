@@ -1,6 +1,6 @@
 # How the reference sections work
 
-`/jj`, `/jj-dojo`, `/jj-vfs-poc`, `/jj-server`, `/ml-models`, `/leetcode`, `/rml` and
+`/jj`, `/jj-dojo`, `/jj-vfs`, `/jj-server`, `/ml-models`, `/leetcode`, `/rml` and
 `/cloudmesh` share one design. Each spec in `specs/` adds only what is particular to its section.
 
 | Part | Where |
