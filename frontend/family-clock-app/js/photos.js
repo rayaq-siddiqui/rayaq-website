@@ -1,13 +1,14 @@
 (function (root) {
   'use strict';
   root.StillPhotos = function () {
-    var interval = 15 * 60000, maxPhotos = 99;
+    var interval = 10 * 60000, maxPhotos = 99;
     function el(id) { return document.getElementById(id); }
     var input = el('photo-input'), message = el('photo-message'), clear = el('clear-photos');
     var layers = [el('photo-a'), el('photo-b')], visible = 0, shown = null, entries = [];
     var active = false, available = false, timer = null, fadeTimer = null, decodeTimer = null;
     var urls = root.URL || root.webkitURL, layerUrls = ['', ''], loaderUrl = '';
     var token = 0, loader = null, job = null, db;
+    var core = root.StillCore, night = core.night(new Date()), queue = [], pending = null, previous = null;
     function tell(text) { message.textContent = text; }
     function clearLayer(index) {
       layers[index].style.backgroundImage = ''; layers[index].style.opacity = '0';
@@ -21,32 +22,40 @@
     function stop() {
       clearTimeout(timer); timer = null; clearTimeout(decodeTimer); decodeTimer = null;
       token += 1; dropLoader();
+      if (pending !== null) { queue.unshift(pending); pending = null; }
       settleFade();
     }
-    function indexOfShown() {
+    function indexOf(id) {
       var i;
-      for (i = 0; i < entries.length; i += 1) { if (entries[i].id === shown) { return i; } }
+      for (i = 0; i < entries.length; i += 1) { if (entries[i].id === id) { return i; } }
       return -1;
+    }
+    // Every photo appears once, in random order, before any appears again.
+    function take() {
+      queue = queue.filter(function (id) { return indexOf(id) >= 0; });
+      if (!queue.length) { queue = core.shuffle(entries.map(function (entry) { return entry.id; }), previous, Math.random); }
+      return queue.shift();
     }
     function schedule() {
       clearTimeout(timer); timer = null;
-      if (active && available && entries.length > 1) {
-        timer = setTimeout(function () { show((indexOfShown() + 1) % entries.length, 0); }, interval);
+      if (active && available && !night && entries.length > 1) {
+        timer = setTimeout(function () { show(0); }, interval);
       }
     }
-    function show(index, attempts) {
-      var requestToken, entry;
-      if (!active || !available || !entries.length) { return; }
-      stop(); requestToken = token; entry = entries[index];
-      if (entry.id === shown) { schedule(); return; }
+    function show(attempts) {
+      var requestToken, id;
+      if (!active || !available || night || !entries.length) { return; }
+      stop(); requestToken = token; id = take();
+      if (id === shown) { schedule(); return; }
+      pending = id;
       function failed() {
         if (requestToken !== token || !active) { return; }
-        clearTimeout(decodeTimer); dropLoader();
+        clearTimeout(decodeTimer); dropLoader(); pending = null;
         tell('A saved photo could not be opened. Remove the photos and add them again.');
-        if (attempts + 1 < entries.length) { show((index + 1) % entries.length, attempts + 1); }
+        if (attempts + 1 < entries.length) { show(attempts + 1); }
         else { schedule(); }
       }
-      db.get(entry.id, function (error, data) {
+      db.get(id, function (error, data) {
         if (requestToken !== token || !active) { return; }
         if (error || !data) { failed(); return; }
         loader = new Image();
@@ -65,7 +74,7 @@
           layerUrls[next] = loaderUrl; loaderUrl = '';
           // The layer is already laid out at zero opacity; only the brief fade animates.
           layers[next].style.opacity = '1'; layers[visible].style.opacity = '0';
-          visible = next; shown = entry.id;
+          visible = next; shown = id; previous = id; pending = null;
           dropLoader();
           if (animate) { fadeTimer = setTimeout(settleFade, 1300); } else { settleFade(); }
           schedule();
@@ -76,6 +85,7 @@
       });
     }
     function controls() {
+      el('background').className = entries.length ? '' : 'empty';
       input.disabled = !available || job !== null || entries.length >= maxPhotos;
       clear.disabled = !available || job !== null || !entries.length;
       el('photo-count').textContent = available ? entries.length + ' of ' + maxPhotos + ' photos' : 'Photo storage unavailable';
@@ -84,9 +94,13 @@
       db.list(function (error, items) {
         if (error) { tell('Could not read saved photos. Close Still and open it again.'); }
         else {
+          // New photos join the rest of this round at random places.
+          items.forEach(function (item) {
+            if (indexOf(item.id) < 0) { queue.splice(Math.floor(Math.random() * (queue.length + 1)), 0, item.id); }
+          });
           entries = items;
           if (!entries.length) { stop(); shown = null; clearLayer(0); clearLayer(1); }
-          else if (indexOfShown() < 0) { show(0, 0); }
+          else if (indexOf(shown) < 0) { show(0); }
           else { schedule(); }
         }
         controls();
@@ -99,7 +113,8 @@
       reload(function () {
         tell(done.added + ' added.' + (done.failed ? ' ' + done.failed + ' skipped.' : '') +
           (done.omitted ? ' ' + done.omitted + ' left out because the limit is ' + maxPhotos + '.' : '') +
-          (done.lastError ? ' ' + done.lastError : ''));
+          (done.lastError ? ' ' + done.lastError : '') +
+          (night && done.added ? ' Photos show from 7 AM to 9 PM.' : ''));
       });
     }
     function importNext() {
@@ -146,11 +161,16 @@
       reload();
     }, function (text) { available = false; stop(); tell(text); controls(); });
     return {
+      setNight: function (value) {
+        if (night === value) { return; }
+        night = value;
+        if (night) { stop(); shown = null; clearLayer(0); clearLayer(1); } else { show(0); }
+      },
       setActive: function (value) {
         if (active === value) { return; }
         active = value;
         if (!active) { stop(); return; }
-        if (entries.length) { show(Math.max(0, indexOfShown()), 0); }
+        if (indexOf(shown) >= 0) { schedule(); } else { show(0); }
         importNext();
       }
     };
