@@ -64,7 +64,7 @@ everything that had to change:
 
 1. The path and title in `site_index.py`, and a permanent redirect from the old path and its pages in `app.py`.
 2. The `<section>_docs.py` module, its templates folder, its stylesheet (named after the folder), its icon and its tests.
-3. The homepage tile, `README.md`, `AGENTS.md`, `docs/`, and the spec and progress file.
+3. Its `REFERENCES` entry in `site_index.py`, `README.md`, `AGENTS.md`, `docs/`, and the spec and progress file.
 4. The section's scheduled task, and any other task or section that names the old path.
 
 Keep the redirect for good. `test_every_static_file_a_page_asks_for_exists` catches a missed stylesheet.

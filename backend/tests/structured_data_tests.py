@@ -47,12 +47,12 @@ def test_reference_pages_give_their_place_in_the_site(client, section):
     page = section["docs"].ready_pages()[0]
     path = f"{section['path']}/{page['slug']}"
     trail = described(client, path)["itemListElement"]
-    assert [step["position"] for step in trail] == [1, 2, 3]
-    assert [step["item"] for step in trail] == [
-        "https://rayaq.ca/", f"https://rayaq.ca{section['path']}", f"https://rayaq.ca{path}",
-    ]
+    parents = ["/references"] if section["path"] in site_index.REFERENCE_PATHS else []
+    expected = ["/", *parents, section["path"], path]
+    assert [step["position"] for step in trail] == list(range(1, len(expected) + 1))
+    assert [step["item"] for step in trail] == [f"https://rayaq.ca{step}" for step in expected]
     assert trail[-1]["name"] == page["title"]
-    assert len(described(client, section["path"])["itemListElement"]) == 2
+    assert len(described(client, section["path"])["itemListElement"]) == len(expected) - 1
 
 
 def test_weather_city_gives_its_place_in_the_site(client):

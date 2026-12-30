@@ -72,6 +72,47 @@ SECTIONS = [
     },
 ]
 
+# The sections under "Useful references", with the pages worth opening first in each.
+REFERENCES = [
+    {
+        "path": "/leetcode",
+        "name": "LeetCode patterns",
+        "note": "Every interview pattern",
+        "pages": ["hash-maps-and-sets", "two-pointers", "binary-search", "tree-dfs", "graph-traversal", "dp-fundamentals"],
+    },
+    {
+        "path": "/ml-models",
+        "name": "ML models",
+        "note": "From math to serving",
+        "pages": ["backpropagation", "attention", "transformer", "diffusion-models", "distributed-training", "quantization"],
+    },
+    {
+        "path": "/jj",
+        "name": "jj internals",
+        "note": "How Jujutsu works",
+        "pages": ["storage", "commits", "working-copy", "operations", "conflicts", "revsets"],
+    },
+    {
+        "path": "/jj-dojo",
+        "name": "jj-dojo",
+        "note": "jj inside VS Code",
+        "pages": ["activation", "graph-protocol", "graph-webview", "merge-conflicts"],
+    },
+    {
+        "path": "/jj-vfs-poc",
+        "name": "jj VFS",
+        "note": "A repo as a file system",
+        "pages": ["mounting", "fuse", "inodes", "commit-trees"],
+    },
+    {
+        "path": "/jj-server",
+        "name": "jj-server",
+        "note": "A jj repo over gRPC",
+        "pages": ["protobufs", "client-backend", "server", "storage"],
+    },
+]
+REFERENCE_PATHS = {reference["path"] for reference in REFERENCES}
+
 STANDALONE_PAGES = [
     {"path": "/", "title": "Rayaq Siddiqui", "summary": "Who I am, the blog, projects and useful references."},
     {"path": "/resume", "title": "Resume", "summary": "Experience, projects, education and skills."},
@@ -81,10 +122,15 @@ STANDALONE_PAGES = [
         "title": "Weather",
         "summary": "A chalk map of the weather now in 100 cities around the world.",
     },
+    {
+        "path": "/references",
+        "title": "Useful references",
+        "summary": "LeetCode patterns, ML models and how jj works inside, each explained page by page.",
+    },
 ]
 
 
-PAGES_WITH_ICONS = {section["path"] for section in SECTIONS} | {"/resume", "/weather", "/blog"}
+PAGES_WITH_ICONS = {section["path"] for section in SECTIONS} | {"/resume", "/weather", "/blog", "/references"}
 PAGES_WITH_PREVIEWS = {"/cloudmesh", "/rml", "/leetcode", "/ml-models", "/jj", "/jj-dojo", "/jj-vfs-poc"}
 
 
@@ -131,6 +177,31 @@ def _build_entries():
 
 
 ENTRIES = _build_entries()
+
+
+def references_with_pages():
+    """Return REFERENCES with each page slug replaced by that page's title and path."""
+    titles = {entry["path"]: entry["title"] for entry in ENTRIES}
+    return [
+        {
+            **reference,
+            "pages": [
+                {"path": path, "title": titles[path]}
+                for path in (f"{reference['path']}/{slug}" for slug in reference["pages"])
+            ],
+        }
+        for reference in REFERENCES
+    ]
+
+
+def corrected_path(path, extra_paths=()):
+    """Return the page meant by a path with stray capitals or a slash at the end, or None.
+
+    Only a page that exists is ever returned, so the answer is safe to redirect to.
+    """
+    tidy = path.rstrip("/").lower()
+    known = tidy in {entry["path"] for entry in ENTRIES} or tidy in extra_paths
+    return tidy if known and tidy != path else None
 
 
 def absolute_url(path):

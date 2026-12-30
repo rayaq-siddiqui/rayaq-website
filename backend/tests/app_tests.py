@@ -294,7 +294,7 @@ def test_home_has_name_then_blog_then_projects_then_references():
     assert body.count("<h1") == 1
     assert "Rayaq Siddiqui</h1>" in body
     assert "Projects</h2>" in body
-    assert "Useful references</h2>" in body
+    assert "Useful references</a></h2>" in body
     order = ["</h1>", 'id="blog"', 'id="projects"', 'id="references"']
     assert [body.index(mark) for mark in order] == sorted(body.index(mark) for mark in order)
 
@@ -392,7 +392,8 @@ def test_home_references_share_the_blog_carousel():
     assert 'class="carousel reference-carousel"' in references
     assert 'aria-label="Previous references"' in references
     assert 'aria-label="More references"' in references
-    assert "carousel-end" not in references
+    assert references.index("/jj-server") < references.index('class="carousel-end"')
+    assert references.count('href="/references"') == 2
 
 
 def test_home_drops_the_coming_soon_card():

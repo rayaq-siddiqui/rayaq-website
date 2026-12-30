@@ -14,7 +14,7 @@ import site_search
 import weather_cities
 
 SECTION_PATHS = [section["path"] for section in site_index.SECTIONS]
-META_PATHS = ["/", "/resume", "/weather", "/weather/karachi", "/search", *SECTION_PATHS, "/jj/fix", "/rml/benchmarks"]
+META_PATHS = ["/", "/resume", "/weather", "/weather/karachi", "/search", "/references", *SECTION_PATHS, "/jj/fix", "/rml/benchmarks"]
 
 
 @pytest.fixture

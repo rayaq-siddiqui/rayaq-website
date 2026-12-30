@@ -80,7 +80,7 @@ def test_city_page_shows_the_details(client, loaded):
         assert text in html, text
 
 
-@pytest.mark.parametrize("slug", ["nope", "Karachi", "karachi/x", "..%2fhome"])
+@pytest.mark.parametrize("slug", ["nope", "karachi/x", "..%2fhome"])
 def test_unknown_cities_are_404(client, slug):
     assert client.get(f"/weather/{slug}").status_code == 404
 

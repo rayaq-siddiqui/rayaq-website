@@ -47,6 +47,7 @@ def site_context():
     return {
         "site_url": site_index.absolute_url,
         "site_sections": site_index.SECTIONS,
+        "reference_paths": site_index.REFERENCE_PATHS,
         "icon_for": site_index.icon_for,
         "preview_for": site_index.preview_for,
         "structured_data": structured_data,
@@ -101,6 +102,7 @@ def home():
         "home.html",
         highlights=rml_docs.HIGHLIGHTS,
         posts=blog.published_posts(limit=10),
+        references=site_index.REFERENCES,
         **resume_context(),
     )
 
@@ -152,6 +154,24 @@ def renamed_jj_server(slug=None):
     return redirect(url_for("jj_server", slug=slug), code=301)
 
 
+SHORT_LINKS = {"/search", "/cv", "/projects"}
+
+
+@app.route("/cv")
+def cv():
+    return redirect(url_for("resume"), code=301)
+
+
+@app.route("/projects")
+def projects():
+    return redirect("/#projects")
+
+
+@app.route("/references")
+def references():
+    return render_template("references.html", references=site_index.references_with_pages())
+
+
 @app.route("/search")
 def search():
     query = request.args.get("q", "").strip()[: site_search.MAX_QUERY_LENGTH]
@@ -192,6 +212,10 @@ def touch_icon():
 
 @app.errorhandler(404)
 def page_not_found(_error):
+    path = site_index.corrected_path(request.path, {*SHORT_LINKS, *(post["path"] for post in blog.page_entries())})
+    if path:
+        query = request.query_string.decode()
+        return redirect(f"{path}?{query}" if query else path, code=301)
     return render_template("404.html", sections=site_index.SECTIONS), 404
 
 

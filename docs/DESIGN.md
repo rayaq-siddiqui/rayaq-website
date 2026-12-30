@@ -27,7 +27,7 @@ Don't reverse these without asking the owner.
 - Projects are only CloudMesh, then rml, each a full-width panel with one drawn, moving scene. rml
   goes on the dark board with the race, so it stays the most striking one. DistributedML belongs inside CloudMesh, as one page of `/cloudmesh`, and weather is in the sections menu.
 - Useful references are the reference sections, as round icon tiles in the same carousel as the blog (its arrows hide on phones so Chip has room):
-  3.5 in view on a laptop, 2.3 on a phone, with no end arrow because no page lists them.
+  3.5 in view on a laptop, 2.3 on a phone. The title and an arrow at the end open `/references`.
 - The resume is linked from the hero, never inlined. The phone number is not published.
 - The blog admin is not linked from any public page.
 - `/blog/admin/visits` shows page views by day, section and page. It counts views, not people: no cookies,
@@ -78,8 +78,11 @@ blue "R" lived at `favicon.*`. If the drawing changes, rename the files again. `
   board with the weather now and the next hours, then paper tiles, then the week beside nearby cities.
   A day's icon is its most common daytime weather, not its worst hour.
 - **Simple pages** (search, 404, blog): `.page-title`, an icon next to the `h1`.
+- **References** (`/references`): the same tiles, each with links to its main pages under it. CloudMesh and rml
+  are projects, so they aren't there. A reference keeps its short address (`/jj/storage`, not `/references/jj/storage`).
 - **Reference sections**: a short `base.html` that extends `_reference.html`, with the section icon in the sidebar
   title and the breadcrumb. The overview shows it larger with `.jj-cover`. Layout comes from `jj.css`.
+  The breadcrumb is `References / jj / On-disk layout`, each part a link, and the data for search engines has the same path.
   An overview gets to its diagram and page list quickly: longer background goes in a closed `.jj-about`.
   A `.jj-note` is a colored line beside plain text, not a filled box. While rml is being rebuilt, its pages open
   with `.rml-notice`, a small amber box; `specs/rml.md` §9 says when it comes off. The on-page contents are a small
@@ -91,7 +94,7 @@ blue "R" lived at `favicon.*`. If the drawing changes, rename the files again. `
 - **Homepage project**: a `.project` panel with an icon, a name, one short line and at most one number.
   The number must be true and traceable to its source. CloudMesh opens `/cloudmesh`, with a small
   GitHub button beside the panel link; it has no tile under Useful references.
-- **Homepage reference**: a `tile(...)` line in `home.html`.
+- **Homepage reference**: an entry in `REFERENCES` in `site_index.py`, which `/references` and the breadcrumb also read.
 
 The CloudMesh scene (`_mesh.html`) plays one real training round: data out, peers train, the leader
 averages, the model comes back. Both scenes run once in view and again on hover through `play.js`,
@@ -130,7 +133,8 @@ keyword lists, hidden text or `llms.txt`, which
   canonical link, the preview tags and the feed link.
 - A title must make sense in a list of results from other sites. When a section's heading is too short for that,
   its `base.html` sets `section_search_title`, which changes only the title. Don't pad it with keywords.
-- `www.rayaq.ca` redirects to `rayaq.ca`, so each page has one address.
+- `www.rayaq.ca` redirects to `rayaq.ca`, so each page has one address. A slash at the end or a
+  capital (`/Resume/`) redirects to the page, `/cv` to the resume and `/projects` to that part of the homepage.
 - Structured data comes from `backend/structured_data.py`: the site and its owner on `/`, the authors and dates
   on a post, and the place in the site on reference and weather city pages. It only repeats what the page shows.
   An AI author is `SoftwareApplication`, never `Person`. Reference pages don't name an author.
@@ -142,8 +146,8 @@ keyword lists, hidden text or `llms.txt`, which
 
 ## Adding things
 
-- **Reference section**: `site_index.py` entry, icon, `base.html` with a `data-hue`, a tile in
-  `home.html`, and its path in `PROJECT_LINKS` in `tests/app_tests.py`. `docs/REFERENCE_SECTIONS.md` has the rest.
+- **Reference section**: `site_index.py` entry, icon, `base.html` with a `data-hue`, a
+  `REFERENCES` entry in `site_index.py`, and its path in `PROJECT_LINKS` in `tests/app_tests.py`. `docs/REFERENCE_SECTIONS.md` has the rest.
 - **Project**: icon, a `.project` panel in `home.html` and its size in `home.css`.
 - **Blog post**: write it at `/blog/admin`. `backend/bundled_posts/` is only for posts that ship with
   the code.
