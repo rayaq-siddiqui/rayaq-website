@@ -2,21 +2,18 @@
   'use strict';
   var core = window.StillCore, saved = null, storeKey = 'still.settings.v1';
   try { saved = JSON.parse(localStorage.getItem(storeKey)); } catch (ignore) { /* Private browsing can deny storage. */ }
-  var settings = core.settings(saved), wrap = document.getElementById('settings-wrap');
+  var style = core.face(saved && saved.face), wrap = document.getElementById('settings-wrap');
   var panel = document.getElementById('settings'), opener = document.getElementById('open-settings');
-  var face = document.getElementById('clock-style'), format = document.getElementById('hour-format');
-  var clock = window.StillClock(function () { return settings; });
-  var photoApp = null, pageActive = !document.hidden;
-  face.value = settings.face; format.checked = settings.hour24;
-  function save() {
-    try { localStorage.setItem(storeKey, JSON.stringify(settings)); }
-    catch (error) { document.getElementById('settings-message').textContent = 'Settings cannot be saved here. They will reset when you reopen.'; }
-    clock.refresh();
-    if (photoApp) { photoApp.configure(); }
+  var face = document.getElementById('clock-style');
+  var clock = window.StillClock(function () { return style; }), photos = null;
+  face.value = style;
+  function close(event) {
+    wrap.className = 'hidden'; document.getElementById('display').removeAttribute('aria-hidden');
+    // After a tap, keep focus but not its outline, which would stay on the clock all day.
+    opener.className = event && event.detail ? 'tapped' : '';
+    opener.focus();
   }
-  function close() {
-    wrap.className = 'hidden'; document.getElementById('display').removeAttribute('aria-hidden'); opener.focus();
-  }
+  opener.onblur = function () { opener.className = ''; };
   opener.onclick = function () {
     wrap.className = ''; document.getElementById('display').setAttribute('aria-hidden', 'true');
     document.getElementById('close-settings').focus();
@@ -33,18 +30,21 @@
     if (event.shiftKey && document.activeElement === first) { last.focus(); event.preventDefault(); }
     else if (!event.shiftKey && document.activeElement === last) { first.focus(); event.preventDefault(); }
   };
-  face.onchange = function () { settings.face = face.value; save(); };
-  format.onchange = function () { settings.hour24 = format.checked; save(); };
+  face.onchange = function () {
+    style = core.face(face.value);
+    try { localStorage.setItem(storeKey, JSON.stringify({ face: style })); }
+    catch (error) { document.getElementById('settings-message').textContent = 'This choice cannot be saved here. It will reset when you reopen.'; }
+    clock.refresh();
+  };
   function activity(value) {
-    pageActive = value;
     clock.setActive(value);
-    if (photoApp) { photoApp.setActive(value); }
+    if (photos) { photos.setActive(value); }
   }
   document.addEventListener('visibilitychange', function () { activity(!document.hidden); });
   window.addEventListener('pagehide', function () { activity(false); });
   window.addEventListener('pageshow', function () { activity(!document.hidden); });
   window.addEventListener('focus', function () { if (!document.hidden) { activity(true); } });
-  activity(pageActive);
+  activity(!document.hidden);
   function offlineStatus() {
     var cache = window.applicationCache, text;
     if (!cache) { text = 'This browser cannot save Still. Keep Wi-Fi available when reopening.'; }
@@ -59,5 +59,5 @@
     });
   }
   offlineStatus();
-  if (window.StillPhotos) { photoApp = window.StillPhotos(settings, save); photoApp.setActive(pageActive); }
+  photos = window.StillPhotos(); photos.setActive(!document.hidden);
 }());

@@ -45,6 +45,12 @@
     }
     return info;
   }
+  // Kept as bytes: iOS 9 cannot store a Blob, and base64 text takes about 2.7 times the space.
+  function bytes(dataUrl) {
+    var text = root.atob(dataUrl.slice(dataUrl.indexOf(',') + 1)), array = new Uint8Array(text.length), i;
+    for (i = 0; i < text.length; i += 1) { array[i] = text.charCodeAt(i); }
+    return array.buffer;
+  }
   function resize(file, callback) {
     var reader = new FileReader(), image = null, url = null, canvas = null, done = false;
     var urls = root.URL || root.webkitURL, timer;
@@ -83,7 +89,7 @@
           ctx.drawImage(image, 0, 0, w, h);
           data = canvas.toDataURL('image/jpeg', 0.78);
           if (data.indexOf('data:image/jpeg') !== 0) { throw new Error('Could not resize this photo.'); }
-          finish(null, {name: file.name || 'Photo', data: data});
+          finish(null, {name: file.name || 'Photo', data: bytes(data)});
         } catch (error) { finish(error); }
       };
       try {
@@ -93,7 +99,6 @@
     };
     if (!file || file.size > 16 * 1024 * 1024) { finish(new Error('Choose a photo smaller than 16 MB.')); }
     else { try { reader.readAsArrayBuffer(file); } catch (error) { finish(error); } }
-    return function () { finish(new Error('Import stopped.')); };
   }
   var api = { inspect: inspect, resize: resize };
   if (typeof module !== 'undefined' && module.exports) { module.exports = api; }

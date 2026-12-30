@@ -68,7 +68,7 @@
       add: function (photo, callback) {
         transaction(['metadata', 'images'], 'readwrite', function (tx, result, abort) {
           var metadata = tx.objectStore('metadata'), count = 0, bytes = 0;
-          var cursor = metadata.openCursor(), size = photo.data.length * 2;
+          var cursor = metadata.openCursor(), size = photo.data.byteLength;
           cursor.onsuccess = function () {
             var row = cursor.result, id;
             if (row) { count += 1; bytes += row.value.bytes; row.continue(); return; }
@@ -81,11 +81,6 @@
               result(id);
             } catch (error) { abort(error); }
           };
-        }, callback);
-      },
-      remove: function (id, callback) {
-        transaction(['metadata', 'images'], 'readwrite', function (tx) {
-          tx.objectStore('metadata').delete(id); tx.objectStore('images').delete(id);
         }, callback);
       },
       clear: function (callback) {

@@ -1,6 +1,6 @@
 (function (root) {
   'use strict';
-  root.StillClock = function (getSettings) {
+  root.StillClock = function (getFace) {
     var timer = null, active = false, lastDate = '';
     var digital = document.getElementById('digital'), analog = document.getElementById('analog');
     var ticks = document.getElementById('ticks'), i, tick;
@@ -14,11 +14,11 @@
       ticks.appendChild(tick);
     }
     function draw() {
-      var s = getSettings(), now = new Date(), t = root.StillCore.time(now, s.hour24);
-      var label = t.digits + ' ' + t.period, date = now.toLocaleDateString();
-      digital.className = s.face === 'digital' ? '' : 'hidden';
-      analog.setAttribute('class', s.face === 'analog' ? '' : 'hidden');
-      if (s.face === 'digital') {
+      var face = getFace(), now = new Date(), t = root.StillCore.time(now);
+      var label = t.digits + ' ' + t.period, date = root.StillCore.day(now);
+      digital.className = face === 'digital' ? '' : 'hidden';
+      analog.setAttribute('class', face === 'analog' ? '' : 'hidden');
+      if (face === 'digital') {
         document.getElementById('digits').textContent = t.digits;
         document.getElementById('period').textContent = t.period;
         digital.setAttribute('aria-label', label);
