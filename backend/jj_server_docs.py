@@ -9,10 +9,10 @@ import reference_docs
 
 UPSTREAM = {
     "repo": "https://github.com/jj-vcs/jj-server",
-    "commit": "20dcc70a25171fa1de0e9bbd436ea66da82358d4",
-    "commit_date": "2026-12-28",
+    "commit": "8cf94b16ab1fc4d59b311fa5c22d10eb4ffef73a",
+    "commit_date": "2026-12-30",
     "jj_lib_version": "0.48.0",
-    "analyzed_on": "2026-12-28",
+    "analyzed_on": "2026-12-30",
 }
 
 JJ_REPO = "https://github.com/jj-vcs/jj"
