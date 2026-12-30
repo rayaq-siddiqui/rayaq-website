@@ -3,13 +3,13 @@
 Running log for the daily jj architecture Routine. Read this first, update it last.
 The contract is `specs/jj.md` (spec v2); this file records where the build actually stands.
 
-**Last updated:** 2026-12-29 (128th run): pin moved `7890620..7e13e66` (0.48.0). **The
+**Last updated:** 2026-12-30 (129th run): pin moved `7e13e66..c645797` (0.48.0). **The
 build is complete: every §8A.1 command and every §5 topic has a page.** Later runs are maintenance only.
 
 ## Upstream pin
 
-`jj-vcs/jj@7e13e66433699e2d6eef4f7e4952263b9b8905d9` (committed 2026-12-29, version
-0.48.0), analyzed 2026-12-29. Held in `jj_docs.UPSTREAM`. Previous pin: `7890620`.
+`jj-vcs/jj@c645797dd0662a530f17d4b72304474e588485aa` (committed 2026-12-30, version
+0.48.0), analyzed 2026-12-30. Held in `jj_docs.UPSTREAM`. Previous pin: `7e13e66`.
 
 ## §10 acceptance criteria
 
@@ -33,8 +33,11 @@ build is complete: every §8A.1 command and every §5 topic has a page.** Later 
 - [x] The daily Routine has run in maintenance mode (second and third runs: no change; fourth
       run: pin bumped; fiftieth to 122nd runs: pin bumped or re-checked).
 
-## Sixty-fourth to 128th runs (2026-10-20 to 2026-12-29)
+## Sixty-fourth to 129th runs (2026-10-20 to 2026-12-30)
 
+- `3489bfe` `7e13e66..c645797`: possibly bad commits are the skipped ones in `good..roots(bad)` (bisect-run);
+  link shift on workspace-list. The templater `replace()` refactor and `docs/windows.md` are on no page.
+  No command or proto changes; no new gaps.
 - `eae43de` `7890620..7e13e66`: rows are rendered once before the UI, hyperlinks off (arrange); an empty
   `core.excludesFile` means no file (file-track, file-untrack); links moved on every page citing the
   changed files. No command or proto changes; no new gaps.
