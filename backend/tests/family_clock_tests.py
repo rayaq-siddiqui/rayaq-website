@@ -5,7 +5,9 @@ import pytest
 import family_clock
 import security_headers
 import site_index
+import weather
 from app import app
+from weather_samples import NOW, forecasts
 
 ADDRESS = "/family-clock-app/"
 
@@ -70,3 +72,23 @@ def test_the_app_stays_out_of_search_and_the_sitemap(client):
 @pytest.mark.parametrize("name", ["missing.js", "../static/style.css", "..%2f..%2fbackend/app.py"])
 def test_nothing_outside_the_app_is_served(client, name):
     assert client.get(ADDRESS + name).status_code == 404
+
+
+def test_the_clock_gets_the_saved_cambridge_weather(client, monkeypatch):
+    monkeypatch.setattr(weather, "_request", lambda: forecasts(temp=-3.4, code=71))
+    monkeypatch.setattr(family_clock.time, "time", lambda: NOW + 600)
+    weather.refresh(NOW)
+    response = client.get(ADDRESS + "weather.json")
+    data = response.get_json()
+    assert response.headers["Cache-Control"] == "no-store"
+    assert data["now"]["temp"] == -3 and data["now"]["icon"] == "snow" and data["now"]["feels"] == -5
+    assert len(data["hours"]) == 24 and data["hours"][0]["label"] == "Now"
+    assert len(data["days"]) == 7 and data["days"][0]["name"] == "Today" and data["days"][0]["chance"] == 40
+    assert data["today"]["humidity"] == 55 and data["today"]["sunrise"]
+    assert data["age"] == 600
+
+
+def test_the_clock_is_told_when_there_is_no_weather(client):
+    response = client.get(ADDRESS + "weather.json")
+    assert response.status_code == 200
+    assert response.get_json() == {"now": None}

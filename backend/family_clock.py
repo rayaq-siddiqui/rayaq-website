@@ -1,13 +1,18 @@
-"""Serves Still, the family's iPad clock. Its files are a copy of public/ in the ipad-clock-app repo."""
+"""Serves Still, the family's iPad clock, and its weather. Its files copy public/ in the ipad-clock-app repo."""
 
+import time
 from pathlib import Path
 
-from flask import Blueprint, redirect, send_from_directory, url_for
+from flask import Blueprint, jsonify, redirect, send_from_directory, url_for
 
 import security_headers
+import weather
+import weather_cities
+import weather_view
 
 FOLDER = Path(__file__).resolve().parent.parent / "frontend" / "family-clock-app"
 MANIFEST = "offline.appcache"
+WEATHER_CITY = weather_cities.BY_SLUG["cambridge"]
 
 # Photo import opens each chosen picture from a blob: address, which the rest of the site doesn't allow.
 CONTENT_SECURITY_POLICY = security_headers.CONTENT_SECURITY_POLICY.replace(
@@ -21,6 +26,30 @@ pages = Blueprint("family_clock", __name__)
 @pages.route("/family-clock-app")
 def without_slash():
     return redirect(url_for("family_clock.app_file"), code=301)
+
+
+# The forecast the weather pages already hold, so the clock adds no request of its own to Open-Meteo.
+@pages.route("/family-clock-app/weather.json")
+def weather_json():
+    now = time.time()
+    state = weather.snapshot(now)
+    page = weather_view.city_page(state, WEATHER_CITY, now)
+    city, days = page["city"], page["days"]
+    data = {"now": None}
+    if city["temp"] is not None and days and page["chart"]:
+        data = {
+            "now": {key: city.get(key) for key in ("temp", "feels", "icon", "sky", "high", "low")},
+            "hours": [
+                {key: row[key] for key in ("label", "temp", "icon", "sky", "chance")} for row in page["chart"]["rows"][:24]
+            ],
+            "days": days,
+            "today": page["tiles"],
+            "age": round(now - state["cities"][WEATHER_CITY["slug"]]["at"]),
+        }
+    response = jsonify(data)
+    response.headers["Cache-Control"] = "no-store"
+    response.headers["X-Robots-Tag"] = "noindex"
+    return response
 
 
 @pages.route("/family-clock-app/", defaults={"filename": "index.html"})

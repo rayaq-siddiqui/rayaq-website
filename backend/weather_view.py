@@ -317,6 +317,7 @@ def _days(city, record, shown, now):
                 "high": shown["high"] if is_today else _whole(day["high"]),
                 "low": shown["low"] if is_today else _whole(day["low"]),
                 "now": shown["temp"] if is_today else None,
+                "chance": day["chance"],
             }
         )
     bottom, top = min(row["low"] for row in rows), max(row["high"] for row in rows)

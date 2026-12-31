@@ -5,7 +5,7 @@
   var style = core.face(saved && saved.face), wrap = document.getElementById('settings-wrap');
   var panel = document.getElementById('settings'), opener = document.getElementById('open-settings');
   var choices = [document.getElementById('clock-digital'), document.getElementById('clock-analog')], page = document.documentElement;
-  var photos = null;
+  var photos = null, weather = window.StillWeather();
   var clock = window.StillClock(function () { return style; }, function (night) { if (photos) { photos.setNight(night); } });
   choices[style === 'analog' ? 1 : 0].checked = true;
   function close() {
@@ -41,7 +41,7 @@
   }
   choices[0].onchange = choose; choices[1].onchange = choose;
   function activity(value) {
-    clock.setActive(value);
+    clock.setActive(value); weather.setActive(value);
     if (photos) { photos.setActive(value); }
   }
   document.addEventListener('visibilitychange', function () { activity(!document.hidden); });
