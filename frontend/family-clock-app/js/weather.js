@@ -3,7 +3,7 @@
   // Cambridge, Ontario. rayaq.ca keeps the forecast; without it the corner stays empty.
   root.StillWeather = function () {
     var every = 30 * 60000, oldest = 2 * 3600000;
-    var active = false, timer = null, request = null, failures = 0, nextTry = 0, received = null, age = 0;
+    var active = false, timer = null, expiry = null, request = null, failures = 0, nextTry = 0, received = null, age = 0;
     var corner = document.getElementById('open-weather'), page = document.getElementById('weather'), open = false;
     var names = { Mon: 'Monday', Tue: 'Tuesday', Wed: 'Wednesday', Thu: 'Thursday', Fri: 'Friday', Sat: 'Saturday', Sun: 'Sunday' };
     var directions = { N: 'north', NE: 'northeast', E: 'east', SE: 'southeast', S: 'south', SW: 'southwest', W: 'west', NW: 'northwest' };
@@ -51,16 +51,21 @@
       }
       id('weather-week').innerHTML = html;
     }
+    // The server sends a reading up to an hour old, and after that its forecast for the hour we asked.
+    function lasts() { return oldest - (age <= 3600000 ? age : 0); }
     // The clock may have been offline for hours; never leave an old temperature up as if it were current.
     function show() {
-      var known = received !== null && Math.abs(Date.now() - received) < oldest, total = known ? age + Math.max(0, Date.now() - received) : 0;
+      var known = received !== null && Math.abs(Date.now() - received) < lasts(), total = known ? age + Math.max(0, Date.now() - received) : 0;
       corner.className = known ? '' : 'hidden';
       page.className = (open ? '' : 'hidden') + (known ? '' : ' weather-gone') + (total > oldest ? ' weather-old' : '');
       id('weather-updated').textContent = known ? (total > oldest ? 'Last updated ' : 'Updated ') + ago(total) : '';
     }
     function schedule() {
-      clearTimeout(timer); timer = null;
-      if (active) { timer = setTimeout(load, Math.max(1000, Math.min(every, nextTry - Date.now()))); }
+      var left = received === null ? 0 : received + lasts() - Date.now();
+      clearTimeout(timer); clearTimeout(expiry); timer = expiry = null;
+      if (!active) { return; }
+      timer = setTimeout(load, Math.max(1000, Math.min(every, nextTry - Date.now())));
+      if (left > 0) { expiry = setTimeout(show, Math.min(oldest, left)); }
     }
     function done(data) {
       request = null;
@@ -95,12 +100,12 @@
     id('close-weather').onclick = close;
     page.onkeydown = function (event) {
       if (event.keyCode === 27) { close(); }
-      if (event.keyCode === 9) { event.preventDefault(); id('close-weather').focus(); }
+      if (event.keyCode === 9) { event.preventDefault(); id(document.activeElement === id('close-weather') ? 'weather-credit' : 'close-weather').focus(); }
     };
     return {
       setActive: function (value) {
         active = value; show();
-        if (!active) { clearTimeout(timer); timer = null; }
+        if (!active) { schedule(); }
         else if (!request && Date.now() >= nextTry) { load(); }
         else if (!request) { schedule(); }
       }
