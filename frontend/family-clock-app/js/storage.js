@@ -61,32 +61,46 @@
       },
       get: function (id, callback) {
         transaction(['images'], 'readonly', function (tx, result) {
-          var req = tx.objectStore('images').get(id);
-          req.onsuccess = function () { result(req.result || null); };
-        }, callback);
-      },
-      add: function (photo, callback) {
-        transaction(['metadata', 'images'], 'readwrite', function (tx, result, abort) {
-          var metadata = tx.objectStore('metadata'), count = 0, bytes = 0;
-          var cursor = metadata.openCursor(), size = photo.data.byteLength;
-          cursor.onsuccess = function () {
-            var row = cursor.result, id;
-            if (row) { count += 1; bytes += row.value.bytes; row.continue(); return; }
-            if (count >= maxPhotos) { abort(new Error('The selection is full (99 photos). Remove a photo first.')); return; }
-            if (bytes + size > maxBytes) { abort(new Error('Photo storage budget reached. Remove a few photos first.')); return; }
-            id = String(Date.now()) + '-' + Math.random().toString(36).slice(2, 10);
-            try {
-              metadata.add({ id: id, name: photo.name, bytes: size });
-              tx.objectStore('images').add(photo.data, id);
-              result(id);
-            } catch (error) { abort(error); }
+          var store = tx.objectStore('images'), req = store.get('image-' + id);
+          req.onsuccess = function () {
+            var older;
+            if (req.result) { result(req.result); return; }
+            // Copies saved by earlier versions use the plain id.
+            older = store.get(id);
+            older.onsuccess = function () { result(older.result || null); };
           };
         }, callback);
       },
+      // Safari 9 cannot open one transaction over two stores (WebKit bug 136937), so each step has
+      // its own. The image goes first: a photo is only listed once its picture is safely saved.
+      add: function (photo, callback) {
+        var size = photo.data.byteLength, id = String(Date.now()) + '-' + Math.random().toString(36).slice(2, 10);
+        transaction(['metadata'], 'readonly', function (tx, result, abort) {
+          var count = 0, bytes = 0, cursor = tx.objectStore('metadata').openCursor();
+          cursor.onsuccess = function () {
+            var row = cursor.result;
+            if (row) { count += 1; bytes += row.value.bytes; row.continue(); return; }
+            if (count >= maxPhotos) { abort(new Error('The selection is full (99 photos). Remove a photo first.')); return; }
+            if (bytes + size > maxBytes) { abort(new Error('Photo storage budget reached. Remove a few photos first.')); }
+          };
+        }, function (checkError) {
+          if (checkError) { callback(checkError); return; }
+          transaction(['images'], 'readwrite', function (tx) { tx.objectStore('images').add(photo.data, 'image-' + id); }, function (imageError) {
+            if (imageError) { callback(imageError); return; }
+            transaction(['metadata'], 'readwrite', function (tx) {
+              tx.objectStore('metadata').add({ id: id, name: photo.name, bytes: size });
+            }, function (listError) {
+              if (!listError) { callback(null, id); return; }
+              transaction(['images'], 'readwrite', function (tx) { tx.objectStore('images')['delete']('image-' + id); }, function () { callback(listError); });
+            });
+          });
+        });
+      },
       clear: function (callback) {
-        transaction(['metadata', 'images'], 'readwrite', function (tx) {
-          tx.objectStore('metadata').clear(); tx.objectStore('images').clear();
-        }, callback);
+        transaction(['metadata'], 'readwrite', function (tx) { tx.objectStore('metadata').clear(); }, function (error) {
+          if (error) { callback(error); return; }
+          transaction(['images'], 'readwrite', function (tx) { tx.objectStore('images').clear(); }, callback);
+        });
       }
     };
   };
