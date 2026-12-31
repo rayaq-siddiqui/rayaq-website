@@ -2,7 +2,7 @@
   'use strict';
   // Cambridge, Ontario. rayaq.ca keeps the forecast; without it the corner stays empty.
   root.StillWeather = function () {
-    var every = 15 * 60000, oldest = 2 * 3600000;
+    var every = 30 * 60000, oldest = 2 * 3600000;
     var active = false, timer = null, request = null, failures = 0, nextTry = 0, received = null, age = 0;
     var corner = document.getElementById('open-weather'), page = document.getElementById('weather'), open = false;
     var names = { Mon: 'Monday', Tue: 'Tuesday', Wed: 'Wednesday', Thu: 'Thursday', Fri: 'Friday', Sat: 'Saturday', Sun: 'Sunday' };

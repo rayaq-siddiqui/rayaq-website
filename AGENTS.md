@@ -107,7 +107,7 @@ new entry needs an icon in `static/icons/resume/`; a new job also needs a place 
   tests, then copy the folder here. Don't edit them here or apply this site's design to them.
 - Never remove or rename the address: iOS deletes the saved app when its manifest is "not found".
 - `weather.json` in that folder's address is made by `family_clock.py` from the saved Cambridge forecast, for the
-  clock's corner. The clock asks every 15 minutes while it is on, which keeps the forecast fresh all day.
+  clock's corner. The clock asks every 30 minutes while it is on, which keeps the forecast fresh all day.
 - Only the homepage links to it. It has no `site_index.py` entry on purpose, so it isn't in the sitemap or search.
 
 **Reference sections.** Shared rules are in `docs/REFERENCE_SECTIONS.md`. Every section is static, links to
