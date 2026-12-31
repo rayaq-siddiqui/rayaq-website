@@ -9,6 +9,8 @@
     var urls = root.URL || root.webkitURL, layerUrls = ['', ''], loaderUrl = '';
     var token = 0, loader = null, job = null, db;
     var core = root.StillCore, night = core.night(new Date()), queue = [], pending = null, previous = null;
+    var scenes = root.StillScenes, sceneQueue = [], lastScene = null, shownPhoto = false, ready = false;
+    function blank() { stop(); shown = null; shownPhoto = false; clearLayer(0); clearLayer(1); }
     function tell(text) { message.textContent = text; }
     function clearLayer(index) {
       layers[index].style.backgroundImage = ''; layers[index].style.opacity = '0';
@@ -38,22 +40,48 @@
     }
     function schedule() {
       clearTimeout(timer); timer = null;
-      if (active && available && !night && entries.length > 1) {
-        timer = setTimeout(function () { show(0); }, interval);
-      }
+      if (active && ready && !night) { timer = setTimeout(function () { show(0); }, interval); }
     }
+    // Fade the other layer in. A drawn scene has no address to free.
+    function reveal(url, id, photo) {
+      var next = 1 - visible, i;
+      var reduced = root.matchMedia && root.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      var animate = !reduced && shown !== null;
+      for (i = 0; i < 2; i += 1) {
+        layers[i].style.webkitTransition = animate ? 'opacity 1.2s ease' : 'none';
+        layers[i].style.transition = animate ? 'opacity 1.2s ease' : 'none';
+      }
+      layers[next].className = photo ? 'photo' : 'photo drawn';
+      layers[next].style.backgroundImage = 'url("' + url + '")';
+      layerUrls[next] = photo ? url : '';
+      // The layer is already laid out at zero opacity; only the brief fade animates.
+      layers[next].style.opacity = '1'; layers[visible].style.opacity = '0';
+      visible = next; shown = id; shownPhoto = photo;
+      if (animate) { fadeTimer = setTimeout(settleFade, 1300); } else { settleFade(); }
+      schedule();
+    }
+    function showScene() {
+      var i;
+      if (!sceneQueue.length) {
+        for (i = 0; i < scenes.count; i += 1) { sceneQueue.push(i); }
+        sceneQueue = core.shuffle(sceneQueue, lastScene, Math.random);
+      }
+      lastScene = sceneQueue.shift();
+      reveal('data:image/svg+xml;charset=utf-8,' + encodeURIComponent(scenes.svg(lastScene)), 'scene ' + lastScene, false);
+    }
+    // Photos and drawn scenes take turns. Without photos there are only scenes.
     function show(attempts) {
       var requestToken, id;
-      if (!active || !available || night || !entries.length) { return; }
-      stop(); requestToken = token; id = take();
-      if (id === shown) { schedule(); return; }
-      pending = id;
+      if (!active || !ready || night) { return; }
+      stop(); requestToken = token;
+      if (!available || !entries.length || shownPhoto) { showScene(); return; }
+      id = take(); pending = id;
       function failed() {
         if (requestToken !== token || !active) { return; }
         clearTimeout(decodeTimer); dropLoader(); pending = null;
         tell('A saved photo could not be opened. Remove the photos and add them again.');
         if (attempts + 1 < entries.length) { show(attempts + 1); }
-        else { schedule(); }
+        else { showScene(); }
       }
       db.get(id, function (error, data) {
         if (requestToken !== token || !active) { return; }
@@ -61,23 +89,11 @@
         loader = new Image();
         loader.onerror = failed;
         loader.onload = function () {
-          var next = 1 - visible;
-          var reduced = root.matchMedia && root.matchMedia('(prefers-reduced-motion: reduce)').matches;
-          var animate = !reduced && shown !== null, i;
+          var url = loaderUrl;
           if (requestToken !== token || !active) { return; }
           clearTimeout(decodeTimer); decodeTimer = null;
-          for (i = 0; i < 2; i += 1) {
-            layers[i].style.webkitTransition = animate ? 'opacity 1.2s ease' : 'none';
-            layers[i].style.transition = animate ? 'opacity 1.2s ease' : 'none';
-          }
-          layers[next].style.backgroundImage = 'url("' + loaderUrl + '")';
-          layerUrls[next] = loaderUrl; loaderUrl = '';
-          // The layer is already laid out at zero opacity; only the brief fade animates.
-          layers[next].style.opacity = '1'; layers[visible].style.opacity = '0';
-          visible = next; shown = id; previous = id; pending = null;
-          dropLoader();
-          if (animate) { fadeTimer = setTimeout(settleFade, 1300); } else { settleFade(); }
-          schedule();
+          loaderUrl = ''; previous = id; pending = null;
+          dropLoader(); reveal(url, id, true);
         };
         decodeTimer = setTimeout(failed, 10000);
         loaderUrl = urls.createObjectURL(new Blob([data], {type: 'image/jpeg'}));
@@ -85,13 +101,14 @@
       });
     }
     function controls() {
-      el('background').className = entries.length ? '' : 'empty';
       input.disabled = !available || job !== null || entries.length >= maxPhotos;
       clear.disabled = !available || job !== null || !entries.length;
       el('photo-count').textContent = available ? entries.length + ' of ' + maxPhotos + ' photos' : 'Photo storage unavailable';
     }
     function reload(callback) {
       db.list(function (error, items) {
+        var count = entries.length;
+        ready = true;
         if (error) { tell('Could not read saved photos. Close Still and open it again.'); }
         else {
           // New photos join the rest of this round at random places.
@@ -99,10 +116,8 @@
             if (indexOf(item.id) < 0) { queue.splice(Math.floor(Math.random() * (queue.length + 1)), 0, item.id); }
           });
           entries = items;
-          if (!entries.length) { stop(); shown = null; clearLayer(0); clearLayer(1); }
-          else if (indexOf(shown) < 0) { show(0); }
-          else { schedule(); }
         }
+        if (shown === null || (shownPhoto ? indexOf(shown) < 0 : entries.length > count)) { show(0); } else { schedule(); }
         controls();
         if (callback) { callback(); }
       });
@@ -157,20 +172,20 @@
     };
     db = root.StillStorage(function (error) {
       available = !error;
-      if (error) { tell(error.message + ' The clock still works.'); controls(); return; }
+      if (error) { ready = true; tell(error.message + ' The clock still works.'); controls(); show(0); return; }
       reload();
-    }, function (text) { available = false; stop(); tell(text); controls(); });
+    }, function (text) { available = false; stop(); tell(text); controls(); schedule(); });
     return {
       setNight: function (value) {
         if (night === value) { return; }
         night = value;
-        if (night) { stop(); shown = null; clearLayer(0); clearLayer(1); } else { show(0); }
+        if (night) { blank(); } else { show(0); }
       },
       setActive: function (value) {
         if (active === value) { return; }
         active = value;
         if (!active) { stop(); return; }
-        if (indexOf(shown) >= 0) { schedule(); } else { show(0); }
+        if (shown !== null) { schedule(); } else { show(0); }
         importNext();
       }
     };
