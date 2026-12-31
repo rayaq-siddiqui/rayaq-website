@@ -29,12 +29,17 @@ def test_home_returns_200():
     assert response.status_code == 200
 
 
-def test_home_links_to_weather_page():
+def test_home_lists_the_small_projects_below_the_main_ones():
     client = app_module.app.test_client()
 
     body = client.get("/").get_data(as_text=True)
+    projects = body[body.index('id="projects"'):]
+    projects = projects[: projects.index("</section>")]
 
-    assert '/weather' in body
+    order = [projects.index(f'href="{path}"') for path in ("/cloudmesh", "/rml", "/weather", "/family-clock-app/")]
+    assert order == sorted(order)
+    for icon in re.findall(r'<img src="([^"]+)"', projects):
+        assert client.get(icon).status_code == 200
 
 
 def test_home_links_to_resume_page():

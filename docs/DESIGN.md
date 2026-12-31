@@ -24,8 +24,9 @@ Don't reverse these without asking the owner.
 - The order is hero, blog, Projects, Useful references.
 - The blog section always shows, even with no posts. It is a carousel with 2.5 cards in view on a
   laptop, ten posts at most, and an arrow to `/blog` as the last item.
-- Projects are only CloudMesh, then rml, each a full-width panel with one drawn, moving scene. rml
-  goes on the dark board with the race, so it stays the most striking one. DistributedML belongs inside CloudMesh, as one page of `/cloudmesh`, and weather is in the sections menu.
+- Projects are CloudMesh, then rml, each a full-width panel with one drawn, moving scene. rml
+  goes on the dark board with the race, so it stays the most striking one. DistributedML belongs inside CloudMesh, as
+  one page of `/cloudmesh`. Weather and the family clock are two small cards below rml.
 - Useful references are the reference sections, as round icon tiles in the same carousel as the blog (its arrows hide on phones so Chip has room):
   3.5 in view on a laptop, 2.3 on a phone. The title and an arrow at the end open `/references`.
 - The resume is linked from the hero, never inlined. The phone number is not published.

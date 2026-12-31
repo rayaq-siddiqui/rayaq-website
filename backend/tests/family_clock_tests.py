@@ -62,7 +62,7 @@ def test_the_policy_lets_photos_be_imported_and_loosens_nothing_else(client):
     assert all('src="js/' in tag for tag in re.findall(r"<script\b[^>]*>", page))
 
 
-def test_the_app_is_not_listed_anywhere(client):
+def test_the_app_stays_out_of_search_and_the_sitemap(client):
     assert client.get(ADDRESS).headers["X-Robots-Tag"] == "noindex"
     assert not any(entry["path"].startswith("/family-clock-app") for entry in site_index.ENTRIES)
 

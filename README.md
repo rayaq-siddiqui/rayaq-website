@@ -18,7 +18,7 @@ GitHub Actions tests and deploys every push to `main`.
 | `/leetcode` | Every algorithmic pattern behind coding interviews, one page each |
 | `/jj` | How [Jujutsu](https://github.com/jj-vcs/jj) works inside, with a page for each command |
 | `/jj-dojo`, `/jj-vfs`, `/jj-server` | The same for its [VS Code extension](https://github.com/jj-vcs/jj-dojo), [file system](https://github.com/jj-vcs/jj-vfs-poc) and [server](https://github.com/jj-vcs/jj-server) |
-| `/family-clock-app` | Still, a photo clock for an old iPad. Unlisted; it installs from here and then runs from the iPad |
+| `/family-clock-app` | Still, a photo clock for an old iPad. Linked only from the homepage; it installs from here and then runs from the iPad |
 
 ## Layout
 

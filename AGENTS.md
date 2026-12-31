@@ -75,8 +75,8 @@ python3 -m venv venv
 ## Feature notes
 
 **Homepage.** Minimal and icon-led: a few words, no paragraphs or stat grids. The order is the owner's: who
-this is, Blog (always shown), Projects (only CloudMesh, then rml), Useful references. Details are in
-`docs/DESIGN.md`.
+this is, Blog (always shown), Projects (CloudMesh, then rml, then small cards for weather and the family
+clock), Useful references. Details are in `docs/DESIGN.md`.
 
 **Resume.** The page is a road of stops (`_resume_map.html`); the full version (`_resume.html`) is also the
 print and no-JavaScript version. An entry's `map` and `used` may only repeat what the entry already says. A
@@ -106,7 +106,7 @@ new entry needs an icon in `static/icons/resume/`; a new job also needs a place 
 - Its files are an exact copy of `public/` in the `ipad-clock-app` repo. Change them there, run its
   tests, then copy the folder here. Don't edit them here or apply this site's design to them.
 - Never remove or rename the address: iOS deletes the saved app when its manifest is "not found".
-- It is unlisted on purpose, so it has no `site_index.py` entry and isn't in the sitemap or search.
+- Only the homepage links to it. It has no `site_index.py` entry on purpose, so it isn't in the sitemap or search.
 
 **Reference sections.** Shared rules are in `docs/REFERENCE_SECTIONS.md`. Every section is static, links to
 pinned upstream code and is maintained by its own scheduled agent, except CloudMesh.
