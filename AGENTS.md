@@ -113,7 +113,7 @@ pinned upstream code and is maintained by its own scheduled agent, except CloudM
 
 | Section | Data and templates | What to know |
 |---|---|---|
-| `/rml` | `rml_docs.py`, `rml/` | `HIGHLIGHTS` holds the headline numbers, each with the page text that proves it; change both together. rml is being rebuilt until about March 2027: see `specs/rml.md` §9. Mark anything only upstream's docs describe as *planned* |
+| `/rml` | `rml_docs.py`, `rml/` | `HIGHLIGHTS` holds the headline numbers, each with the page text that proves it; change both together. rml is being rebuilt until about June 2027: see `specs/rml.md` §9. Mark anything only upstream's docs describe as *planned* |
 | `/cloudmesh` | `cloudmesh_docs.py`, `cloudmesh/` | No spec or agent. Pins three repositories. Where the poster or report and the code disagree, say so. DistributedML stays one page here |
 | `/ml-models` | `ml_models_docs.py`, `ml_models/` | Never add an ML package to the requirements, CI or a request. Figures that need one come from `tools/ml_models/`, with the output committed |
 | `/leetcode` | `leetcode_docs.py`, `leetcode/` | Teach patterns, not problems: link to LeetCode, and never copy its statements or NeetCode's explanations or code. `PROBLEMS` gives each problem one home page |

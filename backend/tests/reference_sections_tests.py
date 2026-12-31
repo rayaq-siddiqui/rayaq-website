@@ -104,9 +104,12 @@ def test_page_loads_with_a_title_and_its_pins(section, url):
 @pytest.mark.parametrize("section, url", URLS)
 def test_source_links_are_pinned(section, url):
     versions = allowed_versions(section["docs"], url)
+    plan = getattr(section["docs"], "PLAN", {})
     for repo, version in re.findall(
         r'href="(https://github\.com/[^/"]+/[^/"]+)/(?:blob|tree)/([^/"#]+)', get(url).get_data(as_text=True)
     ):
+        if (repo, version) == (plan.get("repo"), plan.get("commit")):
+            continue
         assert version == versions.get(repo, version), (repo, version)
         assert repo in versions or re.fullmatch(r"[0-9a-f]{40}", version), (repo, version)
 

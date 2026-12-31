@@ -28,9 +28,10 @@ eager and compiled modes on CPU, with every model benchmarked against them. The
 **Inference stack** group comes first in the section and in the build queue; the library
 and LLM-runtime pages remain, after it.
 
-**The rebuild (owner's decision, 2026-12-29).** rml is being rebuilt as a C++ machine learning library with a
-Python interface that has full feature parity. It will take about three months and should be done by the end of
-March 2027. Until then every rml page carries a notice that says so, and §9 "During the rebuild" says how the
+**The rebuild (owner's decision, 2026-12-29).** rml is being rebuilt as one Python library with full feature
+parity that can run on two backends: C++ (`rml/`) first, then Blood (`backends/blood/`). Upstream's
+`docs/backends.md` holds the design; `rml_docs.PLAN` pins the link to it. It should be done by the end of
+June 2027 (the owner moved it from March). Until then every rml page carries a notice that says so, and §9 "During the rebuild" says how the
 section keeps up. This supersedes the direction above wherever the new code does.
 
 Where a page explains a concept that `/ml-models` teaches, it links there rather than
@@ -55,7 +56,7 @@ re-teaching it.
 3. **Every claim is sourced.** Each type, function table, flow and algorithm links to the
    exact upstream file, pinned to the analyzed commit
    (`https://github.com/rayaq-siddiqui/rml/blob/<sha>/<path>#L<start>-L<end>`). Never
-   `blob/main`. The repository is private for now, so these links 404 until it is public.
+   `blob/main`. The repository is public since 2026-12-29.
    That is expected; they are still written and tested.
 4. **Pinned to one upstream commit.** The whole section describes exactly one rml commit,
    recorded in code (§7.3) and shown on every page. During the rebuild a page may stay at an older
@@ -212,7 +213,7 @@ The flagship page. `h2` sections with these ids, in order, all sourced:
   following upstream every day. It pushes small commits straight to `main` (with jj, as `AGENTS.md` says; never rewrite or
   force) and finishes with an `rml: record progress` commit.
 
-### During the rebuild (from 2026-12-29, expected to end by 2027-03-31)
+### During the rebuild (from 2026-12-29, expected to end by 2027-06-30)
 
 The progress file records the current phase. What rml's code shows decides the phase, not the date.
 
@@ -225,7 +226,9 @@ The progress file records the current phase. What rml's code shows decides the p
 4. **Normal.** The daily Routine as above; this subsection can go.
 
 - A module that is gone upstream: retire its page, redirect the old URL to the closest page, and test it.
-- A new module, or the Python interface: queue a page, and build it once the code has settled.
+- A new module, the Python interface or the Blood backend: queue a page, and build it once the code has settled.
+  Until its code lands, a backend is *planned*. Compare the backends only with numbers from rml's own docs.
+- If upstream changes the plan, update "Where rml is going", the notice and `rml_docs.PLAN` together.
 - If the date passes and the rebuild isn't done, ask the owner for a new date. Never guess one.
 
 ## 10. Acceptance criteria

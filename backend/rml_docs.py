@@ -14,6 +14,13 @@ UPSTREAM = {
     "analyzed_on": "2026-12-29",
 }
 
+# The design rml is being rebuilt to. It landed after UPSTREAM, so it has its own commit.
+PLAN = {
+    "repo": UPSTREAM["repo"],
+    "commit": "8aa2154cc3afe0314c9d83fa7884d6da98a867eb",
+    "path": "docs/backends.md",
+}
+
 # Shown on the homepage and at the top of /rml. Each figure must also appear on the page it links
 # to, which the tests check, so update these when a new pin moves the numbers there.
 HIGHLIGHTS = [
@@ -444,6 +451,7 @@ def render(slug, render_template):
         upstream=upstream,
         src=partial(source_url, upstream=upstream),
         tree=partial(tree_url, upstream=upstream),
+        plan_url=source_url(PLAN["path"], upstream=PLAN),
         ml=ml_models_link,
         link=page_link,
         modules=MODULES,

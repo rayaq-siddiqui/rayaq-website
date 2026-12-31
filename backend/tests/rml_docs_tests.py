@@ -117,8 +117,17 @@ def test_every_rml_page_says_it_is_under_construction():
 
     for path in paths:
         assert client.get(path).get_data(as_text=True).count('class="rml-notice"') == 1, path
-    assert "March 2027" in client.get("/rml").get_data(as_text=True)
+    assert "June 2027" in client.get("/rml").get_data(as_text=True)
     assert "rml-notice" not in client.get("/jj").get_data(as_text=True)
+
+
+def test_the_direction_links_to_the_pinned_plan():
+    body = app_module.app.test_client().get("/rml").get_data(as_text=True)
+
+    direction = body[body.index('id="direction"'):].split("<h2", 1)[0]
+    assert re.fullmatch(r"[0-9a-f]{40}", rml_docs.PLAN["commit"])
+    assert f"/blob/{rml_docs.PLAN['commit']}/docs/backends.md" in direction
+    assert "https://github.com/anomalyco/blood" in direction
 
 
 def test_page_pins_are_complete_and_differ_from_the_section_pin():

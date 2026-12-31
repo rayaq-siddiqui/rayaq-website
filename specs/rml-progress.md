@@ -7,8 +7,9 @@ The contract is `specs/rml.md` (spec v2); this file records where the build actu
 
 ## Rebuild
 
-- **Phase: 1, Following** (spec §9 "During the rebuild"). Started 2026-12-29, expected to take about three
-  months and end by 2027-03-31: a C++ library with a full-parity Python interface.
+- **Phase: 1, Following** (spec §9 "During the rebuild"). Started 2026-12-29, expected to end by
+  2027-06-30: one full-parity Python library over a C++ backend and a Blood backend. Only the C++ code exists so
+  far; `rml_docs.PLAN` pins the design.
 - Pages behind the section pin: none. (List each slug and its commit here.)
 - Settled modules: not assessed yet. Pages waiting on a module still being rewritten: none.
 - The notice is `rml/_notice.html`. It comes off in phase 3, not on a date.
@@ -17,8 +18,8 @@ The contract is `specs/rml.md` (spec v2); this file records where the build actu
 
 `rayaq-siddiqui/rml@821fe6f0e2aba449608341b4f513539eb99c6fb9` (committed 2026-12-28,
 "docs: time every model against the frameworks again"), rml 0.1.0, Apache-2.0, analyzed 2026-12-29. Moved
-on 2026-12-29 from `7c1698e` (1 commit, docs only): a full framework sweep dated 2026-12-28. Held in `rml_docs.UPSTREAM`. The repository is private, so
-pinned links 404 until it is public.
+on 2026-12-29 from `7c1698e` (1 commit, docs only): a full framework sweep dated 2026-12-28. Held in `rml_docs.UPSTREAM`. The repository is
+public since 2026-12-29, so pinned links work.
 
 ## §10 acceptance criteria
 
