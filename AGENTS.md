@@ -103,7 +103,7 @@ new entry needs an icon in `static/icons/resume/`; a new job also needs a place 
 
 **Family clock.** `/family-clock-app/` installs Still, a clock for the owner's old iPad (iOS 9).
 
-- Its files are an exact copy of `public/` in the private `ipad-clock-app` repo. Change them there, run its
+- Its files are an exact copy of `public/` in the `ipad-clock-app` repo. Change them there, run its
   tests, then copy the folder here. Don't edit them here or apply this site's design to them.
 - Never remove or rename the address: iOS deletes the saved app when its manifest is "not found".
 - It is unlisted on purpose, so it has no `site_index.py` entry and isn't in the sitemap or search.
