@@ -112,6 +112,11 @@ def test_search_ranks_the_exact_title_first():
     assert site_search.search("resume")[0]["path"] == "/resume"
 
 
+@pytest.mark.parametrize("query, path", [("sao paulo", "sao-paulo"), ("São Paulo", "sao-paulo"), ("bogota", "bogota")])
+def test_search_ignores_accents(query, path):
+    assert [entry["path"] for entry in site_search.search(query)] == [f"/weather/{path}"]
+
+
 def test_search_needs_every_word_to_match():
     assert site_search.search("sliding window")
     assert site_search.search("sliding zzzz") == []

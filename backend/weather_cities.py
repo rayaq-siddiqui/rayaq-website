@@ -143,11 +143,14 @@ def project(latitude, longitude):
     return x, y
 
 
+def without_accents(text):
+    decomposed = unicodedata.normalize("NFKD", text.lower().replace("ı", "i"))
+    return "".join(letter for letter in decomposed if not unicodedata.combining(letter))
+
+
 def plain(text):
     """Lowercase words without accents, for slugs and for matching what people type."""
-    decomposed = unicodedata.normalize("NFKD", text.lower().replace("ı", "i"))
-    letters = "".join(letter for letter in decomposed if not unicodedata.combining(letter))
-    return re.sub(r"[\W_]+", " ", letters).strip()
+    return re.sub(r"[\W_]+", " ", without_accents(text)).strip()
 
 
 def _build_cities():

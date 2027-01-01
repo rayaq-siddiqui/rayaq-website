@@ -1,13 +1,14 @@
 import re
 
 import site_index
+from weather_cities import without_accents
 
 MAX_QUERY_LENGTH = 100
 _WORDS = re.compile(r"[a-z0-9+#]+")
 
 
 def _words(text):
-    return _WORDS.findall(text.lower())
+    return _WORDS.findall(without_accents(text))
 
 
 def _prepare(entry):
