@@ -14,6 +14,8 @@ from blog_markdown import render, slugify
         ("see https://rayaq.ca/rml.", '<p>see <a href="https://rayaq.ca/rml">https://rayaq.ca/rml</a>.</p>'),
         ("# Title", '<h2 id="title">Title</h2>'),
         ("### Deep", '<h3 id="deep">Deep</h3>'),
+        ("## Closed ##", '<h2 id="closed">Closed</h2>'),
+        ("## Learning C#", '<h2 id="learning-c">Learning C#</h2>'),
         ("- a\n- b\n  1. c", "<ul><li>a</li><li>b\n<ol><li>c</li></ol></li></ul>"),
         ("3. a\n4. b", '<ol start="3"><li>a</li><li>b</li></ol>'),
         ("> quoted", "<blockquote><p>quoted</p></blockquote>"),
@@ -31,6 +33,11 @@ def test_tables_pad_short_rows():
     html = render("| a | b |\n|---|---|\n| 1 |")
     assert "<th>a</th><th>b</th>" in html
     assert "<td>1</td><td></td>" in html
+
+
+def test_an_escaped_pipe_stays_inside_its_cell():
+    html = render("| a | b |\n|---|---|\n| `x \\| y` | p \\| q |")
+    assert "<td><code>x | y</code></td><td>p | q</td>" in html
 
 
 def test_repeated_headings_get_different_ids():
