@@ -18,6 +18,7 @@ const PREVIEWS = {
   jj: ['jj internals', 'How Jujutsu works'],
   'jj-dojo': ['jj-dojo', 'jj inside VS Code'],
   'jj-vfs': ['jj VFS', 'A repo as a file system'],
+  'jj-server': ['jj-server', 'A jj repo over gRPC'],
 };
 const icon = fs.readFileSync(path.join(STATIC, 'chalk-icon.svg'), 'utf8');
 

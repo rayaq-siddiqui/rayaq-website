@@ -131,7 +131,7 @@ STANDALONE_PAGES = [
 
 
 PAGES_WITH_ICONS = {section["path"] for section in SECTIONS} | {"/resume", "/weather", "/blog", "/references"}
-PAGES_WITH_PREVIEWS = {"/cloudmesh", "/rml", "/leetcode", "/ml-models", "/jj", "/jj-dojo", "/jj-vfs"}
+PAGES_WITH_PREVIEWS = {section["path"] for section in SECTIONS}
 
 
 def icon_for(path):
