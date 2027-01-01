@@ -28,7 +28,7 @@ backend/              Flask app, all server-side logic
                       the map projection, weather_sun.py the sun times, weather_view.py what templates show
   blog*.py            blog.py stores posts in SQLite; also Markdown, sign-in and the /blog routes
   visits.py           Counts page views per day in visits.db, beside the blog's. Never store who the reader is
-  set_blog_password.py, seed_blog_posts.py, bundled_posts/   See "Blog" below
+  blog_backup.py, set_blog_password.py, seed_blog_posts.py, bundled_posts/   See "Blog" below
   reference_docs.py   Shared by every reference section; <section>_docs.py holds each one's data
   family_clock.py     Serves /family-clock-app/ from frontend/family-clock-app/. See "Family clock" below
   static_assets.py, rendered_pages.py, compression.py   ?v=<mtime> URLs, page cache, gzip
@@ -40,8 +40,9 @@ frontend/static/      style.css (tokens and shared styles), then one CSS file pe
                       scripts, fonts/ with their licences, and icons/
 deploy/               Caddyfile and systemd unit, mirrored from the VM
 docs/, specs/         See above
-tools/                install_jj.sh, check_uptime.sh, check_mobile.js (every page, 320-1920px), weather/ (rebuilds
-                      the map's land), ml_models/ (offline figures), site/ (renders the icon PNGs and link previews)
+tools/                install_jj.sh, backup_blog.sh, check_uptime.sh, check_mobile.js (every page, 320-1920px),
+                      weather/ (rebuilds the map's land), ml_models/ (offline figures), site/ (renders the icon
+                      PNGs and link previews)
 vmrun.sh              ./vmrun.sh '<command>' runs one command on the production VM
 ```
 
@@ -93,8 +94,8 @@ new entry needs an icon in `static/icons/resume/`; a new job also needs a place 
 
 **Blog.** The owner writes at `/blog/admin`. No public page links there.
 
-- Posts live in `~/.rayaq-website/blog.db` on the VM (or `BLOG_DATA_DIR`), outside the git tree. Nothing
-  backs them up; the admin can download them all.
+- Posts live in `~/.rayaq-website/blog.db` on the VM (or `BLOG_DATA_DIR`), outside the git tree.
+  `blog-backup.yml` saves them encrypted on the `blog-backups` branch each day. `docs/DECISIONS.md` has the restore.
 - The password is set by running `set_blog_password.py` on the VM as `rayaq`. Only its hash is stored. Never
   commit a password or put one in a command line.
 - A file in `bundled_posts/` is published by the first deploy that ships it. Later changes to the file

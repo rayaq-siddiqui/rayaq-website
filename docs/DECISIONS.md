@@ -52,8 +52,17 @@ code, and delete it when it stops being true. Don't log ordinary changes here: `
 ## Data on the server
 
 - **The blog and visit counts are the only data that isn't in the repo.** They are two SQLite files in
-  `~/.rayaq-website/` on the VM. Nothing backs them up, so download the posts from the admin before any
-  work on the VM.
+  `~/.rayaq-website/` on the VM. The posts are backed up as below. The visit counts are not.
+- **The blog is backed up in this repo, encrypted.** `blog-backup.yml` copies every post, drafts included, off
+  the VM each day and saves it as `blog.json.gpg` on the `blog-backups` branch when something changed. It is
+  free and needs no other account. The repo is public, so anyone can download the file: only the passphrase
+  protects the drafts, and it has to be long. It is the `BLOG_BACKUP_PASSPHRASE` secret, which GitHub never
+  shows again, so the owner keeps a copy in a password manager. Losing it makes the backups useless. Changing
+  it protects later backups only, because the old ones stay in the branch's history.
+- **To restore the blog:** on the VM as `rayaq`, in `/opt/rayaq-website`, run `git fetch origin blog-backups`,
+  then `git show FETCH_HEAD:blog.json.gpg > /tmp/blog.json.gpg`, then
+  `gpg -d /tmp/blog.json.gpg | (cd backend && ./venv/bin/python3 blog_backup.py restore)`. It keeps the newer
+  copy of each post and deletes nothing. The blog password is not in the backup, so set it again on a new VM.
 - **Weather is one saved answer, shared by everyone.** That keeps it inside Open-Meteo's free plan however
   many people visit, and lets a page load when Open-Meteo is down.
 

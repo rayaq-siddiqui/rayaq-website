@@ -1,0 +1,39 @@
+name: Blog backup
+
+on:
+  schedule:
+    - cron: "47 10 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: blog-backup
+  cancel-in-progress: false
+
+jobs:
+  backup:
+    if: github.repository == 'rayaq-siddiqui/rayaq-website' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      # The dump goes to a file and never to the log, which anyone can read.
+      - name: Copy the blog from the VM
+        run: |
+          umask 077
+          printf '%s\n' "$VM_SSH_KEY" > "$RUNNER_TEMP/key"
+          ssh -i "$RUNNER_TEMP/key" -o BatchMode=yes -o ConnectTimeout=20 -o LogLevel=ERROR \
+            -o StrictHostKeyChecking=accept-new "$VM_USER@$VM_HOST" \
+            'cd /opt/rayaq-website/backend && ./venv/bin/python3 blog_backup.py dump' > "$RUNNER_TEMP/blog.json"
+        env:
+          VM_HOST: ${{ secrets.VM_HOST }}
+          VM_USER: ${{ secrets.VM_USER }}
+          VM_SSH_KEY: ${{ secrets.VM_SSH_KEY }}
+
+      - name: Encrypt it and save it if it changed
+        run: tools/backup_blog.sh "$RUNNER_TEMP/blog.json"
+        env:
+          BLOG_BACKUP_PASSPHRASE: ${{ secrets.BLOG_BACKUP_PASSPHRASE }}
