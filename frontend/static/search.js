@@ -67,8 +67,8 @@
   form.addEventListener("keydown", (event) => {
     if (event.key === "Escape" && !panel.hidden) {
       event.preventDefault();
-      close();
       input.focus();
+      close();
       return;
     }
     if (panel.hidden || !["ArrowDown", "ArrowUp"].includes(event.key)) return;
