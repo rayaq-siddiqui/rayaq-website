@@ -78,7 +78,7 @@
     let box = [0, 0, MAP_WIDTH, MAP_HEIGHT];
     let active = null;
     let timer = 0;
-    let pointer = "mouse";
+    let press = null;
 
     const place = (city) => ({
       x: ((city.x * view.k + view.tx) / 100) * stage.clientWidth,
@@ -201,11 +201,12 @@
     card.addEventListener("pointerleave", (event) => {
       if (event.pointerType !== "touch" && !narrow.matches) soon(clear);
     });
-    addEventListener("pointerdown", (event) => (pointer = event.pointerType), { capture: true });
+    addEventListener("pointerdown", (event) => (press = event), { capture: true });
     sea.addEventListener("click", (event) => {
-      if (pointer !== "touch") return;
+      if (press?.pointerType !== "touch") return;
       event.preventDefault();
-      const city = pick(event);
+      // Browsers can move a tap's click onto a nearby link, which may be the wrong city.
+      const city = pick(press);
       if (city) preview(city);
       else clear();
     });
