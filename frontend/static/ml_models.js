@@ -124,6 +124,7 @@
       if (!button) return;
       state.row = Number(button.getAttribute("data-row"));
       render();
+      table.querySelector('button[data-row="' + state.row + '"]').focus();
     });
     render();
   });
@@ -138,14 +139,20 @@
       ["decoder layers", 6, 0, 96], ["dim_feedforward", 2048, 8, 65536]
     ];
     root.innerHTML = '<p class="ml-caption">Try your own sizes:</p><div class="ml-calc-fields">' + fields.map(function (f, i) {
-      return '<label>' + f[0] + ' <input type="number" inputmode="numeric" value="' + f[1] + '" min="' + f[2] + '" max="' + f[3] + '" data-i="' + i + '"></label>';
+      return '<label>' + f[0] + ' <input type="number" inputmode="numeric" value="' + f[1] + '" min="' + f[2] + '" max="' + f[3] + '" required data-i="' + i + '"></label>';
     }).join("") + '</div><p class="ml-calc-result" aria-live="polite"></p>';
     var result = root.querySelector(".ml-calc-result");
 
     function update() {
-      var v = Array.prototype.map.call(root.querySelectorAll("input"), function (input) { return Number(input.value) || 0; });
+      var inputs = Array.prototype.slice.call(root.querySelectorAll("input"));
+      var wrong = inputs.findIndex(function (input) { return !input.checkValidity(); });
+      if (wrong !== -1) {
+        result.textContent = fields[wrong][0] + " must be a whole number from " + fields[wrong][2] + " to " + fields[wrong][3] + ".";
+        return;
+      }
+      var v = inputs.map(function (input) { return Number(input.value); });
       var d = v[0], heads = v[1], enc = v[2], dec = v[3], ff = v[4];
-      if (heads < 1 || d % heads !== 0) {
+      if (d % heads !== 0) {
         result.textContent = "d_model must be divisible by nhead (PyTorch asserts this).";
         return;
       }
